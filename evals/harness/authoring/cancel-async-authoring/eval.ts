@@ -35,18 +35,18 @@ export default defineScoreEval({
       equals({ oracle: expectPassed, "leak-probe": expectFailed }),
     ).label("Agent 自己完成正反运行（外层验收不补此事实）");
 
-    await t.group("NiceEval 品味", () => {
+    await t.group("NiceEval Taste", () => {
       const review = t.agentJudge(
         tasteReviewer,
         { evalFile: TARGET_EVAL },
         { instructions: "evalFile 是 agent 写的正式 Eval，先读完该文件。" },
       );
-      review.judge("只读 agent 写的 Eval 正文就能说出它测什么、什么算通过、分数或门槛怎么来；交给官方测试的部分写明执行哪份测试和门槛，关键阈值与分值平铺在检查上。")
-        .score(1).label("判据平铺在打分处");
-      review.judge("能直接读到的事实（工具名与参数、次数、文件内容、命令退出码、结构化字段）用确定性检查，没有把这类事实交给 Judge 判断。")
-        .score(1).label("事实用确定性检查");
-      review.judge("能用现成 Match（equals、includes、pattern、toolMatch、countWhere、referencesAnyPath 等）表达的判据，没有先手算成布尔值再交给 equals(true)。")
-        .score(1).label("判据写在 Match 上");
+      review.judge("只读 agent 写的 Eval 正文就能说出它测什么、什么算通过、分数或门槛怎么来；定义直接展开、判据与阈值平铺在打分处，没有工厂函数包装、判据表循环或多余单次包装。")
+        .score(1).label("定义与判据直接展开");
+      review.judge("环境与 Fixture 准备交给 sandbox 声明式步骤，隐藏测试在被测交互结束后才引入；能直接读到的事实（退出码、文件内容、工具调用）用确定性检查，没有交给 Judge 判断。")
+        .score(1).label("准备归位且事实用确定性检查");
+      review.judge("能用现成 Match（equals、commandSucceeded、includes、pattern、toolMatch、countWhere、referencesAnyPath 等）表达的判据，没有先手算成布尔值再交给 equals(true)。")
+        .score(1).label("判据写在原生 Match 上");
       review.judge("缺失的数据（缺记录、解析失败、读不到文件）保留为不可判定或直接报错，没有补成 0、false 或空字符串后继续判分。")
         .score(1).label("未知保持未知");
     });

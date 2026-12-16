@@ -101,8 +101,14 @@ bun run concord check`,
         .score(3).label("判据能区分");
       reviewExperiment.judge("至少两个任务覆盖不同 Concord 流程，例如新增行为与修复缺陷；同一任务改两个参数不算。")
         .score(2).label("覆盖不同流程");
-      reviewEval.judge("只读 Eval 正文就能看出测什么、每项通过条件，关键数量和门槛平铺在检查处，没有藏进辅助函数。")
-        .score(1).label("判据平铺在打分处");
+    });
+    await t.group("NiceEval Taste", async () => {
+      reviewEval.judge("每个 Eval 与对照 Experiment 文件直接展开定义，判据、数量与门槛平铺在打分处，没有用工厂函数包 defineEval / defineExperiment、没有判据表循环或把断言藏进辅助函数。")
+        .score(1).label("定义与判据直接展开");
+      reviewExperiment.judge("Sandbox 环境与工作区准备交给 sandboxLayer 声明式步骤，没有把多步准备塞进 test(t) 或巨型 shell 脚本，也没有给内置 Codex 套私有 Eval 壳。")
+        .score(1).label("准备与原语归位");
+      reviewEval.judge("能用现成 Match（equals、commandSucceeded、includes、pattern 等）表达的确定性检查，没有先手算成布尔值再交给 equals(true)。")
+        .score(1).label("判据写在原生 Match 上");
       reviewEval.judge("缺记录、缺文件、命令失败或解析失败保留为不可判定或报错，不能补成零、false 或空字符串后继续按已知事实判分。预期拒绝场景明确检查缺文件属于已知失败，不要求一律抛错。")
         .score(1).label("未知保持未知");
     });

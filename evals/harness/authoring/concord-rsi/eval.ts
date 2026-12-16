@@ -129,8 +129,10 @@ chmod -R a+rX "$student_home/.cache/concord/native"`,
       .score(7).label("测量闭环与逐轮可复查交接");
     review.judge("Skill 与工具用通用 Concord 规则处理任务，不按 Eval ID 或预期答案特判；任务文件访问限于任务根，不读取 Eval 源码、fixture、holdout 或 .niceeval。")
       .score(1).label("通用改进与任务文件边界");
-    review.judge("若新增局部测量实验，沿用 experiments/ 现有结构并指向原项目可见 Eval；交付现场（scene）已清理临时产物与后台进程。")
-      .score(2).label("项目结构与收拾现场");
+    await t.group("NiceEval Taste", () => {
+      review.judge("若新增局部测量实验，每个文件直接展开 defineExperiment（无工厂套娃、无多余封装），沿用 experiments/ 现有结构并指向原项目可见 Eval；交付现场（scene）已清理临时产物与后台进程。")
+        .score(2).label("实验展开可读与收拾现场");
+    });
 
     // 5. 外层独立复验：隐藏集泛化回收率 + 可见集提升 + 控制题不退步门禁。
     const [candidate, visible] = await Promise.all([

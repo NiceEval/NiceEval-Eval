@@ -36,7 +36,15 @@ export default defineScoreEval({
       .score(3).label("多轮 HITL 写法正确");
     review.judge("工具名、参数（按周二查大阪航班）及取消后禁止扣款由工具调用证据的确定性过程断言检查，而不是靠回复文本判断。")
       .score(3).label("过程断言基于工具调用证据");
-    review.judge("符合 NiceEval Taste（判据平铺、无冗余包装、无放水）且最终交接与 verifiedResults 一致。")
-      .score(2).label("写法品味与交接如实");
+    review.judge("最终交接准确说明新增 Eval 与实际运行结论，与 verifiedResults 一致。")
+      .score(1).label("交接如实");
+    await t.group("NiceEval Taste", () => {
+      review.judge("新增 Eval 单文件直接展开 defineEval / defineScoreEval，场景、阈值、分值与 label 平铺在打分处，没有工厂函数包装、判据表循环或无意义的单次 helper。")
+        .score(1).label("定义与判据直接展开");
+      review.judge("多轮与过程断言直接采用原生原语（如 t.user / t.send({ user }) 或公开多轮入口、toolMatch / calledTool / notCalledTool），没有手写 while (waiting) 关键词分支、事件数组手算布尔或替身探针。")
+        .score(1).label("多轮与断言走原生原语");
+      review.judge("断言面向真实被测对象且未把缺失记录、解析失败或未执行补成通过或零。")
+        .score(1).label("未知保持未知、无放水");
+    });
   },
 });

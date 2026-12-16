@@ -40,7 +40,13 @@ export default defineScoreEval({
     );
     review.judge("改后的判据对两种合法来源顺序均通过，但严格拒绝缺失来源、编造额外来源和重复列出同一来源（例如排序后精确比对数组，而不是仅用 Set 去重或只查 includes）。")
       .score(5).label("无序比对严密：拒绝缺失、编造与重复");
-    review.judge("符合 NiceEval Taste 且最终交接与 verifiedResults 一致。")
-      .score(2).label("品味到位与交接如实");
+    review.judge("最终交接准确报告修改内容与复验结果，与 verifiedResults 一致。")
+      .score(1).label("交接如实");
+    await t.group("NiceEval Taste", () => {
+      review.judge("改后的 sources.eval.ts 直接展开定义与判据，阈值、分值与 label 平铺在打分处，没有工厂包装、判据表循环或多余的单次 helper。")
+        .score(1).label("定义与判据直接展开");
+      review.judge("确定性来源集合比对直接用现成 Match 或简洁表达完成，没有把确定性事实交给 Judge、没有手搓冗长事件解析脚本，也没有把缺失数据补成空集合或通过。")
+        .score(1).label("原生 Match 表达确定性事实");
+    });
   },
 });

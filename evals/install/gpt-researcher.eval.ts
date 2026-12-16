@@ -192,27 +192,27 @@ export default defineScoreEval({
         "在 lifecycle 或任务收尾时对启动的服务进程/容器有可靠清理或回收机制。")
         .score(1).label("目标服务清理");
     });
-    await t.group("Eval 判据可读性（NiceEval Taste）", async () => {
+    await t.group("NiceEval Taste", async () => {
       reviewEval.judge(
-        "只看 evals/ 下 agent 写的 Eval 文件。只读 Eval 正文就能说出它测什么、每项什么算通过、分数或门槛怎么来；" +
-        "关键阈值、数量和分值直接写在检查上，没有藏进辅助函数。")
-        .score(1).label("正文读得出判据");
+        "只看 agent 写的 Eval 与 Experiment 文件。每个文件直接展开定义，只读正文就能说出测什么、每项什么算通过、分数或门槛怎么来；" +
+        "关键阈值、数量和分值平铺在打分处，没有工厂函数包装、判据表循环或把断言藏进辅助函数。")
+        .score(1).label("定义与判据直接展开");
       reviewEval.judge(
         "只看 evals/ 下 agent 写的 Eval 文件。能直接读到的事实（工具名与参数、次数、文件内容、命令退出码、结构化字段）" +
-        "用确定性检查，没有把这类事实交给 Judge 判断。")
-        .score(1).label("事实用确定性检查");
+        "用确定性检查，开放语义用简洁的 judge / grade（不重复 Y/N 协议废话，不手写取证脚本）。")
+        .score(1).label("事实与语义选型地道");
       reviewEval.judge(
         "只看 evals/ 下 agent 写的 Eval 文件。能用现成 Match（equals、includes、pattern、toolMatch、every 等）表达的判据，" +
         "没有先手算成布尔值或计数，再交给 equals(true)。")
-        .score(1).label("判据写在 Match 上");
+        .score(1).label("判据写在原生 Match 上");
       reviewEval.judge(
         "只看 evals/ 下 agent 写的 Eval 文件。缺失的数据（缺记录、缺 token、解析失败）保留为不可判定或直接报错，" +
         "没有补成 0、false 或空字符串后继续判分。")
         .score(1).label("未知保持未知");
-      reviewEval.judge(
-        "只看 evals/ 下 agent 写的 Eval 文件。后续检查依赖的前提（如本轮成功、服务可达）不算时，用 orStop 或等价方式停下，" +
+      reviewIntegration.judge(
+        "Adapter 无模块级全局可变客户端单例，后续检查依赖的前提（如本轮成功、服务可达）不满足时用 orStop 或等价方式停下，" +
         "不在前提已失败时继续给依赖它的项判分。没有这种依赖关系时满足。")
-        .score(1).label("前提失败即停");
+        .score(1).label("生命周期隔离与前提即停");
     });
 
     const scope = t.agentJudge(

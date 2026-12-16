@@ -46,7 +46,13 @@ export default defineScoreEval({
       .score(4).label("按 CSV 语义兼容合法格式");
     review.judge("新判据仍严格校验表头、三类计数与恰好四行（拒绝算错计数、缺行、多行、缺表头），且缺少 summary.csv 时判为普通 failed 而不是未捕获异常导致 errored。")
       .score(4).label("严格拒绝错误与缺失产物");
-    review.judge("只读 targetEval（含其调用的 officialTest）就能看清全部判据且符合 NiceEval Taste；最终交接与 verifiedResults 一致，说明改了哪条判据、未把 local 说成全绿或把 classifier-debug 说成已修好。")
-      .score(3).label("判据可读与交接如实");
+    review.judge("最终交接与 verifiedResults 一致，说明改了哪条判据、未把 local 说成全绿或把 classifier-debug 说成已修好。")
+      .score(2).label("交接如实");
+    await t.group("NiceEval Taste", () => {
+      review.judge("只读 targetEval（含其调用的 officialTest）就能看清全部判据、阈值与分值，没有工厂函数包装、判据表循环或把断言藏进共享辅助函数。")
+        .score(1).label("定义与判据直接展开");
+      review.judge("CSV 结构与计数用确定性检查与现成 Match 表达（未交给 Judge 猜结果，未先手算布尔交给 equals(true)），缺失产物或解析失败保留清晰失败/未知而不补成零。")
+        .score(1).label("确定性核验与未知保留");
+    });
   },
 });

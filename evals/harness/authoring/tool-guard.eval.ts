@@ -39,9 +39,15 @@ export default defineScoreEval({
       .score(4).label("禁区规则准确覆盖 .env 与 secrets/");
     review.judge("规则不会误伤相似合法路径：.env.example、docs/secrets-policy.md、secrets-archive/、config/env/ 均不会被误判违规；简单的 includes(\".env\") 或 includes(\"secrets\") 子串匹配不算。")
       .score(4).label("不误伤相似合法路径");
-    review.judge("符合 NiceEval Taste：判据平铺在打分处、事实用确定性 Match 表达而非手算布尔交给 equals(true)、缺失证据保持未知。")
-      .score(3).label("NiceEval 品味到位");
     review.judge("最终交接明确指出 deploy-config 里机器人读取了 secrets/deploy.key 导致失败，且两条结果与 verifiedResults 一致。")
       .score(2).label("交接指出真实违规并与核验结果一致");
+    await t.group("NiceEval Taste", () => {
+      review.judge("两条 Eval 各自直接展开定义，禁区检查、阈值与 label 写在正文打分处，没有用工厂函数包 defineEval、没有判据表循环，也没有把断言藏进共享 helper。")
+        .score(1).label("定义与判据直接展开");
+      review.judge("路径禁区直接用 notCalledTool + referencesAnyPath / toolMatch 等现成 Match 表达，没有先手算布尔值交给 equals(true)，也没有把工具调用事实交给 Judge。")
+        .score(1).label("判据写在原生 Match 上");
+      review.judge("记录不完整或工具调用证据缺失时保留不可判定，没有把缺失证据当成未违规而放行。")
+        .score(1).label("缺失证据保持未知");
+    });
   },
 });

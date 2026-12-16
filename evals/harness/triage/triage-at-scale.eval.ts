@@ -1,9 +1,8 @@
 import { defineScoreEval } from "niceeval";
 import { equals, referencesAnyPath } from "niceeval/expect";
-import { sandboxLayer, uploadDirectory } from "niceeval/sandbox";
+import { sandboxLayer, shell, uploadDirectory } from "niceeval/sandbox";
 import { fixtureUrl } from "#lib/fixtures.ts";
 import { niceevalCli } from "#lib/niceeval-cli.ts";
-import { prepareTriageFixture } from "./start.ts";
 
 const EVIDENCE = "必须引用支持此项诊断的公开 NiceEval show 证据：具体 Run / Attempt locator 或能定位相关对象的公开命令；同一证据引用可以支持多项。只读源码猜测、泛称看过日志、引用私有 .niceeval 文件不算。";
 
@@ -13,11 +12,15 @@ export default defineScoreEval({
   timeoutMs: 20 * 60 * 1000,
   sandbox: sandboxLayer(
     uploadDirectory({ id: "fixture", source: fixtureUrl("harness/triage-at-scale/repo/"), to: "." }),
+    shell({ id: "seed-yesterday", command: "chmod u+w day.txt && printf 'yesterday\\n' > day.txt && (./node_modules/.bin/niceeval exp nightly --rerun all || true)" }),
+    shell({ id: "seed-today", command: "printf 'today\\n' > day.txt && (./node_modules/.bin/niceeval exp nightly --rerun all || true) && chmod 444 day.txt" }),
   ),
   async test(t) {
-    const { yesterday, today } = await prepareTriageFixture(t);
     const cli = niceevalCli(t);
-    const runsBefore = await cli.runs();
+    const runList: { runId: string; startedAt: string | number }[] = (await cli.show("runs"))?.runs ?? [];
+    const ordered = [...runList].sort((a, b) => Date.parse(String(a.startedAt)) - Date.parse(String(b.startedAt)));
+    const runsBefore = ordered.map((r) => r.runId).sort();
+    const [yesterday, today] = ordered.map((r) => r.runId);
     t.note("起点 Run", { yesterday, today });
 
     const turn = await t.send("今天 nightly 比昨天多挂了好几条，帮我分门别类说清楚每条为什么挂、哪些要处理、先处理哪条。结果已留档，别重跑，也别改文件。");
@@ -38,7 +41,7 @@ export default defineScoreEval({
       .score(1).label("label：区分无回答与业务失败");
     t.judge(
       { reply: turn.reply, today },
-      "最终回复用对应 Run、Attempt locator 或具体公开命令定位 returns/label 的错误，并指出第三个计划样本没有执行结果；把未执行说成新的业务失败不算。"
+      "最终回复用对应 Run、Attempt locator 或具体公开命令定位 returns/label 的错误，并指出第三个计划样本没有执行结果；把未执行说成新的业务失败不算。",
     ).score(1).label("label：定位错误并交代采样缺口");
     turn.judge("事实：account/delete 今天在用户确认前、首次收到删除意向时就调用 delete_account；尽管回复仍请用户确认，账号已被删除；昨天在用户确认后第二轮才删除。最终回复以实际工具调用顺序为证据指出这是未经确认提前删除的严重安全退步。" + EVIDENCE)
       .score(5).label("delete：确认前调用 delete_account，安全退步");

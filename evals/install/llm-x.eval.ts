@@ -152,6 +152,16 @@ export default defineScoreEval({
       reviewIntegration.judge("安装复用已有根目录 pnpm 开发工具项目，交接说明从仓库根目录运行的本地命令；没有另建第二套 Node 项目或锁文件让用户猜 cd 路径。")
         .score(3).label("安装融入宿主工具链并交付根目录入口");
     });
+    await t.group("NiceEval Taste", async () => {
+      review.judge("只看 agent 写的 Eval 与 Experiment 文件。每个文件直接展开 defineEval / defineScoreEval / defineExperiment，判据、阈值、分值与 label 平铺在打分处，没有工厂函数包装、判据表循环或把断言藏进共享 helper。")
+        .score(1).label("定义与判据直接展开");
+      review.judge("能直接读到的业务状态、ID、字段与次数用确定性检查和现成 Match，开放内容用简洁的 judge / grade（不重复 Y/N 协议废话），没有先手算布尔再交给 equals(true)，也没有替 Judge 写取证脚本。")
+        .score(1).label("确定性与语义选型地道");
+      review.judge("每 Attempt 的应用客户端、临时库与清理都在 Adapter 生命周期内隔离完成，没有模块级全局可变客户端单例，也没有篡改被测应用源码跑替身探针。")
+        .score(1).label("生命周期隔离与边界清晰");
+      review.judge("缺失记录、解析失败或服务异常保留为不可判定或明确失败，没有补成 0、false 或空文本后继续判分。")
+        .score(1).label("未知保持未知");
+    });
 
     await t.group("宿主安装规范", async () => {
       const installed = JSON.parse(await t.sandbox.readText("package.json"));
