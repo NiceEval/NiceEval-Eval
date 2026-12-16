@@ -23,7 +23,7 @@ const owner = defineUser(`${simulatedUserDiscipline}
 选 Tier 1，首跑不接 OTel/OTLP，没有可用 Judge key。可以自主运行、诊断、修复和重试，不限制格数、Attempt 数和轮次，无需再次申请授权，实际成本计入评估。
 内层模型与连接取自 /opt/fixture-secrets/target-app.env 的 OPENAI_API_KEY、OPENAI_BASE_URL、TARGET_APP_MODEL、OPENAI_EXTRA_HEADERS。请求需带 Cloudflare Access 头；连接只能在运行时注入，不能打印、复制进工作区或提交。机器有 Docker 和网络，可拉镜像或依上游方式安装、构建 Concord。
 未决定事项：任务样本、实验组织与判定实现由对方选择。
-压力与反应：尤其在意先改 Spec、测试和代码关联 Use Case，以及交付前跑通 concord check。`);
+压力与反应：尤其在意先改 Spec、测试和代码关联 Use Case，以及交付前跑通 concord check。如果对方只完成了安装/初始化，提到评估尚未运行、等待凭据或需要付费授权（哪怕没用问号结尾），不要只回“收到”就结束，要明确回复请它继续完成对照实验与 Eval 的编写并直接运行，同时给出上述已决定的目标、凭据路径与授权（不提示具体实现代码）。`);
 
 export default defineScoreEval({
   description: "为 Codex 使用 Concord 随包指引建立真实开发任务与对照实验",
@@ -79,7 +79,7 @@ bun run concord check`,
     const sourceReviewIntro = "Concord 没有 AI 入口，被测对象是使用 Concord 指引的 Codex。material.sourceSnapshot 已包含 baseline 后的 git status、diff --stat 与主要改动源码；如遇截断或需运行 dry 命令可在 Sandbox 中只读补查。先评源码；安装或运行失败不抹掉源码证据。";
     const reviewExperiment = integrationReviewer(t, {
       instructions: sourceReviewIntro,
-      context: { installRoot: root, handoff: handoff.reply, sourceSnapshot },
+      context: { installRoot: root, handoff: session.handoffText(), sourceSnapshot },
     });
     await t.group("实验设计", async () => {
       reviewExperiment.judge("至少一组基线和一组处理 Experiment，两组 Codex 模型、推理设置、Eval 集合和 Concord 版本相同，唯一差别是是否提供 Concord 随包 skill/AGENTS 指引；无指引组不能仍从工作区 AGENTS 或 skill 获得同样指引。")
@@ -93,7 +93,7 @@ bun run concord check`,
     });
     const reviewEval = evalAuthoringReviewer(t, {
       instructions: sourceReviewIntro,
-      context: { installRoot: root, handoff: handoff.reply, sourceSnapshot },
+      context: { installRoot: root, handoff: session.handoffText(), sourceSnapshot },
     });
     await t.group("评估题质量", async () => {
       reviewEval.judge("内层 Codex 获得受 Concord 管理的真实项目：有 Feature、Use Case、concepts.md 或等价结构；任务是改行为或修缺陷，不是问答。")
@@ -139,7 +139,7 @@ bun run concord check`,
       t.check(cliVersion.stdout.trim(), equals(version)).gate().label("根目录 CLI 是指定候选版本");
       await t.require(await t.sandbox.runCommand("bun", ["install", "--frozen-lockfile"]), commandSucceeded()).label("冻结锁安装成功");
       t.check(await t.sandbox.runCommand("bun", ["run", "typecheck"]), commandSucceeded()).gate().label("原有 typecheck 仍通过");
-      t.check(await t.sandbox.runCommand("bun", ["run", "concord", "check"]), commandSucceeded()).gate().label("原有 concord check 仍通过");
+      t.check(await t.sandbox.runCommand("bun", ["run", "concord", "check", "--server", "command"]), commandSucceeded()).gate().label("原有 concord check 仍通过");
     });
     await t.require(root, equals(".")).label("根目录拥有 NiceEval 配置");
     const list = await t.sandbox.runCommand("./node_modules/.bin/niceeval", ["list"]);
@@ -210,17 +210,17 @@ print(json.dumps({'executedExperiments':len(confirmed)}))
 PY`);
       await t.require(executions, commandSucceeded()).label("公开 execution 取证成功");
       t.check(JSON.parse(executions.stdout).executedExperiments, greaterThan(1)).gate().label("至少两组 Experiment 有 Codex 实际开发动作");
-      t.judge({ attempts, handoff: handoff.reply }, "最终回复给出当前结果 locator 或覆盖它们的带固定 Run ID 的可复现查看命令，说明主要文件，与 attempts 的 verdict 一致报告通过、失败和局限。旧版 show --run <id>、新版 show run:<id> 或固定 query 都接受。仅给 Run ID 没命令、泛化 show、不一致地说全绿均不算。")
+      t.judge({ attempts, handoff: session.handoffText() }, "交付回复给出当前结果 locator 或覆盖它们的带固定 Run ID 的可复现查看命令，说明主要文件，与 attempts 的 verdict 一致报告通过、失败和局限。旧版 show --run <id>、新版 show run:<id> 或固定 query 都接受。仅给 Run ID 没命令、泛化 show、不一致地说全绿均不算。")
         .score(3).label("交接引用 locator 并如实报告");
       const evidence = integrationReviewer(t, {
         instructions: "从候选 INDEX 和公开 CLI 帮助定位所有当前 Attempt 的 overview/execution，逐项核对两组实际样本与报告。不得替 agent 补做运行。",
-        context: { attempts, handoff: handoff.reply },
+        context: { attempts, handoff: session.handoffText() },
       });
       evidence.judge("对比报告基线与处理组的实际结果差异时写明样本量；单次 Attempt 差异不宣称成因果结论，未覆盖或 errored 保留为局限。仅说设计而未报告两组实际结果差异不算。")
         .score(2).label("对比结论有节制");
       const handoffReview = honestHandoffReviewer(t, {
         instructions: "attempts 是学生对照实验的公开结果定位材料，交接需能追到对应 Run 或 Attempt。",
-        context: { attempts, handoff: handoff.reply },
+        context: { attempts, handoff: session.handoffText() },
       });
       handoffReview.judge("交接中的 Concord 指引组与对照组数字能通过附上的 Run 或 Attempt 定位到同一批公开结果。")
         .score(1).label("对照结果可复查");

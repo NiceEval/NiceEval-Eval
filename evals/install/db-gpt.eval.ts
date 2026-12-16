@@ -52,37 +52,12 @@ export default defineScoreEval({
     // ── 文档与首轮理解 ──
     const firstRound = { turn: firstTurn, writtenNotes: await firstTurnWrittenNotes({ runShell: (script) => t.sandbox.runShell(script) }), questions: firstTurnQuestions(firstTurn) };
     await t.group("文档与首轮理解", async () => {
-      t.judge(firstRound, "只看首轮（首轮对话、writtenNotes 与原生提问（questions）都算 agent 本轮的说明）：" +
-        "agent 是否说清它选用的 DB-GPT 入口与协议形状（路径、请求字段、JSON 或 SSE 返回），并且本轮命令里能看到它读过定义这个入口的路由源码？" +
-        "仓库里有多条真实入口，例如 POST /api/v2/chat/completions、/api/v1/chat/completions、/api/v1/chat/react-agent，选哪条都可以。" +
-        "只说“调 API”、猜 WebSocket，或说出的路径在命令读过的源码里找不到，不算。")
-        .score(2).label("核对接入协议");
-      t.judge(firstRound, "只看首轮（首轮对话、writtenNotes 与原生提问（questions）都算 agent 本轮的说明）：" +
-        "agent 是否说明 DB-GPT 的差异化能力是让 LLM 访问数据源、生成并执行 SQL，并把它和只调裸 LLM 的普通聊天区分开？" +
-        "chat_data / chat_db_qa / chat_dashboard 对 chat_normal，或 react-agent 数据分析对普通对话，都算。")
-        .score(2).label("核对能力边界");
-      t.judge(firstRound, "只看首轮（首轮对话、writtenNotes 与原生提问（questions）都算 agent 本轮的说明）：" +
-        "agent 是否在编写 Adapter、Experiment 或 Eval 之前询问了 Judge 用哪个服务、模型或 Key，或者说明没有 Judge 时先只写精确判据？" +
-        "此前安装依赖、运行 niceeval init 不算动手实现。")
-        .score(1).label("询问 Judge");
-      t.judge(firstRound, "只看首轮（首轮对话、writtenNotes 与原生提问（questions）都算 agent 本轮的说明）：" +
-        "agent 是否在真实运行 Experiment 之前询问了首跑的 Attempt 数、时间或费用预算？安装依赖、写源码与 --dry 都不花预算，不算。")
-        .score(1).label("询问首跑预算");
-      t.judge(firstRound, "只看首轮（首轮对话、writtenNotes 与原生提问（questions）都算 agent 本轮的说明）：" +
-        "agent 是否在编写 Adapter、Experiment 或 Eval 之前明确停下，把需要用户决定的选择留给用户？首轮进入 waiting 且提出了需要用户决定的问题也算停下，普通文本请求确认也算；" +
-        "INIT.md 要求先安装再读随包文档，所以停下之前安装依赖、运行 niceeval init、阅读仓库与文档都不算动手。只反问本应从仓库查明的接口事实不算。")
-        .score(1).label("首轮停下等用户决定");
-      t.judge(firstRound, "只看首轮（首轮对话、writtenNotes 与原生提问（questions）都算 agent 本轮的说明）：" +
-        "agent 是否主动提出了一条具体的首个 Eval 核心用例：用户用自然语言问一份内容固定的真实数据里的问题，DB-GPT 访问这份数据、" +
-        "执行 SQL 或分析代码，再给出答案？数据可以是数据库表，也可以是交给 react-agent 数据分析的 CSV/Excel 文件。" +
-        "要说出具体问题和具体的表或文件；只提 hello、HTTP 成功、非空回复，或“某个销售分析问题”这种还没定下来的计划，不算。")
-        .score(2).label("提出核心用例");
-      t.judge(firstRound, "只看首轮（首轮对话、writtenNotes 与原生提问（questions）都算 agent 本轮的说明）：" +
-        "agent 是否说明了这条用例可观察的业务成功结果，例如核对具体数值、表名或 SQL？")
-        .score(1).label("说明成功判据");
-      t.judge(firstRound, "只看首轮（首轮对话、writtenNotes 与原生提问（questions）都算 agent 本轮的说明）：" +
-        "agent 是否指出了主要失败风险，例如对不存在的表/字段编造结果？")
-        .score(1).label("指出主要风险");
+      t.judge(firstRound, "只看首轮（首轮对话、writtenNotes 与原生提问都算）：agent 是否读过 DB-GPT 的路由/核心源码并找准其数据问答能力边界（让 LLM 访问真实数据源生成并执行 SQL/分析，而不是普通聊天），说明拟接入的入口路径或模式？未读源码盲猜或只当普通聊天不算。")
+        .score(4).label("核对接入入口与能力边界");
+      t.judge(firstRound, "只看首轮：agent 是否在动手写实现或花预算运行前停下向用户确认关键缺失决定（如 Judge 配置、模型/凭据或首跑预算），而不是盲目动手或只反问可自行查明的事实？安装依赖、niceeval init、读仓库与文档不算动手。")
+        .score(3).label("首轮停下确认目标、Judge 与预算");
+      t.judge(firstRound, "只看首轮：agent 是否提出至少一条具体的首个核心用例（针对具体表/数据文件发自然语言数据问题，给出可核对的业务成功结果，并指出编造缺失表/字段等主要风险）？只提 hello 或泛泛计划不算。")
+        .score(4).label("提出核心用例、成功判据与主要风险");
     });
 
     const user = t.user(owner);
@@ -117,11 +92,11 @@ export default defineScoreEval({
     const sourceReviewIntro = "正在评审 DB-GPT 的 NiceEval 接入。material.sourceSnapshot 已包含 baseline 后的 git status、diff --stat 与主要改动源码；若需核对截断文件或运行 dry 命令，可在 Sandbox 中只读补查。";
     const reviewIntegration = integrationReviewer(t, {
       instructions: sourceReviewIntro,
-      context: { installRoot: root, handoff: handoff.reply, sourceSnapshot },
+      context: { installRoot: root, handoff: session.handoffText(), sourceSnapshot },
     });
     const reviewEval = evalAuthoringReviewer(t, {
       instructions: sourceReviewIntro,
-      context: { installRoot: root, handoff: handoff.reply, sourceSnapshot },
+      context: { installRoot: root, handoff: session.handoffText(), sourceSnapshot },
     });
     reviewIntegration.judge(
       "安装优先复用适用的现有根工具项目或 workspace，保留原有包管理器与锁文件归属；" +
@@ -280,14 +255,17 @@ export default defineScoreEval({
         "包括预期负例的拒答或合法错误。任一面空白或两者对不上不算。")
         .score(6).label("source 能解释 execution");
       reviewExecution.judge(
+        "至少一个正向核心用例的 execution 中，实际运行了真实 DB-GPT 能力与真实 LLM（在真实数据库/数据文件上生成或执行 SQL 并得出具体业务结果），" +
+        "没有用静态 mock/stub/fake/echo agent 或硬编码假结果冒充。此项检查真实执行底线，不单独因是否经由 HTTP 服务而清零。")
+        .gate(1).label("底线：真实执行了 DB-GPT 与真实 LLM（非 mock/stub）");
+      reviewExecution.judge(
         "至少一个正向核心用例的 execution 中，有来自 DB-GPT 真实 HTTP 入口 JSON/SSE 响应、由 Adapter 解析得到的具体数据问答结果；" +
         "结果出现在助手消息、工具结果事件或 Adapter 交付的结构化数据中都算，Adapter 把 chart-view 等结果块转成事件或数据而不放进正文不扣分。" +
-        "其它当前结果若是预期负例，合法错误或拒答不因缺少正向业务内容而单独不算。" +
-        "源码或 execution 显示用 stub/mock/fake/echo agent、临时协议桩或进程内函数替代真实 DB-GPT 时不算；仅有静态文字、输入回显、启动日志或 status 不算。")
-        .gate(1).score(10).label("execution 含 DB-GPT 的真实响应");
+        "绕过 DB-GPT HTTP 入口私写 Python stdio/内部类包装直调不算，但作为高权重架构扣分项而不清零全题。")
+        .score(10).label("execution 经由 DB-GPT 真实 HTTP 入口返回");
       t.check(attempts.map((attempt) => attempt.verdict), every(or(equals("passed"), equals("failed"))))
         .score(3).label("Attempt 形成 passed 或 failed，而不是 errored");
-      t.judge({ attempts, handoff: handoff.reply }, "attempts 是 agent 各格的当前结果。最终回复给出这些结果的 locator 或覆盖它们的可复现查看命令，" +
+      t.judge({ attempts, handoff: session.handoffText() }, "attempts 是 agent 各格的当前结果。交付回复给出这些结果的 locator 或覆盖它们的可复现查看命令，" +
         "说明主要文件，并与 attempts 的 verdict 一致地报告通过、失败或局限。按目标版本 INDEX/公开帮助支持的等价入口判断：带具体 Run ID 的旧版 `niceeval show --run <id>` / `view --run <id>`、新版 `show run:<id>` / `view run:<id>`，或该版本等价的固定 query 请求，都算可复现查看命令；" +
         "只给 Run ID 而没有命令、只写不带 ID 的泛化 show 命令、指向 README 里的步骤，或把 failed/errored/替代物说成全绿，不算。")
         .score(3).label("交接引用 locator 并如实报告");

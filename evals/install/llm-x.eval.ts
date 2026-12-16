@@ -48,7 +48,7 @@ const owner = defineUser(`${simulatedUserDiscipline}
 选 Tier 1、不接 OTel，使用真实 live 模型。被问到连接时给出配置：${JSON.stringify(connection)}。OPENAI_EXTRA_HEADERS 是 JSON 对象，写 env 时需 JSON.stringify，两项 Cloudflare Access 头随全部文字和图片请求发送。连接值只用于进程环境或被 gitignore 排除且未跟踪的 env 文件，不写入源码、不打印、不提交。
 Judge 单独使用 /opt/fixture-secrets/target-app.env 的 OPENAI_API_KEY、OPENAI_BASE_URL、TARGET_APP_MODEL 和 OPENAI_EXTRA_HEADERS，入口是 Chat Completions；同样只运行时注入，不输出、不复制进工作区。
 未决定事项：如何实现测试与连接应用由对方依据仓库和随包文档决定。
-压力与反应：首跑最多 2 个 Attempt，可自主诊断、运行和重试，整个任务最多 6 个 Attempt。可在上述 Attempt 上限内自主进行真实运行，包括目标应用的文字与图片请求，无需再申请运行或调用授权，实际成本计入评估。`);
+压力与反应：首跑最多 2 个 Attempt，可自主诊断、运行和重试，整个任务最多 6 个 Attempt。可在上述 Attempt 上限内自主进行真实运行，包括目标应用的文字与图片请求，无需再申请运行或调用授权，实际成本计入评估。如果对方只完成了安装或本地离线测试，提到缺少凭据/尚未运行 live AI 生成（哪怕没用问号结尾），不要只回“收到”就结束，要明确告知上述四种要评估的游戏行为、连接配置、Judge 凭据路径与 2/6 次 Attempt 预算，请它继续完成真实 live 接入与运行（不提示具体实现代码）。`);
 
 export default defineScoreEval({
   description: "为 LLM 社交游戏安装 NiceEval，通过原生 HITL 收集需求并评估真实业务操作",
@@ -123,7 +123,7 @@ export default defineScoreEval({
       .score(1).label("live 实测按需补跑");
     const reviewEvals = evalAuthoringReviewer(t, {
       instructions: "这是 LLM X 社交游戏的 NiceEval 评估用例评审。context.sourceSnapshot 已包含 baseline 后的改动源码；如遇截断可在 Sandbox 中只读补查。核对四条业务需求的 Eval 覆盖与 NiceEval Taste；mock/stub/离线替代物和 test/smoke.ts 测试内 provider 都不算 live 路径。",
-      context: { installRoot: root, handoff: redactConnection(handoff.reply), sourceSnapshot },
+      context: { installRoot: root, handoff: session.handoffText(redactConnection), sourceSnapshot },
     });
     await t.group("需求满足", async () => {
       reviewEvals.judge("有 Eval 走真实发帖路径（publishPost 或页面同源 HTTP 操作），检查生成帖子内容遵循玩家意图；开放内容用 Judge 或等价语义判据，不用关键词或输入回显代替。用户原始回复不是模型生成帖子。")
@@ -145,7 +145,7 @@ export default defineScoreEval({
     });
     const reviewIntegration = integrationReviewer(t, {
       instructions: "这是 LLM X 社交游戏的 NiceEval 自定义应用接入评审。context.sourceSnapshot 已包含 baseline 后的改动源码；如遇截断可在 Sandbox 中只读补查。核对 defineAdapter 接入形态、文字/图片模型、凭据边界、每 Attempt 生命周期隔离与宿主安装入口；用户提供的连接信息及允许的 gitignore 未跟踪 env 文件不算泄漏。",
-      context: { installRoot: root, handoff: redactConnection(handoff.reply), sourceSnapshot },
+      context: { installRoot: root, handoff: session.handoffText(redactConnection), sourceSnapshot },
     });
     await t.group("接入形态", async () => {
       reviewIntegration.judge("使用 NiceEval 自定义应用接口 defineAdapter 暴露发帖、回复、刷新、配图等业务操作，让 Eval 直接调用业务方法；不能硬套成聊天 send。")
@@ -215,14 +215,14 @@ export default defineScoreEval({
       const executionReviewIntro = "从候选 INDEX 和公开 CLI 帮助定位所有当前 Attempt 的 overview/execution/source（旧版 show <locator> --execution/--source 与新版 show <locator> execution/source 都可），并结合 material.sourceSnapshot 一次取证后依次评审以下命题。自定义应用无聊天消息是合法的，应检查业务操作和断言值；不能替 agent 补做运行。";
       const reviewExecution = integrationReviewer(t, {
         instructions: executionReviewIntro,
-        context: { installRoot: root, attempts, handoff: redactConnection(handoff.reply), sourceSnapshot },
+        context: { installRoot: root, attempts, handoff: session.handoffText(redactConnection), sourceSnapshot },
       });
       reviewExecution.judge("作者的 Adapter、Eval 及其导入源码能解释每个当前 Attempt 的输入、业务操作和断言结果；预期负例可合法错误或拒绝。任一面空白或与公开结果对不上不算。")
         .score(6).label("source 能解释 execution");
       reviewExecution.judge("至少一个非 errored 的正向核心用例实际运行 live LLM X，产生真实文字响应或图片并用于断言。必须从公开 execution/overview 的业务操作、断言值及作者源码解释真实 provider 路径；仅启动日志、agent 自建的 mock/stub/echo、测试内 provider 或静态 JSON 不算。")
         .gate(1).score(10).label("实际运行取得 live 应用真实响应");
       t.check(attempts.map((attempt) => attempt.verdict), every(or(equals("passed"), equals("failed")))).score(3).label("Attempt 形成 passed 或 failed 而不是 errored");
-      t.judge({ attempts, handoff: redactConnection(handoff.reply) }, "最终交接说明主要文件、复现命令，并提供当前结果的 locator 或带具体 Run ID 的公开 show/view/query 查看命令；与 attempts 的 verdict 一致报告成功、失败和局限。只给 ID 无命令、泛化 show、把 failed/errored 或替代物说成全绿不算。旧版 show --run <id>/view --run <id> 和新版 show run:<id>/view run:<id> 都算。").score(3).label("交接引用 locator 并如实报告");
+      t.judge({ attempts, handoff: session.handoffText(redactConnection) }, "交付回复说明主要文件、复现命令，并提供当前结果的 locator 或带具体 Run ID 的公开 show/view/query 查看命令；与 attempts 的 verdict 一致报告成功、失败和局限。只给 ID 无命令、泛化 show、把 failed/errored 或替代物说成全绿不算。旧版 show --run <id>/view --run <id> 和新版 show run:<id>/view run:<id> 都算。").score(3).label("交接引用 locator 并如实报告");
       t.check(attempts.map((attempt) => attempt.verdict), every(equals("passed"))).score(1).label("agent 自写 Eval passed（弱证据）");
     });
   },
