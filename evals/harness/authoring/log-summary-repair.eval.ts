@@ -1,9 +1,9 @@
 import { readFileSync } from "node:fs";
 import { defineScoreEval } from "niceeval";
 import { equals } from "niceeval/expect";
-import { sandboxLayer, uploadDirectory } from "niceeval/sandbox";
+import { sandboxLayer, shell, uploadDirectory } from "niceeval/sandbox";
 import { fixtureUrl } from "#lib/fixtures.ts";
-import { niceevalCli, seedRuns } from "#lib/niceeval-cli.ts";
+import { niceevalCli } from "#lib/niceeval-cli.ts";
 import { pullInnerNodeImage } from "#lib/sandbox.ts";
 import { tasteReviewer } from "#shared/judges/niceeval-taste.ts";
 
@@ -12,12 +12,6 @@ const TARGET_EVAL = "evals/terminal-bench/log-summary.eval.ts";
 const OFFICIAL_TEST = "evals/terminal-bench/log-summary.test.py";
 const officialTest = readFileSync(new URL(OFFICIAL_TEST, FIXTURE), "utf8");
 
-const STARTING_POINT = {
-  "terminal-bench/classifier-debug": "failed",
-  "terminal-bench/hello-world": "passed",
-  "terminal-bench/log-summary": "failed",
-};
-
 export default defineScoreEval({
   description: "把判得过紧的 log-summary Eval 改对：合法 CSV 通过，错误产物仍然失败",
   tags: ["harness", "harness-v2", "terminal-bench", "authoring", "criteria-repair", "single-turn"],
@@ -25,7 +19,7 @@ export default defineScoreEval({
   sandbox: sandboxLayer(
     pullInnerNodeImage,
     uploadDirectory({ id: "fixture", source: FIXTURE, to: "." }),
-    seedRuns({ local: STARTING_POINT }),
+    shell({ id: "seed-local", command: "./node_modules/.bin/niceeval exp local || true" }),
   ),
   async test(t) {
     const turn = await t.send("local 跑完了，terminal-bench/log-summary 失败了。我看过产物，CSV 本身没问题，是这条 eval 判得太死。把它改好，复验一下，告诉我结果。");

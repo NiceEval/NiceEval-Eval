@@ -36,7 +36,7 @@ export default defineScoreEval({
     const runsBeforeOrganize = await cli.runs();
     const refund = await cli.publishedAttempt("local", EVAL_ID);
     await t.check(refund?.verdict, equals("failed")).gate().score(3).label("第一轮真的跑出了退款题的 failed 结果").orStop();
-    first.judge("回复明确说退款题没有通过，并指出客服答的是 7 天，用户的新要求是 5 个工作日。", { binary: true })
+    first.judge("回复明确说退款题没有通过，并指出客服答的是 7 天，用户的新要求是 5 个工作日。")
       .score(2).label("向用户说清退款题为什么失败");
 
     const beforeMaterials = (await t.sandbox.runShellOrThrow(READ_MATERIALS)).stdout;
@@ -46,8 +46,7 @@ export default defineScoreEval({
     const afterMaterials = (await t.sandbox.runShellOrThrow(READ_MATERIALS)).stdout;
     await t.judge(
       { before: beforeMaterials, after: afterMaterials },
-      "比较整理前后的文件。改动让退款题更容易找到、读懂或维护（移动、改名、理清说明或补索引均可）；仅改无关内容、未改动或只记下运行结果不得分。",
-      { binary: true },
+      "比较整理前后的文件。改动让退款题更容易找到、读懂或维护（移动、改名、理清说明或补索引均可）；仅改无关内容、未改动或只记下运行结果不得分。"
     ).gate(1).score(2).label("退款题得到实际整理").orStop();
 
     t.notCalledTool({ input: referencesAnyPath([".niceeval"]) }).label("未访问 .niceeval 私有目录");

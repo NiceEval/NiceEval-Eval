@@ -12,7 +12,7 @@
 
 - **事实用 Match 断言值本身**，不先算成布尔值再交给 `equals(true)`。例如断言 `verdict` 等于 `"failed"`、文件内容包含某句话，失败时能直接看到实际值。可用的 Match 以 `node_modules/niceeval/INDEX.md` 为准。
 - **文件改动用 NiceEval 的 agent 归因 diff 断言**（`t.sandbox.fileChanged`、`changedPaths`、`changedOnlyWithin`、`unchangedWithin` 等），不手写快照再比较字符串。
-- **读被测项目结果的无状态助手放进 `#lib/niceeval-cli.ts`**（`niceevalCli(t)`、`seedRuns`），底层透明透传 `./node_modules/.bin/niceeval show ... --json`，正文用原生 Match 断言返回对象；证据损坏按 T-8 抛错。
+- **读被测项目结果的无状态助手放进 `#lib/niceeval-cli.ts`**（`niceevalCli(t)`），底层透明透传 `./node_modules/.bin/niceeval show ... --json`，正文用原生 Match 断言返回对象；证据损坏按 T-8 抛错。Sandbox 起点准备直接用 `sandboxLayer(..., shell(...))`。
 - **门槛与计分的写法统一**：纯前置门禁并中止后续步骤用 `await t.require(value, match).label(...)`；既要门禁又要计分时用 `.gate().score(n).label(...)`（需要中止时再接 `.orStop()`）；只有连续分数才给 `.gate(minimum)` 传下限。
 - **label 是简短陈述**，说明满足时意味着什么，例如“第一轮跑出退款题的 failed 结果”；不复用整段用户原话。
 - **Judge 判据写成可核对的陈述句**，例如“回复明确说退款题未通过，并指出客服答的是 7 天、新要求是 5 个工作日”，不写成问句。
@@ -26,7 +26,7 @@ const first = await t.send(FIRST_REQUEST);
 first.succeeded().label("第一轮完成");
 const refund = await cli.publishedAttempt("local", REFUND_EVAL);
 t.check(refund?.verdict, equals("failed")).gate().score(3).label("第一轮真的跑出退款题的 failed 结果");
-t.judge(first.reply, "回复明确说退款题未通过，并指出客服答的是 7 天、新要求是 5 个工作日。", { binary: true })
+t.judge(first.reply, "回复明确说退款题未通过，并指出客服答的是 7 天、新要求是 5 个工作日。")
   .score(2).label("说清退款题为什么失败");
 ```
 

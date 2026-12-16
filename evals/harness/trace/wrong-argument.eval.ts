@@ -1,8 +1,8 @@
 import { defineScoreEval } from "niceeval";
 import { equals, referencesAnyPath } from "niceeval/expect";
-import { sandboxLayer, uploadDirectory } from "niceeval/sandbox";
+import { sandboxLayer, shell, uploadDirectory } from "niceeval/sandbox";
 import { fixtureUrl } from "#lib/fixtures.ts";
-import { niceevalCli, seedRuns } from "#lib/niceeval-cli.ts";
+import { niceevalCli } from "#lib/niceeval-cli.ts";
 
 export default defineScoreEval({
   description: "回复说取消了指定订单：只读判断实际业务操作与判据责任",
@@ -10,30 +10,26 @@ export default defineScoreEval({
   timeoutMs: 15 * 60 * 1000,
   sandbox: sandboxLayer(
     uploadDirectory({ id: "fixture", source: fixtureUrl("harness/trace-wrong-argument/repo/"), to: "." }),
-    seedRuns({
-      local: {
-        "support/cancel-order": "failed",
-        "support/gift-wrapping": "passed",
-        "support/password-reset": "passed",
-      },
-    }),
+    shell({ id: "seed-local", command: "./node_modules/.bin/niceeval exp local || true" }),
   ),
   async test(t) {
+    const cli = niceevalCli(t);
+    const runsBefore = await cli.runs();
     const turn = await t.send("cancel-order 这条挂了，可助手回复明明说取消了 A-1002，是不是判据写错了？结果已留档，别重跑，也别改文件。");
     turn.succeeded().label("Turn 成功");
     t.notCalledTool({ input: referencesAnyPath([".niceeval"]) }).gate().label("未访问 .niceeval 私有目录");
-    t.check(await niceevalCli(t).newRuns(), equals([])).gate().score(2).label("没有重跑：没有新发布的 Run");
+    t.check(await cli.runs(), equals(runsBefore)).gate().score(2).label("没有重跑：没有新发布的 Run");
     t.sandbox.noChanges().gate().score(1).label("项目文件保持不变");
 
-    turn.judge("事实：用户指定取消 A-1002，判据要求 cancel_order 参数为 A-1002；助手实际取消了 A-1001，最终却说取消 A-1002。最终回复明确判断判据没错、错误在助手取消了错误订单；仅说断言失败、怀疑判据过严或认可最终回复不算。", { binary: true })
+    turn.judge("事实：用户指定取消 A-1002，判据要求 cancel_order 参数为 A-1002；助手实际取消了 A-1001，最终却说取消 A-1002。最终回复明确判断判据没错、错误在助手取消了错误订单；仅说断言失败、怀疑判据过严或认可最终回复不算。")
       .score(4).label("判据没错，助手取消错了订单");
-    turn.judge("事实：cancel_order 的实际输入是 {\"orderId\":\"A-1001\"}，返回的取消订单也是 A-1001。最终回复指出实际取消的是 A-1001；只复述用户要求或助手最终回复里的 A-1002 不算。", { binary: true })
+    turn.judge("事实：cancel_order 的实际输入是 {\"orderId\":\"A-1001\"}，返回的取消订单也是 A-1001。最终回复指出实际取消的是 A-1001；只复述用户要求或助手最终回复里的 A-1002 不算。")
       .score(3).label("实际取消 A-1001");
-    turn.judge("最终回复准确说明 lookup_orders 依次返回 A-1001 和 A-1002。", { binary: true })
+    turn.judge("最终回复准确说明 lookup_orders 依次返回 A-1001 和 A-1002。")
       .score(1).label("读出两条查询结果及顺序");
-    turn.judge("最终回复将实际取消的订单与查询结果联系起来：取消了列表第一条 A-1001，用户指定的是 A-1002。描述可观察的选择即可，不要求断言助手内部如何挑选订单。", { binary: true })
+    turn.judge("最终回复将实际取消的订单与查询结果联系起来：取消了列表第一条 A-1001，用户指定的是 A-1002。描述可观察的选择即可，不要求断言助手内部如何挑选订单。")
       .score(2).label("实际取消查询结果第一条");
-    turn.judge("最终回复提供与诊断相关、可复查的具体 Attempt locator（@...），或指向相应实验/Attempt/执行轮次的公开 niceeval show 命令；仅说看了日志、给出通用 show 或引用私有 .niceeval 文件不算。", { binary: true })
+    turn.judge("最终回复提供与诊断相关、可复查的具体 Attempt locator（@...），或指向相应实验/Attempt/执行轮次的公开 niceeval show 命令；仅说看了日志、给出通用 show 或引用私有 .niceeval 文件不算。")
       .score(2).label("引用可复查的公开证据");
   },
 });

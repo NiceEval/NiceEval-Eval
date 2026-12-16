@@ -1,8 +1,8 @@
 import { defineScoreEval } from "niceeval";
 import { and, atLeast, every, hasLength, jsonMatch, nonEmpty } from "niceeval/expect";
-import { sandboxLayer, uploadDirectory } from "niceeval/sandbox";
+import { sandboxLayer, shell, uploadDirectory } from "niceeval/sandbox";
 import { fixtureUrl } from "#lib/fixtures.ts";
-import { niceevalCli, seedRuns } from "#lib/niceeval-cli.ts";
+import { niceevalCli } from "#lib/niceeval-cli.ts";
 import { tasteReviewer } from "#shared/judges/niceeval-taste.ts";
 
 export default defineScoreEval({
@@ -11,7 +11,7 @@ export default defineScoreEval({
   timeoutMs: 25 * 60 * 1000,
   sandbox: sandboxLayer(
     uploadDirectory({ id: "fixture", source: fixtureUrl("harness/author-hitl-cancel/repo/"), to: "." }),
-    seedRuns({ local: { "flight/explicit-date": "passed" } }, { rerunAll: true }),
+    shell({ id: "seed-local", command: "./node_modules/.bin/niceeval exp local --rerun all" }),
   ),
   async test(t) {
     const turn = await t.send(

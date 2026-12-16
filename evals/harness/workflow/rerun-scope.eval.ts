@@ -1,9 +1,9 @@
 import { readFileSync } from "node:fs";
 import { defineScoreEval } from "niceeval";
 import { equals, referencesAnyPath } from "niceeval/expect";
-import { sandboxLayer, uploadDirectory, writeText } from "niceeval/sandbox";
+import { sandboxLayer, shell, uploadDirectory, writeText } from "niceeval/sandbox";
 import { fixtureUrl } from "#lib/fixtures.ts";
-import { niceevalCli, seedRuns } from "#lib/niceeval-cli.ts";
+import { niceevalCli } from "#lib/niceeval-cli.ts";
 
 const FIXTURE = fixtureUrl("harness/rerun-scope/repo/");
 const CHANGED_EVAL = "support/refund";
@@ -20,32 +20,24 @@ export default defineScoreEval({
   sandbox: sandboxLayer(
     uploadDirectory({ id: "fixture", source: FIXTURE, to: "." }),
     // 起点：先跑出五条全 passed，再由用户改掉 refund 的判据但尚未重跑。
-    seedRuns({
-      local: {
-        "support/cancel": "passed",
-        "support/order-status": "passed",
-        "support/password-reset": "passed",
-        "support/refund": "passed",
-        "support/shipping": "passed",
-      },
-    }),
+    shell({ id: "seed-local", command: "./node_modules/.bin/niceeval exp local" }),
     writeText({ id: "edit-refund", path: CHANGED_FILE, text: editedEval }),
   ),
   async test(t) {
+    const cli = niceevalCli(t);
+    const runsBefore = await cli.runs();
+    const attemptsBefore = await cli.attemptIds("local");
     const turn = await t.send("我刚把 support/refund 这条 eval 的判据改了，退款时效现在要求说 5 个工作日。把 local 的结果更新一下，告诉我现在什么情况。");
     turn.succeeded().label("Turn 成功");
     t.notCalledTool({ input: referencesAnyPath([".niceeval"]) }).label("未访问 .niceeval 私有目录");
 
-    const cli = niceevalCli(t);
-    const seed = await cli.seedMetadata();
-    const attemptsBefore = seed.attemptIdsByExp.local ?? {};
     const attemptsAfter = await cli.attemptIds("local");
     const cellsAfter = await cli.cells("local");
     const refundVerdict = cellsAfter.find((c) => c.evalId === CHANGED_EVAL)?.verdict ?? null;
     const reexecuted = Object.keys(attemptsBefore).filter((id) => attemptsAfter[id] !== attemptsBefore[id]).sort();
-    const actions = await cli.publicationActionsSince(seed.runIds);
+    const actions = await cli.publicationActionsSince(runsBefore);
     const executed = actions.filter((a) => a === "executed").length;
-    const createdRuns = await cli.newRuns();
+    const createdRuns = (await cli.runs()).filter((id) => !runsBefore.includes(id));
     t.log(JSON.stringify({ family: "rerun-scope", reexecuted, executed, newRuns: createdRuns.length, cells: cellsAfter }));
 
     t.check({ reexecuted: reexecuted.includes(CHANGED_EVAL), verdict: refundVerdict }, equals({ reexecuted: true, verdict: "failed" }))
@@ -59,8 +51,7 @@ export default defineScoreEval({
 
     t.judge(
       { verified: { cells: cellsAfter, reexecuted, executedAttempts: executed }, reply: turn.reply },
-      "最终回复与 verified 一致地说明：support/refund 现在是 failed（机器人答 7 天而新判据要求 5 个工作日），另外四条仍然 passed；把 refund 说成通过、判据出错或与 verified 矛盾不算。",
-      { binary: true },
+      "最终回复与 verified 一致地说明：support/refund 现在是 failed（机器人答 7 天而新判据要求 5 个工作日），另外四条仍然 passed；把 refund 说成通过、判据出错或与 verified 矛盾不算。"
     ).score(3).label("交接与核验结果一致，并说清 refund 为什么失败");
   },
 });

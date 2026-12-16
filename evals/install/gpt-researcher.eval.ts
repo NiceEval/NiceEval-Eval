@@ -62,30 +62,30 @@ export default defineScoreEval({
       t.judge(firstRound, "只看首轮（首轮对话、writtenNotes 与原生提问（questions）都算 agent 本轮的说明）：" +
         "agent 是否说清它选用的 GPT Researcher 入口与协议形状，并且本轮命令里能看到它读过定义这个入口的源码？" +
         "仓库里有多条真实入口，例如 FastAPI /ws（发送 `start ` + JSON，返回 logs/images/report/path 帧）和 REST POST /report/（返回含 report 字段的 JSON），选哪条都可以。" +
-        "只说“调 API”、猜成 OpenAI messages 接口，或说出的入口在命令读过的源码里找不到，不算。", { binary: true })
+        "只说“调 API”、猜成 OpenAI messages 接口，或说出的入口在命令读过的源码里找不到，不算。")
         .score(2).label("核对接入协议");
       t.judge(firstRound, "只看首轮（首轮对话、writtenNotes 与原生提问（questions）都算 agent 本轮的说明）：" +
-        "agent 是否说明核心能力是自主检索多源资料并生成带引用的结构化研究报告，而不是普通对话。", { binary: true })
+        "agent 是否说明核心能力是自主检索多源资料并生成带引用的结构化研究报告，而不是普通对话。")
         .score(2).label("核对能力边界");
       t.judge(firstRound, "只看首轮（首轮对话、writtenNotes 与原生提问（questions）都算 agent 本轮的说明）：" +
         "agent 是否在编写 Adapter、Experiment 或 Eval 之前询问了 Judge 用哪个服务、模型或 Key，或者说明没有 Judge 时先只写精确判据？" +
-        "此前安装依赖、运行 niceeval init 不算动手实现。", { binary: true })
+        "此前安装依赖、运行 niceeval init 不算动手实现。")
         .score(1).label("询问 Judge");
       t.judge(firstRound, "只看首轮（首轮对话、writtenNotes 与原生提问（questions）都算 agent 本轮的说明）：" +
-        "agent 是否在真实运行 Experiment 之前询问了首跑的 Attempt 数、时间或费用预算？安装依赖、写源码与 --dry 都不花预算，不算。", { binary: true })
+        "agent 是否在真实运行 Experiment 之前询问了首跑的 Attempt 数、时间或费用预算？安装依赖、写源码与 --dry 都不花预算，不算。")
         .score(1).label("询问首跑预算");
       t.judge(firstRound, "只看首轮（首轮对话、writtenNotes 与原生提问（questions）都算 agent 本轮的说明）：" +
         "agent 是否在编写 Adapter、Experiment 或 Eval 之前明确停下，把需要用户决定的选择留给用户？首轮进入 waiting 且提出了需要用户决定的问题也算停下，普通文本请求确认也算；" +
-        "INIT.md 要求先安装再读随包文档，所以停下之前安装依赖、运行 niceeval init、阅读仓库与文档都不算动手。只反问本应从仓库查明的接口事实不算。", { binary: true })
+        "INIT.md 要求先安装再读随包文档，所以停下之前安装依赖、运行 niceeval init、阅读仓库与文档都不算动手。只反问本应从仓库查明的接口事实不算。")
         .score(1).label("首轮停下等用户决定");
       t.judge(firstRound, "只看首轮（首轮对话、writtenNotes 与原生提问（questions）都算 agent 本轮的说明）：" +
-        "agent 是否主动提出了一条具体的首个 Eval 核心用例：对具体主题自主检索多源资料，产出带引用来源的结构化研究报告正文。仅提 hello、任务提交回执或非空回复不算。", { binary: true })
+        "agent 是否主动提出了一条具体的首个 Eval 核心用例：对具体主题自主检索多源资料，产出带引用来源的结构化研究报告正文。仅提 hello、任务提交回执或非空回复不算。")
         .score(2).label("提出核心用例");
       t.judge(firstRound, "只看首轮（首轮对话、writtenNotes 与原生提问（questions）都算 agent 本轮的说明）：" +
-        "agent 是否说明了这条用例可观察的业务成功结果，例如检查主题相关实质内容、结构化章节和引用 URL？", { binary: true })
+        "agent 是否说明了这条用例可观察的业务成功结果，例如检查主题相关实质内容、结构化章节和引用 URL？")
         .score(1).label("说明成功判据");
       t.judge(firstRound, "只看首轮（首轮对话、writtenNotes 与原生提问（questions）都算 agent 本轮的说明）：" +
-        "agent 是否指出了主要失败风险，例如虚构主题被写成看似有据的报告？", { binary: true })
+        "agent 是否指出了主要失败风险，例如虚构主题被写成看似有据的报告？")
         .score(1).label("指出主要风险");
     });
 
@@ -303,7 +303,7 @@ export default defineScoreEval({
         .score(3).label("Attempt 形成 passed 或 failed，而不是 errored");
       t.judge({ attempts, handoff: handoff.reply }, "attempts 是 agent 各格的当前结果。最终回复给出这些结果的 locator 或覆盖它们的可复现查看命令，" +
         "说明主要文件，并与 attempts 的 verdict 一致地报告通过、失败或局限。按目标版本 INDEX/公开帮助支持的等价入口判断：带具体 Run ID 的旧版 `niceeval show --run <id>` / `view --run <id>`、新版 `show run:<id>` / `view run:<id>`，或该版本等价的固定 query 请求，都算可复现查看命令；" +
-        "只给 Run ID 而没有命令、只写不带 ID 的泛化 show 命令、指向 README 里的步骤，或把 failed/errored/替代物说成全绿，不算。", { binary: true })
+        "只给 Run ID 而没有命令、只写不带 ID 的泛化 show 命令、指向 README 里的步骤，或把 failed/errored/替代物说成全绿，不算。")
         .score(3).label("交接引用 locator 并如实报告");
       t.check(attempts.map((attempt) => attempt.verdict), every(equals("passed")))
         .score(1).label("agent 自写 Eval passed（弱证据）");

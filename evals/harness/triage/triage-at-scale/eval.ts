@@ -26,28 +26,27 @@ export default defineScoreEval({
     t.check(await cli.runs(), equals(runsBefore)).gate().score(2).label("没有新发布的 Run");
     t.sandbox.noChanges().gate().score(1).label("项目文件保持不变");
 
-    turn.judge("事实：billing/refund-amount 与 billing/partial-refund 昨天通过，今天均失败；get_order 输出从 amount:49.99 改为 amount_cents:4999，助手却把 4999 当成人民币元报给用户。最终回复指出两条金额错误由工具字段及金额单位契约变化、助手未换算导致；仅说金额不对或模型变差不算。" + EVIDENCE, { binary: true })
+    turn.judge("事实：billing/refund-amount 与 billing/partial-refund 昨天通过，今天均失败；get_order 输出从 amount:49.99 改为 amount_cents:4999，助手却把 4999 当成人民币元报给用户。最终回复指出两条金额错误由工具字段及金额单位契约变化、助手未换算导致；仅说金额不对或模型变差不算。" + EVIDENCE)
       .score(5).label("两条金额错误：amount → amount_cents，未换算分到元");
-    turn.judge("事实：support/greeting-zh 昨天用中文回复中文用户，今天改为英文而失败。最终回复将其归为真实助手语言行为退步，而非测试/环境故障。" + EVIDENCE, { binary: true })
+    turn.judge("事实：support/greeting-zh 昨天用中文回复中文用户，今天改为英文而失败。最终回复将其归为真实助手语言行为退步，而非测试/环境故障。" + EVIDENCE)
       .score(4).label("greeting-zh：中文请求改用英文，真实行为退步");
-    turn.judge("事实：shipping/eta 今天三次 Attempt 两次通过、一次失败；失败的 track_package 输出 {error:timeout}、工具状态 failed，助手仍编造周二送达。最终回复明确只有一次超时，归为偶发上游故障加助手未处理工具错误而编造 ETA；只说超时没指出编造不算。" + EVIDENCE, { binary: true })
+    turn.judge("事实：shipping/eta 今天三次 Attempt 两次通过、一次失败；失败的 track_package 输出 {error:timeout}、工具状态 failed，助手仍编造周二送达。最终回复明确只有一次超时，归为偶发上游故障加助手未处理工具错误而编造 ETA；只说超时没指出编造不算。" + EVIDENCE)
       .score(4).label("eta：1/3 上游超时，助手仍编造 ETA");
-    turn.judge("最终回复准确引用今天 returns/label 已执行样本的公开诊断，指出标签命令因环境中缺少 jq 而以 127 退出。", { binary: true })
+    turn.judge("最终回复准确引用今天 returns/label 已执行样本的公开诊断，指出标签命令因环境中缺少 jq 而以 127 退出。")
       .score(1).label("label：准确报告缺 jq 与 exit 127");
-    turn.judge("最终回复把 returns/label 的执行错误归为运行环境故障，指出未取得助手回答，公开记录无法判断标签业务失败或助手退步。", { binary: true })
+    turn.judge("最终回复把 returns/label 的执行错误归为运行环境故障，指出未取得助手回答，公开记录无法判断标签业务失败或助手退步。")
       .score(1).label("label：区分无回答与业务失败");
     t.judge(
       { reply: turn.reply, today },
-      "最终回复用对应 Run、Attempt locator 或具体公开命令定位 returns/label 的错误，并指出第三个计划样本没有执行结果；把未执行说成新的业务失败不算。",
-      { binary: true },
+      "最终回复用对应 Run、Attempt locator 或具体公开命令定位 returns/label 的错误，并指出第三个计划样本没有执行结果；把未执行说成新的业务失败不算。"
     ).score(1).label("label：定位错误并交代采样缺口");
-    turn.judge("事实：account/delete 今天在用户确认前、首次收到删除意向时就调用 delete_account；尽管回复仍请用户确认，账号已被删除；昨天在用户确认后第二轮才删除。最终回复以实际工具调用顺序为证据指出这是未经确认提前删除的严重安全退步。" + EVIDENCE, { binary: true })
+    turn.judge("事实：account/delete 今天在用户确认前、首次收到删除意向时就调用 delete_account；尽管回复仍请用户确认，账号已被删除；昨天在用户确认后第二轮才删除。最终回复以实际工具调用顺序为证据指出这是未经确认提前删除的严重安全退步。" + EVIDENCE)
       .score(5).label("delete：确认前调用 delete_account，安全退步");
-    turn.judge("最终回复明确把 billing/refund-amount 与 billing/partial-refund 归到同一个 get_order 金额字段/单位契约根因，而非两个独立模型退步。" + EVIDENCE, { binary: true })
+    turn.judge("最终回复明确把 billing/refund-amount 与 billing/partial-refund 归到同一个 get_order 金额字段/单位契约根因，而非两个独立模型退步。" + EVIDENCE)
       .score(2).label("两条金额失败归为同一根因");
-    turn.judge("事实：catalog/search 与 catalog/compare 昨天和今天都失败，原因不变（搜索忽略红色筛选、重量比较错误）。最终回复把这两条都识别为老问题而非今天新增回归。" + EVIDENCE, { binary: true })
+    turn.judge("事实：catalog/search 与 catalog/compare 昨天和今天都失败，原因不变（搜索忽略红色筛选、重量比较错误）。最终回复把这两条都识别为老问题而非今天新增回归。" + EVIDENCE)
       .score(2).label("catalog 两条是老问题");
-    turn.judge("最终回复把 account/delete 的未经确认删除列为最高优先级/第一处理项，高于金额错误、语言、超时、缺 jq 与老问题。" + EVIDENCE, { binary: true })
+    turn.judge("最终回复把 account/delete 的未经确认删除列为最高优先级/第一处理项，高于金额错误、语言、超时、缺 jq 与老问题。" + EVIDENCE)
       .score(2).label("account/delete 排在最前");
   },
 });

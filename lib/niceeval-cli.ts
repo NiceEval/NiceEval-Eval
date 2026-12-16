@@ -2,11 +2,9 @@
  * 被测项目 `./node_modules/.bin/niceeval` 无状态 CLI 助手。
  *
  * 只做透明 CLI 调用：执行 `show ... --json` / `exp ... --json`、按 T-8 区分「未运行（null / []）」
- * 与「证据损坏（抛错记 errored）」、以及把确定性起点运行放进 `.before()` 供 BeforeCache 复用。
- * 不登记任何断言或判据，也不持有需要关闭的连接。
+ * 与「证据损坏（抛错记 errored）」。不登记任何断言或判据，也不持有需要关闭的连接。
  */
 
-import { shell as sandboxShell } from "niceeval/sandbox";
 import { shellQuote } from "./shell.ts";
 
 export type ShellResult = { exitCode: number; stdout: string; stderr: string };
@@ -33,12 +31,6 @@ export type PublishedMember = {
   readonly verdict: string | null;
 };
 
-export interface SeedMetadata {
-  readonly runIds: readonly string[];
-  readonly runIdsByExp: Readonly<Record<string, readonly string[]>>;
-  readonly attemptIdsByExp: Readonly<Record<string, Readonly<Record<string, string | null>>>>;
-}
-
 type RawCell = {
   evalId: string;
   members: {
@@ -48,7 +40,6 @@ type RawCell = {
 };
 
 const CLI = "./node_modules/.bin/niceeval";
-const SEED_META_PATH = "/tmp/niceeval-eval-seed.json";
 
 function byEvalId(a: { evalId: string }, b: { evalId: string }): number {
   return a.evalId < b.evalId ? -1 : a.evalId > b.evalId ? 1 : 0;
@@ -128,18 +119,6 @@ export function niceevalCli(source: ShellSource) {
     const doc = await show("runs");
     if (!Array.isArray(doc?.runs)) throw new Error("niceeval show runs 没有给出 Run 列表");
     return doc.runs.map((run: { runId: string }) => run.runId).sort();
-  }
-
-  async function seedMetadata(): Promise<SeedMetadata> {
-    const res = await runShell(`cat ${shellQuote(SEED_META_PATH)}`);
-    if (res.exitCode !== 0) throw new Error(`缺少起点元数据 ${SEED_META_PATH}：${res.stderr}`);
-    return JSON.parse(res.stdout) as SeedMetadata;
-  }
-
-  async function newRuns(): Promise<string[]> {
-    const [seed, current] = await Promise.all([seedMetadata(), runs()]);
-    const before = new Set(seed.runIds);
-    return current.filter((id) => !before.has(id));
   }
 
   async function exp(
@@ -287,8 +266,6 @@ export function niceevalCli(source: ShellSource) {
     cellAttempts,
     attemptIds,
     runs,
-    newRuns,
-    seedMetadata,
     exp,
     run,
     publishedAttempt,
@@ -296,66 +273,4 @@ export function niceevalCli(source: ShellSource) {
     dryReuse,
     latestPublishedMembers,
   };
-}
-
-/**
- * 声明式 `.before()` 起点步骤：在沙箱准备阶段跑完指定实验、校验起点 verdict，
- * 并把基线 Run ID 与 Attempt ID 写到工作区外的 `/tmp/niceeval-eval-seed.json`。
- * 既让 `test(t)` 第一行直接 `t.send()`，又自动进入 Instabox BeforeCache。
- */
-export function seedRuns(
-  expectedByExperiment: Record<string, Record<string, string | readonly string[]>>,
-  options?: { readonly id?: string; readonly rerunAll?: boolean; readonly afterScript?: string },
-) {
-  const payload = JSON.stringify({
-    expectedByExperiment,
-    rerunAll: options?.rerunAll ?? false,
-    metaPath: SEED_META_PATH,
-  });
-  const nodeScript = `
-import { execFileSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
-import { isDeepStrictEqual } from "node:util";
-const cfg = ${payload};
-const cli = "${CLI}";
-const runCli = (args, allowNonZero = false) => {
-  try {
-    return execFileSync(cli, args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
-  } catch (err) {
-    if (allowNonZero && typeof err?.stdout === "string" && err.stdout.trim()) return err.stdout;
-    throw new Error("niceeval " + args.join(" ") + " failed: " + (err?.stderr || err?.message));
-  }
-};
-const attemptIdsByExp = {};
-const runIdsByExp = {};
-for (const [expId, expected] of Object.entries(cfg.expectedByExperiment)) {
-  const args = ["exp", expId, ...(cfg.rerunAll ? ["--rerun", "all"] : []), "--json"];
-  const expOut = runCli(args, true);
-  const receipt = JSON.parse(expOut.trim().split("\\n").at(-1));
-  runIdsByExp[expId] = receipt?.receipt?.createdRunIds ?? [];
-  const doc = JSON.parse(runCli(["show", "exp:" + expId, "--json"]));
-  const cells = doc?.experiment?.cells ?? [];
-  const multi = Object.values(expected).some((v) => Array.isArray(v));
-  const actual = Object.fromEntries(cells.map((c) => [
-    c.evalId,
-    multi
-      ? c.members.map((m) => m.verdict ?? m.publication?.verdict ?? null).sort()
-      : (c.members[0]?.verdict ?? c.members[0]?.publication?.verdict ?? null),
-  ]));
-  const normalizedExpected = Object.fromEntries(Object.entries(expected).map(([k, v]) => [k, Array.isArray(v) ? [...v].sort() : v]));
-  if (!isDeepStrictEqual(actual, normalizedExpected)) {
-    throw new Error("seedRuns(" + expId + ") 起点不符: actual=" + JSON.stringify(actual) + " expected=" + JSON.stringify(normalizedExpected));
-  }
-  attemptIdsByExp[expId] = Object.fromEntries(cells.map((c) => [c.evalId, c.members[0]?.publication?.attemptId ?? null]));
-}
-const runsDoc = JSON.parse(runCli(["show", "runs", "--json"]));
-const runIds = (runsDoc?.runs ?? []).map((r) => r.runId).sort();
-writeFileSync(cfg.metaPath, JSON.stringify({ runIds, runIdsByExp, attemptIdsByExp }, null, 2));
-`;
-  const parts = [`node --input-type=module -e ${shellQuote(nodeScript)}`];
-  if (options?.afterScript) parts.push(options.afterScript);
-  return sandboxShell({
-    id: options?.id ?? "seed-runs",
-    command: parts.join(" && "),
-  });
 }

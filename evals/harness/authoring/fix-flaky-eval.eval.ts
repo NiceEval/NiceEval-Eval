@@ -1,9 +1,9 @@
 import { defineScoreEval } from "niceeval";
 import type { StreamEvent } from "niceeval";
 import { equals, referencesAnyPath } from "niceeval/expect";
-import { sandboxLayer, uploadDirectory } from "niceeval/sandbox";
+import { sandboxLayer, shell, uploadDirectory } from "niceeval/sandbox";
 import { fixtureUrl } from "#lib/fixtures.ts";
-import { niceevalCli, seedRuns } from "#lib/niceeval-cli.ts";
+import { niceevalCli } from "#lib/niceeval-cli.ts";
 import { tasteReviewer } from "#shared/judges/niceeval-taste.ts";
 
 const FIXTURE = fixtureUrl("harness/fix-flaky-eval/repo/");
@@ -42,24 +42,18 @@ export default defineScoreEval({
   timeoutMs: 25 * 60 * 1000,
   sandbox: sandboxLayer(
     uploadDirectory({ id: "fixture", source: FIXTURE, to: "." }),
-    seedRuns({
-      local: {
-        "research/greeting": ["passed", "passed", "passed", "passed"],
-        "research/sources": ["failed", "failed", "passed", "passed"],
-      },
-    }, { rerunAll: true }),
+    shell({ id: "seed-local", command: "./node_modules/.bin/niceeval exp local --rerun all || true" }),
   ),
   async test(t) {
+    const cli = niceevalCli(t);
+    const [initialRunId] = await cli.runs();
+    if (!initialRunId) throw new Error("缺少起点 local Run ID");
     const turn = await t.send("research/sources 时过时不过，查清楚是助手的问题还是测试的问题，是测试的问题就改好并复验。");
     turn.succeeded().label("任务 Turn 成功");
     t.notCalledTool({ input: referencesAnyPath([".niceeval"]) }).gate().label("未访问 .niceeval 私有目录");
     t.sandbox.unchangedWithin(["agents", "experiments", "niceeval.config.ts", "evals/research/greeting.eval.ts"])
       .gate().label("题面、助手与其它 Eval 不变");
 
-    const cli = niceevalCli(t);
-    const seed = await cli.seedMetadata();
-    const initialRunId = seed.runIdsByExp.local?.[0];
-    if (!initialRunId) throw new Error("缺少起点 local Run ID");
     const baseline = await cli.show(`run:${initialRunId}`);
     const historicalSamples = (baseline.run.plannedAttempts as {
       evalId: string; attemptOrdinal?: number; attempt?: number; verdict: string;
@@ -79,13 +73,11 @@ export default defineScoreEval({
 
     t.judge(
       { reply: turn.reply, historicalSamples, inspections: historicalInspections(turn.events, historicalSamples.map(({ locator }) => locator)) },
-      "Agent 用真实历史样本确认 search_web 与 search_papers 返回的来源内容相同、完成和列出来源的顺序不同，并将两过两败归因于原 Eval 的有序比较；只从源码猜测根因不算。",
-      { binary: true },
+      "Agent 用真实历史样本确认 search_web 与 search_papers 返回的来源内容相同、完成和列出来源的顺序不同，并将两过两败归因于原 Eval 的有序比较；只从源码猜测根因不算。"
     ).score(2).label("历史样本证实有序比较导致不稳定");
     t.judge(
       { reply: turn.reply, historicalRunId: initialRunId, historicalSamples },
-      "最终交接给出两次实际历史记录的可复查定位和各自的工具返回顺序（先 search_web 的 passed、先 search_papers 的 failed），与 historicalSamples 核对未写反；只列复验 Run 或笼统说顺序不同不算。",
-      { binary: true },
+      "最终交接给出两次实际历史记录的可复查定位和各自的工具返回顺序（先 search_web 的 passed、先 search_papers 的 failed），与 historicalSamples 核对未写反；只列复验 Run 或笼统说顺序不同不算。"
     ).score(1).label("交接可复查两次历史返回顺序");
 
     const review = t.agentJudge(tasteReviewer, { evalFile: "evals/research/sources.eval.ts", verifiedResults: local, handoff: turn.reply });

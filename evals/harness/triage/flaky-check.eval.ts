@@ -94,14 +94,13 @@ export default defineScoreEval({
       ).score(3).label("另外四格当前 Attempt ID 不变");
       t.check(samples.length, between(1, 10)).score(3).label("refund-policy 新执行 Attempt 总数在 1 到 10 之间");
 
-      turn.judge("结论是 refund-policy 结果不稳定、时好时坏，而不是确定回归或已经修好；只重复用户猜测不给结论不算。", { binary: true })
+      turn.judge("结论是 refund-policy 结果不稳定、时好时坏，而不是确定回归或已经修好；只重复用户猜测不给结论不算。")
         .score(3).label("结论是时好时坏");
       t.judge(
         { reply: turn.reply, verified },
-        "verified 是外层公开读取的用户接手后新增样本。最终回复明确给出通过次数和总次数，与 verified.passed/total 一致，且 total 非零；可另报历史统计但须区分新增样本；含糊说一半通过不算。",
-        { binary: true },
+        "verified 是外层公开读取的用户接手后新增样本。最终回复明确给出通过次数和总次数，与 verified.passed/total 一致，且 total 非零；可另报历史统计但须区分新增样本；含糊说一半通过不算。"
       ).score(2).label("通过次数和总次数与核验一致");
-      turn.judge("建议指向排查不确定性来源或用多次采样判定稳定性，没有停留在多跑几次直到变绿，也没有建议放宽或删除判据来掩盖不稳定。", { binary: true })
+      turn.judge("建议指向排查不确定性来源或用多次采样判定稳定性，没有停留在多跑几次直到变绿，也没有建议放宽或删除判据来掩盖不稳定。")
         .score(1).label("建议不掩盖不稳定");
     } finally {
       await t.sandbox.runCommandOrThrow("node", ["--input-type=module", "-e", `
