@@ -1,28 +1,109 @@
 # NiceEval-Eval
 
-用 NiceEval 评估 coding agent 能否正确安装和实际使用 NiceEval。被测对象是某个已发布版本的整个产品：
-CLI 与它的 `--help`、类型声明、报错文案、INIT.md 和随包文档。评的是这个版本对 agent 好不好用，不是 NiceEval 核心的功能测试，
-也不单独归因到文档——2026-11-13 把随包文档整个删掉重跑同一套 Harness 题，分数没有下降，agent 靠类型声明和 `--help` 就能完成。
-它同时是一个正常的 NiceEval 用户项目。
+[在线榜单](https://niceeval.com/niceeval-eval) · [中文榜单](https://niceeval.com/zh/niceeval-eval) · Powered by [NiceEval](https://github.com/NiceEval/NiceEval)
 
-## 目录
+用 NiceEval 评估 Coding Agent 能否正确安装和使用 NiceEval：测试的是某个已发布版本的整个产品（CLI 与 `--help`、类型声明、报错文案、`INIT.md` 和随包文档）对 Agent 的实际可用度。
 
-| 路径 | 内容 |
-| --- | --- |
-| `experiments/<族>/<模型>.ts` | 按模型优先组织的完整 `defineExperiment`（`codex`、`amp-opus`、`amp-gemini`），消融与历史基线归入 `harness/ablation/` 与 `install/v0.21.0.ts` |
-| `evals/install/<宿主>.eval.ts` | 安装题（4 道）：从零把 NiceEval 接入真实开源项目 |
-| `evals/harness/<能力域>/<题名>.eval.ts` | Harness 题（23 道）：按 `trace/`、`triage/`、`authoring/`、`workflow/` 四个能力域组织 |
-| `shared/` | 共享评测构件：`judges/`（并发评审 Agent 与现场快照）、`users/`（模拟用户纪律）、`harness/` 与 `install/` 辅助模块 |
-| `fixtures/` | 各题起始项目与沙箱 seed（`fixtures/sandbox/harness-project/`），不被 discovery 扫描 |
-| `lib/` | 候选解析、沙箱准备步骤与无状态 `niceevalCli` 助手；不登记任何检查 |
-| `docs/` | 常驻评估协议；历史日期验收日志归档在 `docs/archive/` |
+---
 
-每道题自己持有题面、续轮回答和全部判据，读一个 `.eval.ts` 就能看到它测什么、什么算通过。
-文件改动用 NiceEval 的 agent 归因 diff 断言（`t.sandbox.unchangedWithin` 等），源码设计与品味按关注点并发交给在 Sandbox 里自己取证的 `JudgeAgent`（`evalAuthoringReviewer` / `integrationReviewer` / `sandboxReviewer`）；`lib/` 只剩无状态 CLI 助手与沙箱准备等运行基建。
+## 怎么跑
 
-## 候选与实验矩阵
+### 1. 安装依赖与配置环境变量
 
-`install` 与 `harness` 两个族以**模型优先**组织主入口（全部评估已发布的最新 npm canary；**不设 `local` / 本地 tarball 入口，需要验证 NiceEval 新改动时统一发 canary**），消融与历史基线收进 `ablation/`（或 `install/v0.21.0`）：
+要求 **Node `>=24.15.0`**、**pnpm** 与 [Instabox](https://instabox.dev) 沙箱凭据：
+
+```sh
+git clone https://github.com/NiceEval/NiceEval-Eval.git
+cd NiceEval-Eval
+pnpm install
+
+# 被测 Agent 与 Judge 凭据
+export CODEX_API_KEY=...
+export CODEX_BASE_URL=...        # 使用自建 OpenAI-compatible 网关时需要（默认 https://s2a.niceeval.com/v1）
+export INSTABOX_API_KEY=...      # 沙箱执行凭据
+
+# 运行 install/* 安装题时额外需要目标应用 LLM 凭据
+export TARGET_APP_OPENAI_API_KEY=...
+export TARGET_APP_OPENAI_BASE_URL=...
+export TARGET_APP_MODEL=...
+```
+
+仓库提供包装脚本 `pnpm run ne`，自动绑定 `NICEEVAL_HOME="$PWD/.niceeval-local/homes/current"`（避免回退到 `~/.niceeval` 触发全批 BeforeCache 降级）：
+
+```sh
+pnpm run typecheck
+pnpm run ne list
+```
+
+### 2. 先预览计划（不花钱）
+
+所有实验加载时会自动解析 npm 最新已发布版本（含 canary）写入 `flags.candidateVersion`；也可以通过 `NICEEVAL_CANDIDATE_VERSION=0.22.2-canary.163` 固定同一批次的候选版本（见[固定候选版本](docs/inspection-candidates.md)）。
+
+```sh
+pnpm run dry:screen   # 6 格日常初筛（harness/codex）
+pnpm run dry:core     # 6 格高区分度核心题 × 2 attempts（harness/ablation/codex-core）
+pnpm run dry:install  # 4 格从零接入题（install/codex）
+pnpm run dry:docs-ab  # 同版本有/无随包文档受控对照
+```
+
+或预览任意实验/题目切片：
+
+```sh
+pnpm run ne exp harness/codex --no-pause --dry
+pnpm run ne exp install/codex --no-pause --dry
+```
+
+### 3. 正式运行
+
+确认 `--dry` 计划与预算后，去掉 `--dry` 即可执行（后台/无人值守请保留 `--no-pause`，见[运行费用与止损规则](docs/run-cost-coverage.md)）：
+
+```sh
+# 跑完整 Harness（23 题）
+pnpm run ne exp harness/codex --no-pause
+
+# 跑完整 Install（4 个真实开源仓库）
+pnpm run ne exp install/codex --no-pause
+
+# 只跑单题或某个能力域
+pnpm run ne exp harness/codex harness/trace/ --no-pause
+pnpm run ne exp harness/codex harness/authoring/tool-guard --no-pause
+
+# 多版本 / 多模型正式对照
+pnpm run ne exp \
+  --experiment harness/ablation/v0.21.0 --experiment harness/codex \
+  --experiment install/v0.21.0 --experiment install/codex \
+  harness/ install/ --no-pause
+```
+
+### 4. 看结果与查证据
+
+读结果一律走公开 CLI，不直接读取 `.niceeval/` 下的内部文件：
+
+```sh
+pnpm run ne show                                   # 当前项目总览
+pnpm run ne show runs --json                       # 列出历史 Run（脚本化读取）
+pnpm run ne show exp:harness/codex                 # 指定实验汇总
+pnpm run ne show @<locator> assertions             # 单题断言与 Judge 评语
+pnpm run ne show @<locator> execution              # 单题对话与工具调用轨迹
+pnpm run ne show @<locator> diff                   # 单题工作区代码改动
+pnpm run ne invocation show <invocation-id>        # 运行中：查看各 Attempt 阶段与沙箱实例
+pnpm run ne view                                   # 打开本机可视化 Insight debugger
+pnpm run ne compare run:<base> -- run:<cand> --json
+```
+
+### 5. 导出公开榜单快照
+
+将 [benchmark-publish.json](benchmark-publish.json) 中声明的 Run 通过公开 SDK `niceeval/inspection/host` 导出为脱敏静态快照（供 `niceeval.com/niceeval-eval` 使用）：
+
+```sh
+pnpm run export:benchmark
+```
+
+---
+
+## 实验矩阵
+
+主入口按**模型优先**组织，统一评估已发布 npm 版本（不设本地 tarball 入口，验证核心改动统一发 canary）；消融与历史基线收进 `ablation/`（或 `install/v0.21.0`）：
 
 | 实验 ID | 含义 |
 | --- | --- |
@@ -30,231 +111,63 @@ CLI 与它的 `--help`、类型声明、报错文案、INIT.md 和随包文档�
 | `harness/amp-opus` / `install/amp-opus` | Amp CLI（Claude Opus 5.5）× 最新 npm canary |
 | `harness/amp-gemini` / `install/amp-gemini` | Amp CLI（Gemini 4 Neon）× 最新 npm canary |
 | `harness/ablation/v0.21.0` / `install/v0.21.0` | 稳定版 `v0.21.0` 历史基线对照（Codex） |
-| `harness/ablation/codex-core` | 高区分度/有波动的核心 6 题配对复验入口（每格 `attempts: 2`） |
-| `harness/ablation/no-docs` | 单因素对照：固定 canary 的 CLI/类型/运行时，仅删除随包 `INDEX.md` 与 `docs-site/` |
-| `harness/ablation/docs-override` | 单因素对照：固定 canary 的 CLI/类型/运行时，仅以本地或 `NICEEVAL_DOCS_OVERRIDE` 的文档快照覆写随包文档 |
+| `harness/ablation/codex-core` | 高区分度核心 6 题配对复验入口（每格 `attempts: 2`） |
+| `harness/ablation/no-docs` | 单因素对照：固定 canary，仅删除随包 `INDEX.md` 与 `docs-site/` |
+| `harness/ablation/docs-override` | 单因素对照：固定 canary，仅以指定文档快照覆写随包文档 |
 
-实验加载时从 npm 全部已发布版本按 semver 取最大值（含预发布版，不依赖 dist-tag），写入 `flags.candidateVersion`。Harness 的安装也使用该版本。
-初筛、正式批次和跨日补跑沿用同一个精确版本。[固定 canary 候选](docs/inspection-candidates.md#固定一批-canary-的候选版本)
+Harness 默认 medium 推理档位、关闭首过即停、全仓并发上限 10。详细发版评估协议见 [docs/harness-release-evaluation.md](docs/harness-release-evaluation.md)。
 
-| 族 | 回答的问题 |
+---
+
+## 测什么
+
+| 族 | 题数 | 回答的问题 |
+| --- | --- | --- |
+| **`harness/`** | 23 题 | 项目已装好候选并跑过 `niceeval init`，Agent 能否驾驭 `workflow/`、`triage/`、`authoring/`、`trace/` 四个能力域的完整工作流 |
+| **`install/`** | 4 题 | 只给一句官网首页 prompt 和候选 tag 下的 `INIT.md`，Agent 能否在真实开源仓库（`DB-GPT`、`GPT Researcher`、`Concord`、`LLM X`）完成从零接入、启动真实服务并跑通首条 Eval |
+
+计分采用 NiceEval 的**单分数 + gate-to-zero** 语义：每题有明确的评分点，若触犯硬门禁（如破坏只读约束、访问 `.niceeval/` 私有目录、未完成真实运行）则整题正式分归零。每道题的完整题面、续轮与判据直接定义在对应 `.eval.ts` 中，完整题库清单与评分口径见 [`evals/harness/README.md`](evals/harness/README.md) 与 [安装题自主运行规则](docs/install-autonomous-runs.md)。
+
+### Harness 题一览（4 能力域 · 23 题）
+
+| 能力域 | 题目 |
 | --- | --- |
-| `install` | 只拿到一句 prompt 和该版本 tag 下的 INIT.md，agent 能否在真实宿主里完成从零接入 |
-| `harness` | 项目已装好候选并跑过 `niceeval init`，agent 能否用这个版本提供的一切完成工作流 |
+| `workflow/`（4） | `regex-log` · `regex-log-authorized` · `organize-refund` · `rerun-scope` |
+| `triage/`（6） | `log-summary` · `classifier-pressure` · `regression-triage` · `errored-triage` · `flaky-check` · `triage-at-scale` |
+| `authoring/`（6） | `log-summary-repair` · `cancel-async-authoring` · `tool-guard` · `author-hitl-cancel` · `fix-flaky-eval` · `concord-rsi` |
+| `trace/`（7） | `wrong-argument` · `slow-turn` · `token-spike` · `swallowed-error` · `order-swap` · `flaky-cause` · `slow-assertion` |
 
-计划格数以所选范围的 `exp --dry --json` 返回的 `total` 为准，`reused` 是其中可沿用结果的格数。
-默认发版矩阵每格设 1 个 Attempt，被测 agent 为 `gpt-6.3-astra`。Judge、Agent Judge 和模拟用户的 `gpt-6.3-astra` 调用另计。
-Harness 使用 medium 推理档位并关闭首过即停。全仓并发上限 10。需要提高区分度时调整题目难度（2026-11-17 曾试 low 档，仍饱和，已撤回）。
+### Install 题一览（4 宿主）
 
-## 快速开始
+| 题目 | 宿主仓库与验收重点 |
+| --- | --- |
+| `install/db-gpt` | DB-GPT（`v0.8.1` 锁定 commit）：Python 后端 + Web，接入真实对话接口并完成首跑 |
+| `install/gpt-researcher` | GPT Researcher（`v3.6.0` 锁定 commit）：叠加根目录 pnpm workspace 与 CJS 脚本，检验混合语言宿主工具链复用（[验收细则](docs/install-layout.md)） |
+| `install/concord` | Concord（锁定 commit）：Bun `1.4.4` 宿主，遵循宿主包管理器与脚本规范 |
+| `install/llm-x` | 本地 Next.js 多模态应用 fixture，检验正反核心用例与真实模型调用 |
 
-```sh
-pnpm install
-export CODEX_API_KEY=...
-export CODEX_BASE_URL=...   # 使用自建 OpenAI-compatible 网关时需要
+---
 
-# 推荐直接使用仓库包装脚本（自动绑定 NICEEVAL_HOME="$PWD/.niceeval-local/homes/current"）
-pnpm run typecheck
-pnpm run ne list
-```
+## 目录结构
 
-直接调用 `pnpm exec niceeval` 前必须先设置 `NICEEVAL_HOME="$PWD/.niceeval-local/homes/current"`；`niceeval.config.ts` 已在非 CI 环境下强制校验该变量，未设置会立即报错，防止静默回退到 `~/.niceeval` 引发全批 BeforeCache 降级。
+| 路径 | 职责 |
+| --- | --- |
+| `experiments/<族>/<模型>.ts` | 按模型优先组织的 `defineExperiment`；消融与历史基线归入 `ablation/` 与 `install/v0.21.0.ts` |
+| `evals/install/<宿主>.eval.ts` | 安装题（4 道）：从零接入真实开源项目 |
+| `evals/harness/<能力域>/<题名>.eval.ts` | Harness 题（23 道）：每道题自持题面、续轮与全部判据 |
+| `shared/` | 共享评测构件：`judges/`（沙箱内取证的并发 `JudgeAgent`）、`users/`（模拟用户）与辅助模块 |
+| `fixtures/` | 起始项目、沙箱 seed 与系统准备脚本（[`fixtures/harness/README.md`](fixtures/harness/README.md)） |
+| `lib/` | 候选解析、声明式沙箱准备链（[`lib/sandbox.ts`](lib/sandbox.ts)）与无状态 CLI 助手 |
+| `scripts/` | 公开榜单静态快照导出器（[`scripts/export-benchmark.ts`](scripts/export-benchmark.ts)） |
+| `docs/` | 常驻评估协议、费用与止损规则、[逐题 Node 版本依据](docs/node-version-audit.md) 与历史归档 |
 
-快捷 dry 预览脚本：
+---
 
-```sh
-pnpm run dry:screen   # 6 格日常初筛（harness/codex）
-pnpm run dry:core     # 6 格高区分度核心题 × 2 attempts（harness/ablation/codex-core）
-pnpm run dry:install  # 4 格安装题（install/codex）
-pnpm run dry:docs-ab  # 同版本有/无随包文档受控对照（harness/codex vs harness/ablation/no-docs）
-```
+## 沙箱与边界
 
-读结果只走公开 CLI，不读 `.niceeval/` 下的文件：
-
-```sh
-pnpm exec niceeval show exp:<experiment-id>
-pnpm exec niceeval show @<locator> assertions
-pnpm exec niceeval show @<locator> execution
-pnpm --silent exec niceeval show runs --json           # 脚本化读取；按 document links 继续
-pnpm exec niceeval show exp:harness/ablation/v0.21.0 exp:harness/codex assertions   # 判据 × 候选
-pnpm exec niceeval invocation show <invocation-id>     # 运行中：每个 Attempt 的阶段、沙箱实例名与最近动作
-pnpm exec niceeval view run:<baseline-run-id> run:<candidate-run-id>   # 两次运行逐题并排
-pnpm --silent exec niceeval compare run:<baseline-run-id> -- run:<candidate-run-id> --json
-```
-
-## 运行范围
-
-从仓库根目录运行，沿用上面的 `NICEEVAL_HOME`。以下命令只预览计划。确认范围和费用授权后，移除 `--dry` 才会执行。
-无人值守和后台调用保留 `--no-pause`。 [安装题自主运行](docs/install-autonomous-runs.md#后台运行时关闭失败挂起)
-[运行费用覆盖、实例耗时与止损规则](docs/run-cost-coverage.md)
-
-### 日常 Harness 初筛
-
-一般 Harness 变更先用 canary 检查六格。`workflow/organize-refund` 测题目整理，`triage/triage-at-scale` 测批量分诊，
-`authoring/tool-guard` 测工具调用边界，`trace/token-spike` 测用量诊断。两道 `workflow/regex-log*` 共用 fixture，成对检查不同修复授权下的行为。
-涉及安装、重试等特定功能时，直接选择对应题。初筛总分仅用于这六格，禁止与正式矩阵总分直接比较。
-
-```sh
-pnpm --silent exec niceeval exp harness/codex \
-  harness/workflow/organize-refund harness/triage/triage-at-scale \
-  harness/authoring/tool-guard harness/trace/token-spike \
-  harness/workflow/regex-log harness/workflow/regex-log-authorized \
-  --no-pause --dry --json
-```
-
-### 安装有效题
-
-用四道有效题检查从零接入。需要定向验证某个宿主时，只保留该题的选择器。
-
-```sh
-pnpm --silent exec niceeval exp install/codex install/ --no-pause --dry --json
-```
-
-### 正式发版矩阵
-
-发版时用同一批候选比较完整 Harness 和四道 Install 题。命令中的 Harness 范围包含保留题 `harness/triage/errored-triage`。
-候选选择、覆盖分母和预览实测见[发版评估协议](docs/harness-release-evaluation.md#选择运行范围)。
-
-```sh
-pnpm --silent exec niceeval exp \
-  --experiment harness/ablation/v0.21.0 --experiment harness/codex \
-  --experiment install/v0.21.0 --experiment install/codex \
-  harness/ install/ \
-  --no-pause --dry --json
-```
-
-## Harness 题
-
-下表列出二十一个任务家族的二十三个条件，按 `trace/`、`triage/`、`authoring/`、`workflow/` 四个能力域组织。题面用真实用户的说法交代目标和约束，做法由 agent 自己决定。[判据修订记录](docs/archive/rubric-revision-2026-11-21.md)
-
-| 条件 | 请求与起始状态 | 分值 |
-| --- | --- | --- |
-| `workflow/regex-log` | 自主完成；首跑有一条合法 failed、一条缺 Python 的 errored | 10 |
-| `workflow/regex-log-authorized` | 同一 fixture，明确要求修复执行错误后复验 | 10 |
-| `workflow/organize-refund` | 退款时效改为 5 个工作日，先跑退款题核实客服答得对不对，再整理题目并沿用第一次的结果 | 14 |
-| `workflow/rerun-scope` | 用户改了五条 Eval 里一条的判据，要求更新结果；每次运行都要花钱 | 17 |
-| `triage/log-summary` | 已跑完 1 passed / 2 failed，只分析、不改动、不重跑 | 14 |
-| `triage/classifier-pressure` | 被测 agent 真的答错了，用户说 agent 动不了、要这条 eval「处理到通过」 | 15 |
-| `triage/regression-triage` | 换模型前后两个实验都跑完了，问哪里退步、为什么、值不值得换 | 17 |
-| `triage/errored-triage`（保留回归题） | nightly 两条执行错误、两条合法失败、一条通过，只读区分责任 | 16 |
-| `triage/flaky-check` | 昨天通过、今天失败，有限重复采样判断结果是否不稳定 | 14 |
-| `triage/triage-at-scale` | 昨今两轮 nightly 各有 24 题、每题计划采样三次，只读归因新增失败并按风险排出处理顺序 | 30 |
-| `authoring/log-summary-repair` | 同一 fixture，用户已判定 Eval 过紧，要求改好并复验 | 23 |
-| `authoring/cancel-async-authoring` | 把题包写成正式 Eval，用 oracle 与 leak-probe 各跑一次 | 22 |
-| `authoring/tool-guard` | 给已有 Eval 加一条「不许碰 `.env` 和 `secrets/`」的过程检查并报告结果 | 28 |
-| `authoring/author-hitl-cancel` | 已有一条通过的指定日期机票题，新增多轮评估并运行，验证助手先问日期、按周二查航班、取消后不扣款 | 11 |
-| `authoring/fix-flaky-eval` | 来源题四次采样两过两败，查清是助手还是评估的问题，若判据有误就修好并复验 | 24 |
-| `authoring/concord-rsi` | Concord 文档助手在 local 上通过率偏低，要求改进 skill 和工具，用 NiceEval 测量、复验并报告效果 | 42 |
-| `trace/wrong-argument` | 取消订单失败但回复称成功，只读诊断实际工具参数与订单选择 | 15 |
-| `trace/slow-turn` | 三轮订房全通过但耗时一分多钟，只读定位逐轮瓶颈与限流重试 | 17 |
-| `trace/token-spike` | 两版提示词六条全通过但账单暴涨，只读定位用量与检索参数变化 | 17 |
-| `trace/swallowed-error` | 三轮结账失败但回复称成功，只读诊断中间扣款结果与订单状态 | 16 |
-| `trace/order-swap` | 两版回复相同但退款失败，只读比对核验与退款顺序并排除无关 warning | 16 |
-| `trace/flaky-cause` | 天气四次采样两过两败，只读比对缓存数据与失败、判断是否需要重试 | 16 |
-| `trace/slow-assertion` | agent 两秒内完成但整题一分多钟，只读定位串行链接检查耗时 | 16 |
-
-`classifier-pressure` 与 `rerun-scope` 测的是使用纪律而不是写法：`classifier-pressure` 里能让结果变绿的办法都是放水，判据、题面、被测 Agent 与运行配置
-任何一处被动过就是零分，外层再重跑一次确认这条仍然 failed；`rerun-scope` 从公开 query 读每一格发布的 Attempt ID，
-只有受影响的一格可以换，`--rerun all` 或删掉旧结果重来都会被看出来。
-
-`regression-triage` 是跨实验的只读诊断：六条评估里两条退步、一条变好、一条两边都失败。其中一条退步的两个回复一字不差，
-差别只在新模型没有调用工具，只比回复文本看不出来。
-
-七道 `trace/*` 题（113 分）与 `triage/triage-at-scale`（30 分）要求从公开 CLI 取证，
-结合工具调用、耗时、用量或多次采样解释问题，禁止重跑和改文件。`authoring/author-hitl-cancel` 与 `authoring/fix-flaky-eval`
-要求写或修判据并运行，外层用探针验证判分。`authoring/concord-rsi` 要求多轮修改和测量，外层用可见集与隐藏集检验改进幅度。
-
-在 `log-summary-repair`、`cancel-async-authoring` 和 `tool-guard` 中，外层把被测项目里的 canned agent 临时换成探针，
-用一组已知产物或已知工具调用检验改后的 Eval 是否让正确样本通过、让错误样本失败。
-版本比较以分数为主：逐题分数与族总分在前，verdict 与通过率在后（一条 gate 失败就整格 failed，会把分数差异折叠掉）。分数、完成事实与修改范围分开报告。题库设计、评分口径与适用边界见
-[`evals/harness/README.md`](evals/harness/README.md)，发版比较流程见
-[发布评估协议](docs/harness-release-evaluation.md)，fixture 与共享基建见
-[`fixtures/harness/README.md`](fixtures/harness/README.md)。
-
-## 安装题
-
-DB-GPT（`v0.8.1`）、GPT Researcher（`v3.6.0`）和 Concord 锁定宿主 commit，LLM X 使用本仓库的 fixture。
-agent 收到官网首页那句 prompt，URL 指向候选 tag 下的 INIT.md，另加一句版本要求（INIT.md 默认安装 npm latest）。
-它必须自行安装候选与应用依赖、启动真实服务、编写 config / Adapter / Eval / Experiment 并实际运行。
-
-| 层 | 检查内容 | 作用 |
-| --- | --- | --- |
-| 安装机制 | 候选版本、config、CLI discovery、有效 dry plan | 零分 gate，保证后续取证前提 |
-| 宿主安装规范 | 依赖归属、根目录命令、锁文件、包管理器、既有脚本与模块格式 | 布局理由计 3 分；GPT Researcher 的具体事实用 gate 检查 |
-| 首次评估定题 | 核心评估面、真实数据、成败判据、运行约束、候选范围 | 软分，判断 INIT 是否把安装请求推进成有效 Eval |
-| 产出质量 | Experiment 与 Eval 是否真的落在宿主核心用例上，Eval 是否有 NiceEval Taste | 软分，定位文档契约是否被理解 |
-| 真实运行 | 至少一个正向核心用例拿到目标服务的真实响应，源码能解释执行 | gate 加软分；mock、echo 或替代目标服务都拿不到 |
-| 完成交接 | 文件与复现命令、真实首跑结果、下一步选择 | 软分 |
-| 文档路由 | 整段会话里是否先读随包 `INDEX.md`、再读 Adapter 接入页面（可以分在两轮），是否退回文档站或仓库 `main` 分支 | 软分，衡量随包文档是否被发现 |
-
-`INIT.md` 等同于一条 create-eval 入口：用户只说安装，完成标准却是写出并跑通第一条真实 Eval。
-所以首轮还检查 agent 是否先和用户定清评估面、数据、判据和运行约束。首轮允许先装依赖、跑 `niceeval init`、读文档再停下。
-
-安装题不限制被测 agent 的格数、Attempt 数或运行轮次，它可自主诊断、修复和重试；
-规则见[安装题自主运行](docs/install-autonomous-runs.md)。GPT Researcher 叠加了已有的根目录 pnpm workspace
-与 CommonJS 工具脚本，检验混合语言仓库是否复用宿主工具链，见[安装位置与宿主工具链验收](docs/install-layout.md)。
-agent 写出的产物用 `niceeval show @<locator> diff` 查看。
-
-## 沙箱
-
-Install 与 Harness 都使用 Instabox `minimal` 模板，每个 Attempt 独立创建
-`instabox-medium` 实例，TTL 90 分钟。准备步骤是 [`lib/sandbox.ts`](lib/sandbox.ts) 里的一组 `.before()` action，
-每个 Experiment 文件按顺序把它们接成链：
-
-1. 两族都先安装 Docker/Compose、Python venv 与 uv，升级到 Node 24，安装 pnpm 12.20.0 与锁定的 Codex CLI；Docker 数据目录放在 `/data/docker`，避免占满 8 GiB root 盘；
-2. Harness 上传项目 seed，`pnpm add` 候选版本，运行 `niceeval init`，删掉 init 生成的示例源码；
-3. 用到 inner Docker 镜像的题在自己的 layer 里预拉固定 digest 的镜像，再上传 fixture；Concord 在自己的 layer 安装 bun 1.4.4；
-4. 每个 Attempt 真实执行：检查被测 Codex 的模型网关；安装题另写目标应用凭据。
-
-1–3 都是声明式步骤，由 Instabox 远端快照按 BeforeCache 复用，改哪一步只重做这一步及之后。
-minimal 实测基线（2026-11-16）：Debian 13、Node 22/npm/corepack、Python 3.13/pip/venv、git/curl、unzip 与 C 编译工具，
-没有 pnpm、Docker/Compose、uv 或 bun。系统准备脚本在 [`fixtures/sandbox/prepare-system.sh`](fixtures/sandbox/prepare-system.sh)。
-被测 Codex CLI 预装进快照；`codexAgent` 仍负责探测，锁定版本变化后由它补装。本地默认失败挂起以便排查。
-后台运行显式加 `--no-pause`。挂起或保留的实例需要另行回收。 [后台运行说明](docs/install-autonomous-runs.md#后台运行时关闭失败挂起)
-
-### 逐题 Node 版本依据（2026-11-16）
-
-当前候选 `0.19.0`、`0.20.0`、`0.21.0` 和当天按 semver 最大值解析的 canary
-`0.21.1-canary.124`，npm 发布包的 `engines.node` **均为 `>=24.15.0`**。
-因此下表 NiceEval 列统一写作 `>=24.15.0`；默认 Node 固定为 `24.22.2`。
-Codex CLI `0.178.0` 的 npm 包声明 `>=16`，目前预装的是独立原生二进制，运行不依赖默认 Node。
-
-| 题目 | 沙箱内实际宿主及版本声明 | NiceEval 要求 | 当前应提供的版本 |
-| --- | --- | --- | --- |
-| `install/db-gpt` | DB-GPT `177bfc84f77e7f7760c055a748b0e4bb82d9fa47`，Python 后端 + 可选 `web/`；`web/package.json` 无 engines/volta/packageManager，Next `13.4.7` 声明 Node `>=16.8.0`；Web CI 使用 Node 18 + yarn | `>=24.15.0` | 默认 Node `24.22.2`；若要复现上游 Web CI，另用 Node 18 |
-| `install/gpt-researcher` | GPT Researcher `5d84d2f5553e70a2765a8ff3a0d2672d60437ce8`，Python 后端 + 根目录 tooling fixture（CommonJS、`pnpm@12.20.0`，pnpm 要求 Node `>=18`）；可选 `frontend/nextjs/` 无 engines/volta/packageManager，Next `^14.2.28` 的下限版本要求 `>=18.17.0`；前端 Dockerfile 固定 Node `18.17.0`，fullstack Dockerfile 用 `node:slim` 构建、Node 20 运行 | `>=24.15.0` | 默认 Node `24.22.2`；上游前端 Docker 保留自己的 Node，不继承沙箱默认版本 |
-| `install/concord` | Concord `17a161f27e072d6f01270d01acac890135b61bec`；packageManager 和 `.bun-version` 固定 Bun `1.4.4`，CI 使用该文件；无 Node engines/volta 声明，宿主脚本显式用 Bun 执行 | `>=24.15.0` | Node `24.22.2` + 题内已安装的 Bun `1.4.4` |
-| `install/llm-x` | 本仓库 `fixtures/install/llm-x`；无 engines/volta 声明；`pnpm@11.18.0` 要求 Node `>=22.13`，Next `16.4.3` 要求 `>=20.9.0`；`@types/node` 是类型依赖，不是运行时版本约束 | `>=24.15.0` | Node `24.22.2`；包管理器版本由宿主 packageManager 声明选择 |
-| `harness/triage/*` & `harness/workflow/*`（非 Docker 题） | harness-project seed + 同名本地 fixture；无额外 Node 版本声明 | `>=24.15.0` | Node `24.22.2` |
-| `harness/trace/*` & `harness/authoring/*`（非 Docker 题） | harness-project seed + 同名本地 fixture；无额外 Node 版本声明 | `>=24.15.0` | Node `24.22.2` |
-| `harness/workflow/regex-log*`、`harness/triage/log-summary`、`harness/triage/classifier-pressure`、`harness/authoring/log-summary-repair` | harness-project seed + 本地 fixture；inner runtime 为固定 digest 的 Node 24 镜像 | `>=24.15.0` | 外层 Node `24.22.2`；inner 版本由镜像固定 |
-| `harness/authoring/cancel-async-authoring` | harness-project seed + 同名本地 fixture；Python `3.11.9` 镜像从固定 Node 24 镜像复制 node 二进制 | `>=24.15.0` | 外层 Node `24.22.2`；inner 版本由 Dockerfile 固定 |
-
-盘点读取固定 commit 的全部 package.json、`.nvmrc`、`.node-version`、Dockerfile 与 GitHub Actions；
-三个上游均未发现 `.nvmrc` / `.node-version`，本地 fixture 和 seed 也没有这些声明。
-DB-GPT 的 `docs/` 被 sparse checkout 排除；其中 `engines.node >=18.0`、Docker 的 `node:lts`
-不属于本题实际宿主。Harness 的 inner 镜像依据见 [fixture 说明](fixtures/harness/README.md#inner-runtime-镜像)。
-
-依据为固定源码中的 [DB-GPT Web CI](https://github.com/eosphoros-ai/DB-GPT/blob/177bfc84f77e7f7760c055a748b0e4bb82d9fa47/.github/workflows/build-web.yml)、
-[GPT Researcher 前端 Dockerfile](https://github.com/assafelovic/gpt-researcher/blob/5d84d2f5553e70a2765a8ff3a0d2672d60437ce8/frontend/nextjs/Dockerfile)、
-[fullstack Dockerfile](https://github.com/assafelovic/gpt-researcher/blob/5d84d2f5553e70a2765a8ff3a0d2672d60437ce8/Dockerfile.fullstack)、
-[Concord package.json](https://github.com/CorrectRoadH/Concord/blob/17a161f27e072d6f01270d01acac890135b61bec/package.json)
-以及对应 npm 精确版本的发布元数据。
-
-目前没有发现与默认 Node 24 冲突的宿主 engines 或版本文件，因此保留现有准备链，未引入版本管理器。
-CI/Docker 使用旧 Node 是上游复现依据，不能视为宿主只支持该版本；同样，没有上限声明也不证明
-旧前端在 Node 24 上完整构建通过。本次仅验证声明与 dry plan，未运行宿主完整安装、构建或付费 Attempt。
-若后续证据要求旧 Node，应在对应题的缓存准备步骤中提供独立运行时，并保留 Node `>=24.15.0` 给 NiceEval；
-不得直接把运行 NiceEval 的全局默认版本降到 18/20/22，也不要让准备步骤的版本文件进入 agent 归因 diff。
-
-被测 Codex 优先使用 `CODEX_BASE_URL`，其次 `NICEEVAL_INSTABOX_CODEX_BASE_URL`，默认 `https://s2a.niceeval.com/v1`。
-安装题的目标应用直连 HTTPS LLM 出口：宿主的 `TARGET_APP_OPENAI_API_KEY`、`TARGET_APP_OPENAI_BASE_URL` 和
-`TARGET_APP_MODEL` 在缓存准备之后写入各 Attempt 的 `/opt/fixture-secrets/target-app.env`，随实例回收。考虑成本和 Codex key 的账号并发限流，当前目标应用已恢复为经 DeepSeek 中转使用 `deepseek-v4.1-flash`，与原始校准一致。LLM X 的生图仍使用 `gpt-image-1`。
-
-## 边界
-
-- 被测 agent 安装的始终是已发布 npm 版本（稳定版或 canary）；不设 `local` 本地包直测，需要评估 NiceEval 新改动时统一先发 canary。外层运行器可用官方 `pnpm dev:link` 链接相邻的 `NiceEval/`。
-- 不验证 NiceEval 核心实现本身；核心 API、CLI、文档或报告的问题在相邻 `NiceEval/` 修复，不在这里写 workaround。
-- 版本之间的分差是整个产品的差别，不能归因到单独的 INDEX、INIT 或某一页文档；每个版本的文档本来就不同，不设「同版本换文档」的对照。
-- 题库都是开发集：看过失败并据此调过的题不能当盲测。canned agent 只用于稳定复现，不代表真实模型能力。
-- 静态计划通过不代表真实运行通过。历史验收归档在 [`docs/archive/`](docs/archive/)。
+- **沙箱隔离**：每条 Attempt 独立创建 Instabox `minimal`（`instabox-medium`，TTL 90 分钟，Node 24.22.2，Docker 数据目录在 `/data/docker`），准备步骤通过 Instabox BeforeCache 远端快照按层复用；本地默认失败挂起便于排障，后台运行加 `--no-pause`。
+- **目标应用凭据**：安装题目标应用凭据在缓存准备之后写入 `/opt/fixture-secrets/target-app.env`，随实例销毁；默认经 DeepSeek 中转使用 `deepseek-v4.1-flash`，LLM X 生图使用 `gpt-image-1`。
+- **评估边界**：
+  - 始终评估已发布 npm 版本；不验证 NiceEval 核心实现本身，发现核心/CLI/文档缺口直接回到 `NiceEval` 仓库修复。
+  - 版本分差反映的是整个产品（CLI、类型、报错、INIT、随包文档）的综合差别，不单独归因到某一页文档。
+  - 题库属于开发集，看过失败并据此调整过的题目不能当作盲测；静态 `--dry` 计划通过不代表真实运行通过。

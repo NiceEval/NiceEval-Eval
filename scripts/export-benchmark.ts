@@ -355,6 +355,22 @@ function unwrapStructuredValue(node: unknown): unknown {
   return node;
 }
 
+const PLACEHOLDER_RATIONALES = new Set([
+  "not-declared",
+  "not-recorded",
+  "unavailable",
+  "none",
+  "n/a",
+  "unknown",
+]);
+
+function normalizeRationale(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!trimmed || PLACEHOLDER_RATIONALES.has(trimmed.toLowerCase())) return null;
+  return sanitizePublicText(trimmed);
+}
+
 function extractRationaleAndCitations(assertion: any): {
   rationale: string | null;
   citations: string[];
@@ -368,12 +384,10 @@ function extractRationaleAndCitations(assertion: any): {
   if (retained?.state === "retained" && retained.value) {
     const unwrapped = unwrapStructuredValue(retained.value) as Record<string, any> | undefined;
     if (unwrapped && typeof unwrapped === "object") {
-      if (unwrapped.rationale?.state === "available" && typeof unwrapped.rationale.value === "string") {
-        rationale = sanitizePublicText(unwrapped.rationale.value);
-      } else if (typeof unwrapped.rationale === "string") {
-        rationale = sanitizePublicText(unwrapped.rationale);
-      } else if (typeof unwrapped.reason === "string") {
-        rationale = sanitizePublicText(unwrapped.reason);
+      if (unwrapped.rationale?.state === "available") {
+        rationale = normalizeRationale(unwrapped.rationale.value);
+      } else {
+        rationale = normalizeRationale(unwrapped.rationale);
       }
       if (unwrapped.citations?.state === "available" && Array.isArray(unwrapped.citations.value)) {
         citations = unwrapped.citations.value
@@ -392,8 +406,9 @@ function extractRationaleAndCitations(assertion: any): {
       if (curr.label === "rationale") {
         const valNode = extractStructuredField(curr.observed, "value");
         const val = unwrapStructuredValue(valNode);
-        if (typeof val === "string" && val.trim()) {
-          rationale = sanitizePublicText(val.trim());
+        const cleaned = normalizeRationale(val);
+        if (cleaned) {
+          rationale = cleaned;
           break;
         }
       }
