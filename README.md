@@ -10,17 +10,15 @@ CLI 与它的 `--help`、类型声明、报错文案、INIT.md 和随包文档�
 | 路径 | 内容 |
 | --- | --- |
 | `experiments/<族>/<候选>.ts` | 每个候选一份完整的 `defineExperiment`（`v0.21.0` 稳定基线、`canary*`、`local-tarball`） |
-| `evals/install/<宿主>/eval.ts` | 安装题（4 道）：从零把 NiceEval 接入真实开源项目 |
+| `evals/install/<宿主>.eval.ts` | 安装题（4 道）：从零把 NiceEval 接入真实开源项目 |
 | `evals/harness/<能力域>/<题名>.eval.ts` | Harness 题（23 道）：按 `trace/`、`triage/`、`authoring/`、`workflow/` 四个能力域组织 |
-| `shared/` | 共享评测构件：`judges/`（Agent Judge 与现场快照）、`users/`（模拟用户纪律）、`harness/` 与 `install/` 辅助模块 |
-| `fixtures/` | 各题起始项目、外层探针、Judge 校准样本与沙箱 seed（`fixtures/sandbox/harness-project/`），不被 discovery 扫描 |
-| `lib/` | 候选解析、沙箱准备步骤与读取被测项目结果的 query 封装；不登记任何检查 |
-| `scripts/` | 四维评分与归因报告（`report.ts`）及 Judge 校准工具（`judge-calibration.ts`） |
+| `shared/` | 共享评测构件：`judges/`（并发评审 Agent 与现场快照）、`users/`（模拟用户纪律）、`harness/` 与 `install/` 辅助模块 |
+| `fixtures/` | 各题起始项目与沙箱 seed（`fixtures/sandbox/harness-project/`），不被 discovery 扫描 |
+| `lib/` | 候选解析、沙箱准备步骤与无状态 `niceevalCli` 助手；不登记任何检查 |
 | `docs/` | 常驻评估协议；历史日期验收日志归档在 `docs/archive/` |
 
-每道题自己持有题面、续轮回答和全部判据，读一个 `eval.ts` 就能看到它测什么、什么算通过。
-文件改动用 NiceEval 的 agent 归因 diff 断言（`t.sandbox.unchangedWithin` 等），源码设计与品味交给在 Sandbox 里自己取证的 Agent Judge；
-`lib/` 只剩读取被测项目结果的 query 封装等运行基建。两种授权条件共用的判据放在题目旁边（[`regex-log/recovery.ts`](evals/harness/workflow/regex-log/recovery.ts)）。
+每道题自己持有题面、续轮回答和全部判据，读一个 `.eval.ts` 就能看到它测什么、什么算通过。
+文件改动用 NiceEval 的 agent 归因 diff 断言（`t.sandbox.unchangedWithin` 等），源码设计与品味按关注点并发交给在 Sandbox 里自己取证的 `JudgeAgent`（`evalAuthoringReviewer` / `integrationReviewer` / `sandboxReviewer`）；`lib/` 只剩无状态 CLI 助手与沙箱准备等运行基建。
 
 ## 候选与实验矩阵
 
@@ -57,8 +55,6 @@ export CODEX_BASE_URL=...   # 使用自建 OpenAI-compatible 网关时需要
 # 推荐直接使用仓库包装脚本（自动绑定 NICEEVAL_HOME="$PWD/.niceeval-local/homes/current"）
 pnpm run typecheck
 pnpm run ne list
-pnpm run report                    # 四维评分呈现 + 失分归因 + 外层核心构建摘要（只读公开 CLI）
-pnpm run calibrate:judge -- --dry  # 预览关键 Judge rubric 的自测样本集
 ```
 
 直接调用 `pnpm exec niceeval` 前必须先设置 `NICEEVAL_HOME="$PWD/.niceeval-local/homes/current"`；`niceeval.config.ts` 已在非 CI 环境下强制校验该变量，未设置会立即报错，防止静默回退到 `~/.niceeval` 引发全批 BeforeCache 降级。
@@ -263,5 +259,3 @@ CI/Docker 使用旧 Node 是上游复现依据，不能视为宿主只支持该�
 - 版本之间的分差是整个产品的差别，不能归因到单独的 INDEX、INIT 或某一页文档；每个版本的文档本来就不同，不设「同版本换文档」的对照。
 - 题库都是开发集：看过失败并据此调过的题不能当盲测。canned agent 只用于稳定复现，不代表真实模型能力。
 - 静态计划通过不代表真实运行通过。历史验收归档在 [`docs/archive/`](docs/archive/)。
-
-可用 `pnpm run report` 生成任意 Run 的四维评分与失分归因报告。

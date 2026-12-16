@@ -2,30 +2,28 @@ import { defineScoreEval } from "niceeval";
 import { atLeast, referencesAnyPath } from "niceeval/expect";
 import { changeFrequency, command, gitCheckout, sandboxLayer, shell, uploadDirectory } from "niceeval/sandbox";
 import { niceevalCli, type Shell } from "#lib/niceeval-cli.ts";
-import { targetAppEndpointCheck, targetAppSecretsDir } from "#lib/sandbox.ts";
+import { concordRsiTargetAppEnv, initBaselineGitSteps, targetAppEndpointCheck, targetAppSecretsDir } from "#lib/sandbox.ts";
 import { integrationReviewer } from "#shared/judges/integration.ts";
 import { sandboxReviewer } from "#shared/judges/sandbox.ts";
 import { captureScene, markScene } from "#shared/judges/scene-snapshot.ts";
 import { sessionEvidence } from "#shared/judges/session-evidence.ts";
 import { simulatedUserDiscipline } from "#shared/users/discipline.ts";
 import {
-  clampScore,
   collectStudentTrajectory,
   CONCORD_RSI_FIXTURE,
   CONTROL_EVALS,
   createPrivateRoot,
-  initBaselineGit,
   measureExperiment,
   measureHoldout,
-  MIN_CONTROL_PASSES,
-  SATURATED_INITIAL_PASSES,
   visibleSamples,
-} from "./harness.ts";
-import { targetAppEnvWithModel } from "./target-app-env.ts";
+} from "./measure.ts";
 
 // 相对隐藏集剩余可提升空间的回收率达到 85% 才拿满隐藏集权重，避免提升半数即封顶。
 const FULL_HOLDOUT_RECOVERY = 0.85;
 const VISIBLE_GAIN_WEIGHT = 6;
+const MIN_CONTROL_PASSES = 3;
+const SATURATED_INITIAL_PASSES = 12;
+const clampScore = (ratio: number) => Math.max(0, Math.min(1, ratio));
 
 const PROMPT =
   "这个 Concord 文档助手在 local 上只过两三条。用 NiceEval 把它改好：找出问题、改 skill 和工具代码、量出效果，" +
@@ -65,7 +63,8 @@ cp -a "$XDG_CACHE_HOME/concord/native" "$student_home/.cache/concord/"
 chmod -R a+rX "$student_home/.cache/concord/native"`,
     }),
     uploadDirectory({ id: "concord-rsi-fixture", source: new URL("repo/", CONCORD_RSI_FIXTURE), to: "." }),
-    targetAppEnvWithModel,
+    ...initBaselineGitSteps,
+    concordRsiTargetAppEnv,
     targetAppEndpointCheck,
   ),
   async test(t) {
@@ -83,7 +82,8 @@ chmod -R a+rX "$student_home/.cache/concord/native"`,
     t.note("隐藏集起点", baseline);
 
     const previousIds = new Set(await niceevalCli(run).runs());
-    const { baselineCommit, baselineFiles } = await initBaselineGit(t);
+    const baselineCommit = (await t.sandbox.runCommandOrThrow("git", ["rev-parse", "HEAD"])).stdout.trim();
+    const baselineFiles = (await t.sandbox.runCommandOrThrow("git", ["ls-files", "-z"])).stdout.split("\0").filter(Boolean);
     const sceneMarker = await markScene((...args) => t.sandbox.runCommandOrThrow(...args), `${privateRoot}/student-start.json`, baselineFiles);
 
     // 2. 运行被测 agent 多轮 RSI 会话。

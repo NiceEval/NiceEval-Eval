@@ -109,6 +109,29 @@ export const targetAppEnv = defineSandboxCommand(
   },
 );
 
+const concordRsiHostVars = {
+  apiKey: "CONCORD_RSI_OPENAI_API_KEY",
+  baseUrl: "CONCORD_RSI_OPENAI_BASE_URL",
+  model: "CONCORD_RSI_MODEL",
+};
+const activeConcordRsiHostVars = Object.values(concordRsiHostVars).every((name) => process.env[name])
+  ? concordRsiHostVars
+  : undefined;
+
+/** Concord RSI：写入带模型摘要的目标应用凭据（优先使用 CONCORD_RSI_* 环境变量）。 */
+export const concordRsiTargetAppEnv = defineSandboxCommand(
+  {
+    id: "target-app-env-with-model",
+    revision: "1",
+    inputs: {
+      path: TARGET_APP_ENV_PATH,
+      TARGET_APP_MODEL: process.env[activeConcordRsiHostVars?.model ?? "TARGET_APP_MODEL"] ?? "",
+    },
+    changeFrequency: changeFrequency.frequent,
+  },
+  (sandbox, context) => provisionTargetAppEnv(sandbox, context, activeConcordRsiHostVars),
+);
+
 /**
  * 安装题与 Concord RSI：在 Agent 开工前用真实最小请求预检目标应用的 LLM 出口。
  * 把上游 503/429/401 拦在准备阶段（errored），避免耗完整个槽位才把上游不可用误记为被测 NiceEval 的 failed。
