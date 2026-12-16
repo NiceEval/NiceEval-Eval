@@ -1,6 +1,6 @@
 import { changeFrequency, defineSandboxCommand } from "niceeval/sandbox";
-import { loadRepoEnv } from "../../../../lib/env.ts";
-import { TARGET_APP_ENV_PATH, provisionTargetAppEnv } from "../../../../lib/target-app-env.ts";
+import { loadRepoEnv } from "#lib/env.ts";
+import { TARGET_APP_ENV_PATH, provisionTargetAppEnv } from "#lib/target-app-env.ts";
 
 loadRepoEnv();
 

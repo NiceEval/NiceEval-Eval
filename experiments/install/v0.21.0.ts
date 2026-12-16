@@ -1,5 +1,5 @@
 import { defineExperiment } from "niceeval";
-import { resolveCandidate } from "../../lib/candidate.ts";
+import { resolveCandidate } from "#lib/candidate.ts";
 import {
   agentEndpointCheck,
   instabox,
@@ -7,7 +7,7 @@ import {
   targetAppEndpointCheck,
   targetAppEnv,
   targetAppSecretsDir,
-} from "../../lib/sandbox.ts";
+} from "#lib/sandbox.ts";
 
 const version = resolveCandidate("0.21.0");
 
@@ -19,11 +19,12 @@ export default defineExperiment({
   reasoningEffort: "medium",
   earlyExit: false,
   flags: { candidateVersion: version },
-  sandbox: instabox
-    .before(targetAppSecretsDir)
-    .before(agentEndpointCheck)
-    .before(targetAppEnv)
-    .before(targetAppEndpointCheck),
+  sandbox: instabox.before(
+    targetAppSecretsDir,
+    agentEndpointCheck,
+    targetAppEnv,
+    targetAppEndpointCheck,
+  ),
   evals: ["install/"],
   attempts: 1,
 });

@@ -1,5 +1,5 @@
 import { defineExperiment } from "niceeval";
-import { resolveCanaryCandidate } from "../../lib/canary-candidate.ts";
+import { resolveCanaryCandidate } from "#lib/canary-candidate.ts";
 import {
   agentEndpointCheck,
   harnessProject,
@@ -8,7 +8,7 @@ import {
   niceevalInit,
   removeInitExamples,
   sandboxCodexAgent,
-} from "../../lib/sandbox.ts";
+} from "#lib/sandbox.ts";
 
 const version = resolveCanaryCandidate();
 
@@ -21,11 +21,13 @@ export default defineExperiment({
   attempts: 1,
   earlyExit: false,
   flags: { candidateVersion: version, harnessRubric: "v2" },
-  sandbox: instabox
-    .before(harnessProject)
-    .before(installCandidate(version))
-    .before(niceevalInit)
-    .before(removeInitExamples)
-    .before(agentEndpointCheck),
+  diff: { ignore: [".niceeval/**"] },
+  sandbox: instabox.before(
+    harnessProject,
+    installCandidate(version),
+    niceevalInit,
+    removeInitExamples,
+    agentEndpointCheck,
+  ),
   evals: ["harness/"],
 });

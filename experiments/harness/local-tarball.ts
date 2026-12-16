@@ -1,5 +1,5 @@
 import { defineExperiment } from "niceeval";
-import { installLocalTarball, resolveLocalTarball } from "../../lib/local-tarball.ts";
+import { installLocalTarball, resolveLocalTarball } from "#lib/local-tarball.ts";
 import {
   agentEndpointCheck,
   harnessProject,
@@ -7,7 +7,7 @@ import {
   niceevalInit,
   removeInitExamples,
   sandboxCodexAgent,
-} from "../../lib/sandbox.ts";
+} from "#lib/sandbox.ts";
 
 const tarball = resolveLocalTarball();
 
@@ -25,11 +25,13 @@ export default defineExperiment({
     localTarballDigest: tarball.digest,
     harnessRubric: "v2",
   },
-  sandbox: instabox
-    .before(harnessProject)
-    .before(installLocalTarball(tarball))
-    .before(niceevalInit)
-    .before(removeInitExamples)
-    .before(agentEndpointCheck),
+  diff: { ignore: [".niceeval/**"] },
+  sandbox: instabox.before(
+    harnessProject,
+    installLocalTarball(tarball),
+    niceevalInit,
+    removeInitExamples,
+    agentEndpointCheck,
+  ),
   evals: ["harness/"],
 });

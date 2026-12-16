@@ -4,6 +4,10 @@
   "description": "niceeval 的文档效果评估仓库：用 niceeval 评估正在使用 niceeval 的 coding agent",
   "private": true,
   "type": "module",
+  "imports": {
+    "#lib/*": "./lib/*",
+    "#shared/*": "./shared/*"
+  },
   "scripts": {
     "typecheck": "tsc --noEmit",
     "ne": "NICEEVAL_HOME=\"$PWD/.niceeval-local/homes/current\" niceeval",

@@ -1,4 +1,4 @@
-import type { QueryDocument } from "../../../../lib/query.ts";
+import type { ShowDocument } from "#lib/inner-cli.ts";
 
 type RunMember = {
   evalId: string;
@@ -7,8 +7,8 @@ type RunMember = {
   locator: string | null;
 };
 
-/** Read both candidate generations' published member shape. */
-export function runMembers(doc: QueryDocument | null): RunMember[] {
+/** Read published member shape from `niceeval show run:<id> --json`. */
+export function runMembers(doc: ShowDocument | null): RunMember[] {
   if (!Array.isArray(doc?.run?.plannedAttempts)) throw new Error("run.get 缺少 plannedAttempts");
   return doc.run.plannedAttempts.map((member: any) => {
     const verdict = member.verdict ?? member.publication?.verdict ?? null;
