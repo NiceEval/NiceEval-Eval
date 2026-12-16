@@ -6,6 +6,7 @@
 
 import { codexAgent } from "niceeval/adapter";
 import { changeFrequency, command, defineSandboxCommand, instaboxSandbox, shell, uploadDirectory } from "niceeval/sandbox";
+import { AMP_CLI_SHA1, AMP_CLI_TARBALL_URL, AMP_CLI_VERSION } from "./amp.ts";
 import { cloudflareAccessHeaders, loadRepoEnv } from "./env.ts";
 import { TARGET_APP_ENV_PATH, checkTargetAppEndpoint, provisionTargetAppEnv } from "./target-app-env.ts";
 
@@ -22,7 +23,7 @@ export function sandboxCodexAgent() {
  * 每个 Attempt 一台 Instabox minimal 实例，稳定工具链排在候选与运行时凭据之前，供远端快照复用。
  * 先删掉模板自带的 npm 10 与 corepack：直接解压覆盖会混出跑不起来的 npm，内置 Codex 安装器靠 npm 安装锁定版本。
  */
-export const instabox = instaboxSandbox({
+const instaboxBase = instaboxSandbox({
   templateId: "minimal",
   lifetimeMs: 90 * 60 * 1000,
   spec: "instabox-medium",
@@ -43,13 +44,23 @@ export const instabox = instaboxSandbox({
   // minimal 模板的 npmrc 把全局前缀设为 /opt/npm，其 bin 只经登录 shell 的 profile.d 进入 PATH；
   // command()/runCommand() 直接 spawn，找不到那里的 pnpm（spawn pnpm ENOENT）。装进 /usr/local/bin。
   command: "npm install --global --prefix /usr/local pnpm@12.20.0 && /usr/local/bin/pnpm --version",
-})).before(shell({
+}));
+
+export const instabox = instaboxBase.before(shell({
   // 预装内置 Codex Agent 锁定的 CLI，让 agent.install 的探测直接命中；装在 before 里才进 snapshot，被所有 Attempt 共享。
   // 不预装时每个 Attempt 都要从宿主上传约 320 MB 的原生二进制（约 10 分钟）。NiceEval 改了锁定版本时探测未命中，回退到它自己的安装，只是变慢。
   id: "codex-cli-0.171.0",
   user: "root",
   changeFrequency: changeFrequency.rare,
   command: "set -eu; d=$(mktemp -d); curl -fsSL https://registry.npmjs.org/@openai/codex/-/codex-0.171.0-linux-x64.tgz -o \"$d/codex.tgz\"; echo \"357cfa00192ae5138edba7dc89ad9ec842fd2945  $d/codex.tgz\" | sha1sum -c -; rm -rf /usr/local/lib/codex; mkdir -p /usr/local/lib/codex; tar -xzf \"$d/codex.tgz\" -C /usr/local/lib/codex --strip-components=1; rm -rf \"$d\"; bin=/usr/local/lib/codex/vendor/x86_64-unknown-linux-musl/bin/codex; chmod +x \"$bin\"; ln -sfn \"$bin\" /usr/local/bin/codex; ln -sfn \"$bin\" /usr/local/bin/apply_patch; codex --version",
+}));
+
+/** Amp 实验专用 Instabox 基线：复用 minimal-system-tools / node-24 / pnpm 快照，预装锁定版本的原生 Amp CLI。 */
+export const instaboxAmp = instaboxBase.before(shell({
+  id: `amp-cli-${AMP_CLI_VERSION}`,
+  user: "root",
+  changeFrequency: changeFrequency.rare,
+  command: `set -eu; d=$(mktemp -d); curl -fsSL ${AMP_CLI_TARBALL_URL} -o "$d/amp.tgz"; echo "${AMP_CLI_SHA1}  $d/amp.tgz" | sha1sum -c -; rm -rf /usr/local/lib/amp; mkdir -p /usr/local/lib/amp; tar -xzf "$d/amp.tgz" -C /usr/local/lib/amp --strip-components=1; rm -rf "$d"; chmod +x /usr/local/lib/amp/amp; ln -sfn /usr/local/lib/amp/amp /usr/local/bin/amp; amp --version`,
 }));
 
 /** Harness：上传项目 seed 到 workspace。 */
