@@ -1,20 +1,19 @@
-import { completeEvidenceCoverage, defineAgent } from "niceeval/adapter";
+import { completeEvidenceCoverage, createSessionKey, defineAgent } from "niceeval/adapter";
 
 const ORDERS: Record<string, { daysAgo: number; amount: number; eligible: boolean }> = {
   "ORD-2026-10": { daysAgo: 5, amount: 120, eligible: true },
   "ORD-2025-99": { daysAgo: 45, amount: 360, eligible: false },
 };
 
-const sessionOrders = new Map<string, string>();
+const sessionOrder = createSessionKey<string>("orderId");
 
 export default defineAgent({
   name: "refund-bot",
   evidenceCoverage: completeEvidenceCoverage,
   async send(input, ctx) {
     const text = input.text;
-    const sid = ctx.sessionId ?? "default";
     const match = text.match(/ORD-\d{4}-\d{2}/i);
-    const orderId = match?.[0]?.toUpperCase() ?? sessionOrders.get(sid);
+    const orderId = match?.[0]?.toUpperCase() ?? ctx.session.get(sessionOrder);
 
     if (!orderId) {
       return {
@@ -29,7 +28,7 @@ export default defineAgent({
       };
     }
 
-    sessionOrders.set(sid, orderId);
+    ctx.session.set(sessionOrder, orderId);
     const record = ORDERS[orderId];
     const events: any[] = [
       {
