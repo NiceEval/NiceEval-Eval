@@ -16,7 +16,7 @@ const version = resolveCanaryCandidate();
 export default defineExperiment({
   description: `niceeval@${version}：Harness 运行、反馈与 authoring 闭环`,
   adapter: sandboxCodexAgent(),
-  model: "gpt-6.1-sol",
+  model: "gpt-6.3-astra",
   reasoningEffort: "medium",
   attempts: 1,
   earlyExit: false,

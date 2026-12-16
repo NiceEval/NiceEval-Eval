@@ -29,7 +29,7 @@ sandbox = sandbox.before(agentEndpointCheck);
 export default defineExperiment({
   description: `niceeval@${version}（文档快照覆写 ${docsOverride.digest}）：单因素验证随包文档改动`,
   adapter: sandboxCodexAgent(),
-  model: "gpt-6.1-sol",
+  model: "gpt-6.3-astra",
   reasoningEffort: "medium",
   attempts: 1,
   earlyExit: false,

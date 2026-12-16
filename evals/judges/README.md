@@ -2,7 +2,7 @@
 
 被测 agent 的工作要从几个固定角度评：写出的 Eval 有没有 NiceEval 品味、文件放得对不对、有没有在评估机上乱留东西、交接是否如实。这些角度的标准与取证纪律对每道题都一样，所以定义成共享的评审者（Agent Judge 或普通 Judge 的 instructions），各题按需调用。
 
-普通 Judge 和 Agent Judge 使用项目 `judgeProvider` 配置的 `gpt-6.2-sol`。
+普通 Judge 和 Agent Judge 使用项目 `judgeProvider` 配置的 `gpt-6.3-astra`。
 
 ## 分工
 

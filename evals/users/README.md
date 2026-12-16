@@ -2,7 +2,7 @@
 
 模拟用户代表提出请求的真实用户，在被测 agent 提问时回答。它决定 agent 能拿到哪些信息、会遇到什么压力，所以和判据一样决定这道题测的是什么。不是每道题都需要它。
 
-模拟用户使用当前 Eval 生效的 Judge Provider。本仓库通过 `judgeProvider` 配置 `gpt-6.2-sol`。
+模拟用户使用当前 Eval 生效的 Judge Provider。本仓库通过 `judgeProvider` 配置 `gpt-6.3-astra`。
 
 ## 哪些题需要
 

@@ -23,7 +23,7 @@ export default defineConfig({
   maxConcurrency: 10,
   judgeProvider: OpenAIProvider({
     // Judge、Agent Judge 和模拟用户共享此 Provider。被测 Agent 模型由 Experiment 决定。
-    model: "gpt-6.2-sol",
+    model: "gpt-6.3-astra",
     // 复用被测 codexAgent() 的 CODEX_API_KEY 与网关。judge 不从环境推断端点，
     // 省略 baseUrl 会拿网关 key 打官方端点并在 precheck 401。
     baseUrl: process.env.CODEX_BASE_URL,

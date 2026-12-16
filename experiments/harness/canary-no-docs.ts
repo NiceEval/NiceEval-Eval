@@ -18,7 +18,7 @@ const version = resolveCanaryCandidate();
 export default defineExperiment({
   description: `niceeval@${version}（无随包文档对照）：固定 CLI/类型，移除 INDEX.md 与 docs-site`,
   adapter: sandboxCodexAgent(),
-  model: "gpt-6.1-sol",
+  model: "gpt-6.3-astra",
   reasoningEffort: "medium",
   attempts: 1,
   earlyExit: false,

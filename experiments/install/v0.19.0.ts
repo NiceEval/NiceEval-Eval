@@ -15,7 +15,7 @@ const version = resolveCandidate("0.19.0");
 export default defineExperiment({
   description: `niceeval@${version}（历史对照）：从零接入`,
   adapter: sandboxCodexAgent(),
-  model: "gpt-6.1-sol",
+  model: "gpt-6.3-astra",
   reasoningEffort: "medium",
   earlyExit: false,
   flags: { candidateVersion: version },

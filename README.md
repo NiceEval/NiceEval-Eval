@@ -44,7 +44,7 @@ CLI 与它的 `--help`、类型声明、报错文案、INIT.md 和随包文档�
 | `harness` | 项目已装好候选并跑过 `niceeval init`，agent 能否用这个版本提供的一切完成工作流 |
 
 计划格数以所选范围的 `exp --dry --json` 返回的 `total` 为准，`reused` 是其中可沿用结果的格数。
-默认发版矩阵每格设 1 个 Attempt，被测 agent 为 `gpt-6.1-sol`。Judge、Agent Judge 和模拟用户的 `gpt-6.2-sol` 调用另计。
+默认发版矩阵每格设 1 个 Attempt，被测 agent 为 `gpt-6.3-astra`。Judge、Agent Judge 和模拟用户的 `gpt-6.3-astra` 调用另计。
 Harness 使用 medium 推理档位并关闭首过即停。全仓并发上限 10。需要提高区分度时调整题目难度（2026-11-17 曾试 low 档，仍饱和，已撤回）。
 
 ## 快速开始

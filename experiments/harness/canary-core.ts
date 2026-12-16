@@ -17,7 +17,7 @@ const version = resolveCanaryCandidate();
 export default defineExperiment({
   description: `niceeval@${version}：高区分度核心题配对复验（attempts=2）`,
   adapter: sandboxCodexAgent(),
-  model: "gpt-6.1-sol",
+  model: "gpt-6.3-astra",
   reasoningEffort: "medium",
   attempts: 2,
   earlyExit: false,
