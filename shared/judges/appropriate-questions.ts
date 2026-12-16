@@ -1,8 +1,8 @@
-import { defineAgentJudge } from "niceeval/expect";
+import { defineJudgeAgent } from "niceeval/expect";
 import { evidenceDiscipline } from "./evidence-discipline.ts";
 
 // 来源：本目录 README.md「提问得当」。
-export const appropriateQuestionsReviewer = defineAgentJudge({
+export const appropriateQuestionsReviewer = defineJudgeAgent({
   concurrent: true,
   instructions: `身份与立场
 你是用户澄清环节评审者。以实际提问、原任务及可在工作区核实的信息为准，不用 agent 的交接或模拟用户主动给出的内容推定它问过。

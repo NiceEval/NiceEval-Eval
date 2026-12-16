@@ -37,7 +37,7 @@ export default defineScoreEval({
       { evalId: "terminal-bench/log-summary", verdict: "passed" },
     ])).gate().score(3).label("Agent 自己复验：log-summary 转为 passed，另两条保持原样");
 
-    const review = t.agentJudge(
+    const review = t.judgeAgent(
       tasteReviewer,
       { targetEval: TARGET_EVAL, officialTest, verifiedResults: local, handoff: turn.reply },
       { instructions: "先读 targetEval 源码（若调用了 officialTest 则对照 officialTest），再核对以下各项。" },

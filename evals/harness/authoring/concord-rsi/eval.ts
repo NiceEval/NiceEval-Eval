@@ -109,7 +109,7 @@ chmod -R a+rX "$student_home/.cache/concord/native"`,
 
     // 4. 在外层验收前冻结学生轨迹，单次评审会话统一核对改动质量、范围、结构、清理与交接真实性。
     const trajectory = await collectStudentTrajectory(run, previousIds);
-    const review = t.agentJudge(
+    const review = t.judgeAgent(
       tasteReviewer,
       { initial, trajectory, handoff: turn.reply, baselineCommit, scene },
       {

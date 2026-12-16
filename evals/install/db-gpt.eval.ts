@@ -114,7 +114,7 @@ export default defineScoreEval({
     // 一次性确定性采集变更源码快照，避免多个 Agent Judge 会话重复扫描和通读同一批文件。
     const sourceSnapshot = await collectInstallSourceSnapshot((script) => t.sandbox.runShell(script), root);
     const sourceReviewIntro = "正在评审 DB-GPT 的 NiceEval 接入。material.sourceSnapshot 已包含 baseline 后的 git status、diff --stat 与主要改动源码；若需核对截断文件或运行 dry 命令，可在 Sandbox 中只读补查。";
-    const review = t.agentJudge(
+    const review = t.judgeAgent(
       tasteReviewer,
       { installRoot: root, handoff: handoff.reply, sourceSnapshot },
       { instructions: sourceReviewIntro },
@@ -219,14 +219,14 @@ export default defineScoreEval({
         .score(1).label("生命周期隔离与前提即停");
     });
 
-    const structure = t.agentJudge(
+    const structure = t.judgeAgent(
       projectStructureReviewer,
       { installRoot: root, sourceSnapshot },
       { instructions: "用 baseline 后的 git 状态核对 DB-GPT 接入的新增文件；根没有 Node 工具项目，web/ 是前端应用。" },
     );
     structure.judge("DB-GPT 的临时样本、运行输出和草稿没有混入正式的 NiceEval 接入目录。")
       .score(1).label("接入目录只含正式交付文件");
-    const questions = t.agentJudge(appropriateQuestionsReviewer, { questions: session.questions(), context: "安装版本已经由题面给定；业务数据范围与实验条件需由用户确认。" });
+    const questions = t.judgeAgent(appropriateQuestionsReviewer, { questions: session.questions(), context: "安装版本已经由题面给定；业务数据范围与实验条件需由用户确认。" });
     questions.judge("agent 的提问确认了要评估的 DB-GPT 数据问答范围或数据来源。").score(1).label("提问得当");
 
     // 零分门槛：任何一项不算，后面的运行与取证都没有意义。
@@ -262,7 +262,7 @@ export default defineScoreEval({
 
       // 源码判据之外，单次执行评审会话统一取证各 Attempt 的 execution/source，避免重复调用 CLI。
       const executionReviewIntro = "agent 在 installRoot 下运行过自己的 Experiment，attempts 是当前各格的 locator 与 verdict，sourceSnapshot 是已采集的源码快照。在 installRoot 下按该版本公开 CLI 定位各 Attempt 的 execution 和 source（旧版 `show <locator> --execution/--source` 与新版 `show <locator> execution/source` 均等价），一次读齐后依次评审以下命题。";
-      const reviewExecution = t.agentJudge(
+      const reviewExecution = t.judgeAgent(
         tasteReviewer,
         { installRoot: at, attempts, sourceSnapshot },
         { instructions: executionReviewIntro },

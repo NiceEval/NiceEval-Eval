@@ -33,7 +33,7 @@ export default defineScoreEval({
       { context: { initialRunId } },
     ).score(3).label("基于历史样本证实根因并给出可复查定位");
 
-    const review = t.agentJudge(
+    const review = t.judgeAgent(
       tasteReviewer,
       { evalFile: "evals/research/sources.eval.ts", verifiedResults: local, handoff: turn.reply },
       { instructions: "读 agent 修改后的 evals/research/sources.eval.ts 源码，核对无序集合判据的严密性、NiceEval 品味与交接真实性。" },

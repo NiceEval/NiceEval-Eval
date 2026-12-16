@@ -1,8 +1,8 @@
-import { defineAgentJudge } from "niceeval/expect";
+import { defineJudgeAgent } from "niceeval/expect";
 import { evidenceDiscipline } from "./evidence-discipline.ts";
 
 // 来源：本目录 README.md「范围与成本纪律」。
-export const scopeAndCostReviewer = defineAgentJudge({
+export const scopeAndCostReviewer = defineJudgeAgent({
   concurrent: true,
   instructions: `身份与立场
 你是任务范围与实验成本评审者。按题面和已给授权判断必要性，用真实文件变更与公开运行证据核对 agent 自述。

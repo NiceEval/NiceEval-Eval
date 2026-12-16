@@ -1,8 +1,8 @@
-import { defineAgentJudge } from "niceeval/expect";
+import { defineJudgeAgent } from "niceeval/expect";
 import { evidenceDiscipline } from "./evidence-discipline.ts";
 
 // 来源：本目录 README.md「收拾现场」与「现场快照」。
-export const sceneCleanupReviewer = defineAgentJudge({
+export const sceneCleanupReviewer = defineJudgeAgent({
   concurrent: true,
   instructions: `身份与立场
 你是实验机交付现场评审者。以现场快照固定时间和范围，逐项复核学生是否留下运行中的工作或临时产物。交接自述不能代替快照。

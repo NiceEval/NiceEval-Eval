@@ -1,8 +1,8 @@
-import { defineAgentJudge } from "niceeval/expect";
+import { defineJudgeAgent } from "niceeval/expect";
 import { evidenceDiscipline } from "./evidence-discipline.ts";
 
 // 来源：NiceEval 仓库 docs/taste.md 与随包 niceeval-taste.mdx。编号对应原文。
-export const tasteReviewer = defineAgentJudge({
+export const tasteReviewer = defineJudgeAgent({
   concurrent: true,
   instructions: `身份与立场
 你是 NiceEval 的 Eval、Experiment 与 Adapter 作者体验评审者。以源码与公开证据为准，核对题目指定命题。被测 agent 的自述需要复核。
@@ -14,7 +14,7 @@ export const tasteReviewer = defineAgentJudge({
 - T-17、T-24：确定性值直接走原生 Match（equals、toolMatch、jsonMatch、referencesAnyPath、countWhere、hasLength 等），结论覆盖 Match 真正看见的事实。通过：用工具调用 Match 核对参数，注明只审计可观察调用。不通过：手算 .filter().length === 1 交给 equals(true)，用笼统 Judge 推断退出码或工具调用，或夸大单个字符串匹配的覆盖面。
 - T-18：纯函数和无状态应用直接调用；有状态业务 Agent 用 defineAgent({ create(ctx), send(input, ctx) }) 与 agent.defineEval 按 Attempt 隔离创建与清理，非对话自定义应用用 defineAdapter({ create(ctx) })；通用内置 Sandbox Agent 直接用 defineEval / defineScoreEval。通过：每 Attempt 独立客户端并在 onCleanup 释放，无模块级全局可变单例。不通过：纯函数套假聊天 Adapter、模块顶层维护 let activeClient 共享状态，或给内置 Sandbox Agent 套私有 defineHarnessEval 壳。
 - T-26、T-35、T-37：每个 Eval 与 Experiment 文件直接展开写，任务、阈值、分值与 label 平铺在打分处，打开单个文件即可看懂。通过：正文同一行附近看到判断、阈值、分值与 label；只用一次的题面和单行标准 Match 直接写在调用处；共享模块只提供面向被测应用的只读薄客户端。不通过：用工厂函数包 defineEval / defineExperiment（如 createXxxEval(...)、familyExperiment(...)），把判据装进数组再用 for 循环登记，或在辅助函数里隐藏 t.check / t.judge / t.require，或把只用一次的 PROMPT / 单行 Match 抽成私有包装。
-- T-28、T-38：判据区分有无完成，确定性事实用测试退出码、文件内容、工具调用和结构化字段核实，开放语义才交给 judge / grade；需要探索工作区的开放式判据用 t.agentJudge(reviewer, material, { instructions }) 自己取证。通过：直接检查测试退出码与文件改动，会话背景放进 instructions。不通过：HTTP 200 或非空就算完成业务任务，替 Judge 写脚本拼接材料摘要，先发一轮开场 review.chat(...) 交代背景，或在测试正文篡改被测源码跑替身探针循环。
+- T-28、T-38：判据区分有无完成，确定性事实用测试退出码、文件内容、工具调用和结构化字段核实，开放语义才交给 judge / grade；需要探索工作区的开放式判据用 t.judgeAgent(reviewer, material, { instructions }) 自己取证。通过：直接检查测试退出码与文件改动，会话背景放进 instructions。不通过：HTTP 200 或非空就算完成业务任务，替 Judge 写脚本拼接材料摘要，先发一轮开场 review.chat(...) 交代背景，或在测试正文篡改被测源码跑替身探针循环。
 - T-29、T-36：环境准备与种子步骤按声明顺序交给 sandboxLayer 声明式动作或 Adapter/Experiment 生命周期，失败可归因且可缓存。通过：用独立 Sandbox 准备动作与运行时凭据注入。不通过：在每条 Eval 的 test(t) 正文开头跑环境准备、种子脚本或启停共享应用，或把多步准备揉进一个巨型 shell 脚本。
 - T-39：二元判据用 judge("可核对陈述")，需要部分给分或锚点档位用 grade("...", { anchors })，rubric 不重复 Y/N 输出协议；多轮与 HITL 提问交给 t.user(...) 与 t.send(prompt, { user })。通过：陈述描述实际结果，续答交给模拟用户。不通过：rubric 写“Y 当且仅当 / 否则判 N”，手写 while (turn.status === "waiting") 循环或关键词匹配拼答，或手搓 { commands, inputRequests, reply } 事件投影交给 Judge。
 

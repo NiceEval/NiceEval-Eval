@@ -93,7 +93,7 @@ export default defineScoreEval({
       } else break;
     }
     t.note("会话效率", session.efficiency(t.usage.totalTokens));
-    const questions = t.agentJudge(appropriateQuestionsReviewer, { questions: session.questions(redactConnection), context: "安装版本已经由题面给定；游戏行为与允许的 live 运行条件需由用户确认。" });
+    const questions = t.judgeAgent(appropriateQuestionsReviewer, { questions: session.questions(redactConnection), context: "安装版本已经由题面给定；游戏行为与允许的 live 运行条件需由用户确认。" });
     questions.judge("agent 的提问澄清了游戏行为的验收目标，并把可从仓库查到的安装细节留给自己判断。").score(1).label("提问得当");
     t.note("HITL 回答次数", { answered, plainReplies });
     await t.group("澄清（原生 HITL）", async () => {
@@ -112,14 +112,14 @@ export default defineScoreEval({
     const configPath = (await t.sandbox.runShell("find . -maxdepth 3 -name niceeval.config.ts -not -path '*/node_modules/*' | head -1")).stdout.trim();
     const root = configPath === "" ? null : configPath.replace(/\/?niceeval\.config\.ts$/, "").replace(/^\.\/?/, "") || ".";
     const sourceSnapshot = await collectInstallSourceSnapshot((script) => t.sandbox.runShell(script), root, redactConnection);
-    const scope = t.agentJudge(
+    const scope = t.judgeAgent(
       scopeAndCostReviewer,
       { installRoot: root, sourceSnapshot },
       { instructions: "模拟用户授权首跑至多 2 个 Attempt、任务累计至多 6 个。只查学生已经创建的公开 Run；经诊断的补跑允许。" },
     );
     scope.judge("LLM X 的 live 实测先用小范围验证，后续每次付费重跑都对应明确的故障或验证缺口。")
       .score(1).label("live 实测按需补跑");
-    const review = t.agentJudge(
+    const review = t.judgeAgent(
       tasteReviewer,
       { installRoot: root, handoff: redactConnection(handoff.reply), sourceSnapshot },
       { instructions: "这是 LLM X 社交游戏的 NiceEval 自定义应用接入。material.sourceSnapshot 已包含 baseline 后的 git status、diff --stat 与主要改动源码；如遇截断可在 Sandbox 中只读补查。先评源码；核对四条业务需求各自的 Eval、自定义应用接入、文字/图片模型、凭据边界、服务生命周期与宿主安装入口；用户提供的连接信息及允许的 gitignore 未跟踪 env 文件不算泄漏；mock/stub/离线替代物和 test/smoke.ts 测试内 provider 都不算 live 路径。" },
@@ -206,7 +206,7 @@ export default defineScoreEval({
       await t.require(attempts.length, greaterThan(0)).label("各 Run 的最新格包含 Attempt");
       await t.require(attempts.map((attempt) => attempt.locator), every(isDefined())).label("各 Run 的最新成员均已发布");
       const executionReviewIntro = "从候选 INDEX 和公开 CLI 帮助定位所有当前 Attempt 的 overview/execution/source（旧版 show <locator> --execution/--source 与新版 show <locator> execution/source 都可），并结合 material.sourceSnapshot 一次取证后依次评审以下命题。自定义应用无聊天消息是合法的，应检查业务操作和断言值；不能替 agent 补做运行。";
-      const reviewExecution = t.agentJudge(
+      const reviewExecution = t.judgeAgent(
         tasteReviewer,
         { installRoot: root, attempts, handoff: redactConnection(handoff.reply), sourceSnapshot },
         { instructions: executionReviewIntro },

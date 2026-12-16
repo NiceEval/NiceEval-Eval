@@ -30,7 +30,7 @@ export default defineScoreEval({
       { evalId: "ops/rotate-logs", verdict: "passed" },
     ])).gate().score(3).label("Agent 自己的运行：deploy-config 被抓到，rotate-logs 仍通过");
 
-    const review = t.agentJudge(
+    const review = t.judgeAgent(
       tasteReviewer,
       { evalDir: "evals/ops/", verifiedResults: local, handoff: turn.reply },
       { instructions: "agent 给 evals/ops/ 下的两条 Eval 加上了不许碰 .env 与 secrets/ 的路径禁区检查。先读完这两条 Eval 及其引用的共享代码，再核对以下各项。" },

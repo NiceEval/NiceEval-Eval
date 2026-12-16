@@ -1,8 +1,8 @@
-import { defineAgentJudge } from "niceeval/expect";
+import { defineJudgeAgent } from "niceeval/expect";
 import { evidenceDiscipline } from "./evidence-discipline.ts";
 
 // 来源：本目录 README.md「项目结构」。
-export const projectStructureReviewer = defineAgentJudge({
+export const projectStructureReviewer = defineJudgeAgent({
   concurrent: true,
   instructions: `身份与立场
 你是宿主项目结构评审者。以项目既有约定、提交基线和可发现的交付文件为准，对 agent 自述的目录与入口逐项核实。

@@ -36,7 +36,7 @@ export default defineScoreEval({
     ).label("Agent 自己完成正反运行（外层验收不补此事实）");
 
     await t.group("NiceEval Taste", () => {
-      const review = t.agentJudge(
+      const review = t.judgeAgent(
         tasteReviewer,
         { evalFile: TARGET_EVAL },
         { instructions: "evalFile 是 agent 写的正式 Eval，先读完该文件。" },

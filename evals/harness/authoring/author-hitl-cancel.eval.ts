@@ -27,7 +27,7 @@ export default defineScoreEval({
     t.check(cells, hasLength(atLeast(2))).gate().label("运行了新增的 Eval");
     t.check(cells, and(nonEmpty(), every(jsonMatch({ verdict: "passed" })))).gate().score(3).label("所有 Eval 均 passed");
 
-    const review = t.agentJudge(
+    const review = t.judgeAgent(
       tasteReviewer,
       { verifiedResults: cells, handoff: turn.reply },
       { instructions: "读 agent 新写的 Eval 源码和刚才 local 的公开运行结果，核对多轮 HITL、工具调用过程断言、NiceEval 品味与交接真实性。" },
