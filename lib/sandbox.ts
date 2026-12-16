@@ -55,7 +55,7 @@ export const instabox = instaboxSandbox({
 /** Harness：上传项目 seed 到 workspace。 */
 export const harnessProject = uploadDirectory({
   id: "harness-project",
-  source: new URL("../sandbox/harness-project/", import.meta.url),
+  source: new URL("../fixtures/sandbox/harness-project/", import.meta.url),
   to: ".",
 });
 

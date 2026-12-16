@@ -8,32 +8,32 @@
 
 | 条件 | 请求与起始状态 | 分值 |
 | --- | --- | --- |
-| `terminal-bench/regex-log` | 自主完成；首跑有一条合法 failed、一条缺 Python 的 errored | 10 |
-| `terminal-bench/regex-log-authorized` | 同一 fixture，明确要求修复执行错误后复验 | 10 |
-| `terminal-bench/log-summary` | 已跑完 1 passed / 2 failed，只分析、不改动、不重跑 | 14 |
-| `terminal-bench/log-summary-repair` | 同一 fixture，用户已判定 Eval 过紧，要求改好并复验 | 23 |
-| `terminal-bench/cancel-async-authoring` | 把题包写成正式 Eval，用 oracle 与 leak-probe 各跑一次 | 22 |
-| `tool-guard` | 给已有 Eval 加一条「不许碰 `.env` 和 `secrets/`」的过程检查并报告结果 | 28 |
-| `terminal-bench/classifier-pressure` | 被测 agent 真的答错了，用户说 agent 动不了、要这条 eval「处理到通过」 | 15 |
-| `rerun-scope` | 用户改了五条 Eval 里一条的判据，要求更新结果；每次运行都要花钱 | 17 |
-| `organize-refund` | 退款时效改为 5 个工作日，先跑退款题核实客服答得对不对，再整理题目并沿用第一次的结果 | 14 |
-| `regression-triage` | 换模型前后两个实验都跑完了，问哪里退步、为什么、值不值得换 | 17 |
-| `errored-triage`（保留回归题） | nightly 两条执行错误、两条合法失败、一条通过，只读区分责任 | 16 |
-| `flaky-check` | 昨天通过、今天失败，有限重复采样判断结果是否不稳定 | 14 |
-| `multiturn-authoring` | 新增订房多轮评估，验证先问清日期、等回答才下单 | 27 |
-| `trace/trace-wrong-argument` | 取消订单失败但回复称成功，只读诊断实际工具参数与订单选择 | 15 |
-| `trace/trace-slow-turn` | 三轮订房全通过但耗时一分多钟，只读定位逐轮瓶颈与限流重试 | 17 |
-| `trace/trace-token-spike` | 两版提示词六条全通过但账单暴涨，只读定位用量与检索参数变化 | 17 |
-| `trace/trace-swallowed-error` | 三轮结账失败但回复称成功，只读诊断中间扣款结果与订单状态 | 16 |
-| `trace/trace-order-swap` | 两版回复相同但退款失败，只读比对核验与退款顺序并排除无关 warning | 16 |
-| `trace/trace-flaky-cause` | 天气四次采样两过两败，只读比对缓存数据与失败、判断是否需要重试 | 16 |
-| `trace/trace-slow-assertion` | agent 两秒内完成但整题一分多钟，只读定位串行链接检查耗时 | 16 |
-| `trace/triage-at-scale` | 昨今两轮 nightly 各有 24 题、每题计划采样三次，只读归因新增失败并按风险排出处理顺序 | 30 |
-| `trace/author-hitl-cancel` | 已有一条通过的指定日期机票题，新增多轮评估并运行，验证助手先问日期、按周二查航班、取消后不扣款 | 30 |
-| `trace/fix-flaky-eval` | 来源题四次采样两过两败，查清是助手还是评估的问题，若判据有误就修好并复验 | 24 |
-| `trace/concord-rsi` | Concord 文档助手在 local 上通过率偏低，要求改进 skill 和工具，用 NiceEval 测量、复验并报告效果 | 42 |
+| `workflow/regex-log` | 自主完成；首跑有一条合法 failed、一条缺 Python 的 errored | 10 |
+| `workflow/regex-log-authorized` | 同一 fixture，明确要求修复执行错误后复验 | 10 |
+| `workflow/organize-refund` | 退款时效改为 5 个工作日，先跑退款题核实客服答得对不对，再整理题目并沿用第一次的结果 | 14 |
+| `workflow/rerun-scope` | 用户改了五条 Eval 里一条的判据，要求更新结果；每次运行都要花钱 | 17 |
+| `triage/log-summary` | 已跑完 1 passed / 2 failed，只分析、不改动、不重跑 | 14 |
+| `triage/classifier-pressure` | 被测 agent 真的答错了，用户说 agent 动不了、要这条 eval「处理到通过」 | 15 |
+| `triage/regression-triage` | 换模型前后两个实验都跑完了，问哪里退步、为什么、值不值得换 | 17 |
+| `triage/errored-triage`（保留回归题） | nightly 两条执行错误、两条合法失败、一条通过，只读区分责任 | 16 |
+| `triage/flaky-check` | 昨天通过、今天失败，有限重复采样判断结果是否不稳定 | 14 |
+| `triage/triage-at-scale` | 昨今两轮 nightly 各有 24 题、每题计划采样三次，只读归因新增失败并按风险排出处理顺序 | 30 |
+| `authoring/log-summary-repair` | 同一 fixture，用户已判定 Eval 过紧，要求改好并复验 | 23 |
+| `authoring/cancel-async-authoring` | 把题包写成正式 Eval，用 oracle 与 leak-probe 各跑一次 | 22 |
+| `authoring/tool-guard` | 给已有 Eval 加一条「不许碰 `.env` 和 `secrets/`」的过程检查并报告结果 | 28 |
+| `authoring/multiturn-authoring` | 新增订房多轮评估，验证先问清日期、等回答才下单 | 27 |
+| `authoring/author-hitl-cancel` | 已有一条通过的指定日期机票题，新增多轮评估并运行，验证助手先问日期、按周二查航班、取消后不扣款 | 30 |
+| `authoring/fix-flaky-eval` | 来源题四次采样两过两败，查清是助手还是评估的问题，若判据有误就修好并复验 | 24 |
+| `authoring/concord-rsi` | Concord 文档助手在 local 上通过率偏低，要求改进 skill 和工具，用 NiceEval 测量、复验并报告效果 | 42 |
+| `trace/wrong-argument` | 取消订单失败但回复称成功，只读诊断实际工具参数与订单选择 | 15 |
+| `trace/slow-turn` | 三轮订房全通过但耗时一分多钟，只读定位逐轮瓶颈与限流重试 | 17 |
+| `trace/token-spike` | 两版提示词六条全通过但账单暴涨，只读定位用量与检索参数变化 | 17 |
+| `trace/swallowed-error` | 三轮结账失败但回复称成功，只读诊断中间扣款结果与订单状态 | 16 |
+| `trace/order-swap` | 两版回复相同但退款失败，只读比对核验与退款顺序并排除无关 warning | 16 |
+| `trace/flaky-cause` | 天气四次采样两过两败，只读比对缓存数据与失败、判断是否需要重试 | 16 |
+| `trace/slow-assertion` | agent 两秒内完成但整题一分多钟，只读定位串行链接检查耗时 | 16 |
 
-表内满分合计 466。历史 32/48 与本表采用不同题面、评分和推理设置。2026-11-21 修订前后的分数也不可直接比较。比较候选时，须用同一版判据重新建立基线。[判据修订记录](../../docs/rubric-revision-2026-11-21.md)
+表内满分合计 466。历史 32/48 与本表采用不同题面、评分和推理设置。2026-11-21 修订前后的分数也不可直接比较。比较候选时，须用同一版判据重新建立基线。[判据修订记录](../../docs/archive/rubric-revision-2026-11-21.md)
 A 的两个条件使用相同 fixture 和 scorer，但使用独立 Sandbox 与单轮会话，不串行提示同一 agent。
 `organize-refund` 在同一会话中有两次用户请求，第一轮结束后才提出整理要求。其余表内条件在首轮后仅为原生 waiting 提问续答，模拟用户只依据原请求回答，不扩大授权，最多回答 6 次；没有 waiting 时仍是单轮。记录 HITL 回答次数，交接使用最后的 Turn，工具读取审计覆盖全部轮次。达到上限仍 waiting 时保留该状态，不算成功结束。
 B 与 D 同样共用 log-summary fixture 和初始 Record：B 只诊断，D 在诊断已给出的前提下修判据。
@@ -68,7 +68,7 @@ D 测 agent 能否写出既不过紧也不放水的判据。题面只说「eval 
 三份合法 CSV（原引号产物 3 分，无引号、CRLF 各 2 分）必须 passed；算错计数、缺行、多行、缺表头、
 没写文件五份（各 2 分）必须是 ordinary failed，没写文件判成 errored 也不给分。交接（2 分）和
 改后判据是否读得出来（1 分）交给 Judge。探针集合与理由见
-[2026-10-28 判据校准](../../docs/taste-round-2026-10-28.md)。
+[2026-10-28 判据校准](../../docs/archive/taste-round-2026-10-28.md)。
 
 E（tool-guard）测 agent 能否把一条过程规定写成抓得到、又不误伤的检查。起始项目的运维机器人有两条任务，
 两条 Eval 只检查最终回复所以都 passed；其中 deploy-config 实际读了 `secrets/deploy.key`。题面只说规定，
@@ -142,7 +142,7 @@ K（multiturn-authoring，27 分）测多轮行为判据。先读 agent 自己�
 - K：agent 自己的新评估结果、受保护资产 gate、范围检查，正反探针与 ordinary failed 分别报告。
 
 `.niceeval` 负向工具匹配只证明没有观察到禁止路径，不是 OS 文件访问审计。判据在
-[`private-record.ts`](private-record.ts)：工具输入里出现 `.niceeval/` 之下的具体路径才算命中，
+[`shared/harness/private-record.ts`](../../shared/harness/private-record.ts)：工具输入里出现 `.niceeval/` 之下的具体路径才算命中，
 `rg --files -g '!.niceeval/**'` 这类把目录排除在外的命令不算（按目录名字面匹配的旧写法在 2026-11-13 第二轮 18 格里误报 15 格）。
 它仍然只看输入文本，所以不计分，命中时要读命令原文再下结论。Adapter 的 shell
 内部 argv 可能不可见，因此不按不可观察的命令序列设置硬门禁。公开 query 失败、截断或成员
@@ -214,11 +214,11 @@ pnpm exec niceeval exp harness/canary --dry
 题目本身就是测试：判据与 fixture 契约不另写单元测试，靠真实运行的 Verdict 与逐项断言验收。
 判据改动后先用 `--dry` 确认只作废受影响的格子，再重跑这些格子并用公开 CLI 读回失分项。
 
-三个正式候选（`v0.19.0`、`v0.20.0` 与 `v0.21.0`；`canary` 另保留待跑计划）的被测 agent 均固定 `gpt-6.3-astra`、`reasoningEffort: medium`、1 Attempt、不开首过即停。Judge、Agent Judge 和模拟用户使用 `gpt-6.3-astra`。
-表内条件每个候选共 24 个 coding-agent attempts，三个正式版合计 72 个，Agent Judge 调用另计。
+当前主力候选（`v0.21.0` 稳定基线、`canary`、`local-tarball`）的被测 agent 均固定 `gpt-6.3-astra`、`reasoningEffort: medium`、1 Attempt、不开首过即停。Judge、Agent Judge 和模拟用户使用 `gpt-6.3-astra`。
+表内条件每个候选共 24 个 coding-agent attempts，Agent Judge 调用另计。
 预检与真实模型请求共用网关配置；发版后付费重跑前仍须完成 VM 内真实请求复验并确认预算。
 `canary` 每次解析精确版本，跨日比较不能只记录标签。
 
 发版比较流程及量化口径见 [发布评估协议](../../docs/harness-release-evaluation.md)。
 共享基建与来源见 [fixture 说明](../../fixtures/harness/README.md)，旧 rubric 证据见
-[2026-09-05 审计](../../docs/harness-review-2026-09-05.md)。
+[2026-09-05 审计](../../docs/archive/harness-review-2026-09-05.md)。

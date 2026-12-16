@@ -24,6 +24,6 @@ export default defineExperiment({
     .before(agentEndpointCheck)
     .before(targetAppEnv)
     .before(targetAppEndpointCheck),
-  evals: ["install/db-gpt", "install/gpt-researcher", "install/concord", "install/llm-x"],
+  evals: ["install/"],
   attempts: 1,
 });

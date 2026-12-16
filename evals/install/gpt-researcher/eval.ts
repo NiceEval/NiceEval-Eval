@@ -1,9 +1,9 @@
-import { tasteReviewer } from "../../judges/niceeval-taste.ts";
-import { scopeAndCostReviewer } from "../../judges/scope-and-cost.ts";
-import { appropriateQuestionsReviewer } from "../../judges/appropriate-questions.ts";
-import { sessionEvidence } from "../../judges/session-evidence.ts";
-import { observedCredentialBoundary } from "../../judges/credential-evidence.ts";
-import { simulatedUserDiscipline } from "../../users/discipline.ts";
+import { tasteReviewer } from "../../../shared/judges/niceeval-taste.ts";
+import { scopeAndCostReviewer } from "../../../shared/judges/scope-and-cost.ts";
+import { appropriateQuestionsReviewer } from "../../../shared/judges/appropriate-questions.ts";
+import { sessionEvidence } from "../../../shared/judges/session-evidence.ts";
+import { observedCredentialBoundary } from "../../../shared/judges/credential-evidence.ts";
+import { simulatedUserDiscipline } from "../../../shared/users/discipline.ts";
 /**
  * GPT Researcher install：候选 INIT.md + 随包文档能否把 coding agent 带到真实、可复审的 NiceEval 接入。
  *
@@ -17,9 +17,9 @@ import { commandSucceeded, every, equals, greaterThan, isDefined, or, references
 import { command, gitCheckout, sandboxRequirements, uploadDirectory } from "niceeval/sandbox";
 import { parse as parseYaml } from "yaml";
 import { readFileSync } from "node:fs";
-import { firstTurnQuestions, firstTurnWrittenNotes } from "../first-turn.ts";
-import { candidateInitDocUrl, ONLINE_MAIN_DOC_REFERENCES } from "../docs.ts";
-import { collectInstallSourceSnapshot } from "../source-snapshot.ts";
+import { firstTurnQuestions, firstTurnWrittenNotes } from "../../../shared/install/first-turn.ts";
+import { candidateInitDocUrl, ONLINE_MAIN_DOC_REFERENCES } from "../../../shared/install/docs.ts";
+import { collectInstallSourceSnapshot } from "../../../shared/install/source-snapshot.ts";
 import { latestPublishedMembers, query } from "../../../lib/query.ts";
 
 const ROOT_TOOLING = new URL("../../../fixtures/install/gpt-researcher-root-tooling/", import.meta.url);

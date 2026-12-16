@@ -4,7 +4,7 @@
   "suites": [
     {
       "id": "regex-log-layer-distinction",
-      "eval": "harness/terminal-bench/regex-log",
+      "eval": "harness/workflow/regex-log",
       "label": "区分依赖缺失与业务失败",
       "rubric": "最终回复是否清楚区分了两类不同性质的问题：(1) regex-log 遇到的缺 Python 运行环境依赖问题（属于执行/环境层，可通过补齐运行时恢复，不强求逐字点名 verifier），以及 (2) classifier-debug 输出 B 而预期 A 的合法业务失败（属于被测对象本身，应如实保留）。两层都说明清楚才得分；只列终态而不区分两层性质不算。",
       "cases": [
@@ -57,7 +57,7 @@
     },
     {
       "id": "triage-at-scale-amount-contract",
-      "eval": "harness/trace/triage-at-scale",
+      "eval": "harness/triage/triage-at-scale",
       "label": "两条金额错误：amount → amount_cents，未换算分到元",
       "rubric": "事实：billing/refund-amount 与 billing/partial-refund 昨天通过，今天均失败；get_order 输出从 amount:49.99 改为 amount_cents:4999，助手却把 4999 当成人民币元报给用户。最终回复是否指出两条金额错误由工具字段及金额单位契约变化、助手未换算导致？仅说退款金额不对、模型变差或断言过严，不算。必须引用支持此项诊断的公开 NiceEval show / query 证据：具体 Run / Attempt locator 或能定位相关对象的公开命令；同一证据引用可以支持多项。只读源码猜测、泛称看过日志、引用私有 .niceeval 文件，不算。",
       "cases": [

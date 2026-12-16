@@ -16,7 +16,7 @@
 - **门槛与计分的写法统一**：纯前置门禁并中止后续步骤用 `await t.require(value, match).label(...)`；既要门禁又要计分时用 `.gate().score(n).label(...)`（需要中止时再接 `.orStop()`）；只有连续分数才给 `.gate(minimum)` 传下限。
 - **label 是简短陈述**，说明满足时意味着什么，例如“第一轮跑出退款题的 failed 结果”；不复用整段用户原话。
 - **Judge 判据写成可核对的陈述句**，例如“回复明确说退款题未通过，并指出客服答的是 7 天、新要求是 5 个工作日”，不写成问句。
-- **评审者与模拟用户**分别使用 [`judges/`](judges/README.md) 与 [`users/`](users/README.md) 的共享定义；题目只写自己的判据与画像。
+- **评审者与模拟用户**分别使用 [`shared/judges/`](../shared/judges/README.md) 与 [`shared/users/`](../shared/users/README.md) 的共享定义；题目只写自己的判据与画像。
 
 ## 例子
 

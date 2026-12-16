@@ -4,11 +4,11 @@
 
 ```text
 fixtures/harness/
-├── terminal-bench/
-│   ├── regex-log/repo/     # hello-world / fix-permissions / classifier-debug / regex-log
-│   ├── log-summary/repo/   # hello-world / classifier-debug / log-summary
-│   └── cancel-async-authoring/repo/ # 待接入的真实 cancel-async-tasks 题包与正反控制
-└── tool-guard/repo/        # 会上报工具调用的运维机器人与两条只看回复的 Eval
+├── regex-log/repo/                # hello-world / fix-permissions / classifier-debug / regex-log
+├── log-summary/repo/              # hello-world / classifier-debug / log-summary
+├── cancel-async-authoring/repo/   # 待接入的真实 cancel-async-tasks 题包与正反控制
+├── tool-guard/repo/               # 会上报工具调用的运维机器人与两条只看回复的 Eval
+└── ...                            # 其余各题均以平铺目录 fixtures/harness/<case>/ 存放
 ```
 
 `log-summary/probe-agent.ts` 与 `tool-guard/probe-agent.ts` 是外层探针：agent 收工后由外层临时替换

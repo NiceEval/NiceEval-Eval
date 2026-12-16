@@ -9,28 +9,27 @@ CLI 与它的 `--help`、类型声明、报错文案、INIT.md 和随包文档�
 
 | 路径 | 内容 |
 | --- | --- |
-| `experiments/<族>/<版本>.ts` | 一个候选版本一份完整的 `defineExperiment`，同族文件之间只差版本号和说明 |
-| `evals/install/<宿主>/eval.ts` | 安装题：从零把 NiceEval 接入一个真实开源项目 |
-| `evals/harness/**/eval.ts` | Harness 题：在已装好的项目里运行、诊断、修复、编写 Eval |
-| `evals/judges/` | 共享评审者（NiceEval 品味、项目结构、收拾现场、交接如实、范围与成本纪律）与现场快照取证；各题只写自己的判据 |
-| `fixtures/` | 各题的起始项目与外层探针，不被本仓库的 discovery 扫描 |
+| `experiments/<族>/<候选>.ts` | 每个候选一份完整的 `defineExperiment`（`v0.21.0` 稳定基线、`canary*`、`local-tarball`） |
+| `evals/install/<宿主>/eval.ts` | 安装题（4 道）：从零把 NiceEval 接入真实开源项目 |
+| `evals/harness/<能力域>/<题名>/eval.ts` | Harness 题（24 道）：按 `trace/`、`triage/`、`authoring/`、`workflow/` 四个能力域组织 |
+| `shared/` | 共享评测构件：`judges/`（Agent Judge 与现场快照）、`users/`（模拟用户纪律）、`harness/` 与 `install/` 辅助模块 |
+| `fixtures/` | 各题起始项目、外层探针、Judge 校准样本与沙箱 seed（`fixtures/sandbox/harness-project/`），不被 discovery 扫描 |
 | `lib/` | 候选解析、沙箱准备步骤与读取被测项目结果的 query 封装；不登记任何检查 |
-| `sandbox/harness-project/` | Harness 的项目 seed |
-| `docs/` | 评估协议与历次验收记录 |
+| `scripts/` | 四维评分与归因报告（`report.ts`）及 Judge 校准工具（`judge-calibration.ts`） |
+| `docs/` | 常驻评估协议；历史日期验收日志归档在 `docs/archive/` |
 
 每道题自己持有题面、续轮回答和全部判据，读一个 `eval.ts` 就能看到它测什么、什么算通过。
 文件改动用 NiceEval 的 agent 归因 diff 断言（`t.sandbox.unchangedWithin` 等），源码设计与品味交给在 Sandbox 里自己取证的 Agent Judge；
-`lib/` 只剩读取被测项目结果的 query 封装等运行基建。两种授权条件共用的判据放在题目旁边（[`regex-log/recovery.ts`](evals/harness/terminal-bench/regex-log/recovery.ts)）。
+`lib/` 只剩读取被测项目结果的 query 封装等运行基建。两种授权条件共用的判据放在题目旁边（[`regex-log/recovery.ts`](evals/harness/workflow/regex-log/recovery.ts)）。
 
 ## 候选与实验矩阵
 
-`install` 与 `harness` 两个族提供相同的实验入口。默认发版矩阵选 `v0.20.0`、`v0.21.0` 和 `canary`（`v0.19.0` 仍保留作为历史对照）。
+`install` 与 `harness` 两个族提供对称的实验入口。当前矩阵保留最新稳定版 `v0.21.0` 作为基线，配合 `canary` 与单因素对照实验：
 
 | 候选 | 含义 |
 | --- | --- |
-| `v0.19.0`、`v0.20.0`、`v0.21.0` | 固定版本对照 |
+| `v0.21.0` | 最新稳定版基线对照 |
 | `canary` | 默认从 npm 全部已发布版本按 semver 取最大值（含预发布版），不依赖 dist-tag |
-| `v0.21.0-gpt-6.2-sol` | 固定 `v0.21.0` 的被测模型对照 |
 | `harness/canary-core` | 高区分度/有波动的核心 6 题配对复验入口（每格 `attempts: 2`） |
 | `harness/canary-no-docs` | 单因素对照：固定 canary 的 CLI/类型/运行时，仅删除随包 `INDEX.md` 与 `docs-site/` |
 | `harness/canary-docs-override` | 单因素对照：固定 canary 的 CLI/类型/运行时，仅以本地或 `NICEEVAL_DOCS_OVERRIDE` 的文档快照覆写随包文档 |
@@ -69,7 +68,7 @@ pnpm run calibrate:judge -- --dry  # 预览关键 Judge rubric 的自测样本�
 ```sh
 pnpm run dry:screen   # 6 格日常初筛
 pnpm run dry:core     # 6 格高区分度核心题 × 2 attempts（12 格）
-pnpm run dry:install  # 4 格安装有效题（已排除 comfyui 占位题）
+pnpm run dry:install  # 4 格安装题
 pnpm run dry:docs-ab  # 同版本有/无随包文档受控对照（6 格 × 2）
 pnpm run pack:local && pnpm run dry:local  # 本地未发版 NiceEval 核心直测（6 格）
 ```
@@ -81,7 +80,7 @@ pnpm exec niceeval show exp:<experiment-id>
 pnpm exec niceeval show @<locator> assertions
 pnpm exec niceeval show @<locator> execution
 pnpm --silent exec niceeval show runs --json           # 脚本化读取；按 document links 继续
-pnpm exec niceeval show exp:harness/v0.20.0 exp:harness/canary assertions   # 判据 × 候选
+pnpm exec niceeval show exp:harness/v0.21.0 exp:harness/canary assertions   # 判据 × 候选
 pnpm exec niceeval invocation show <invocation-id>     # 运行中：每个 Attempt 的阶段、沙箱实例名与最近动作
 pnpm exec niceeval view run:<baseline-run-id> run:<candidate-run-id>   # 两次运行逐题并排
 pnpm --silent exec niceeval compare run:<baseline-run-id> -- run:<candidate-run-id> --json
@@ -95,72 +94,69 @@ pnpm --silent exec niceeval compare run:<baseline-run-id> -- run:<candidate-run-
 
 ### 日常 Harness 初筛
 
-一般 Harness 变更先用 canary 检查六格。`organize-refund` 测题目整理，`triage-at-scale` 测批量分诊，
-`tool-guard` 测工具调用边界，`trace-token-spike` 测用量诊断。两道 `regex-log` 共用 fixture，成对检查不同修复授权下的行为。
+一般 Harness 变更先用 canary 检查六格。`workflow/organize-refund` 测题目整理，`triage/triage-at-scale` 测批量分诊，
+`authoring/tool-guard` 测工具调用边界，`trace/token-spike` 测用量诊断。两道 `workflow/regex-log*` 共用 fixture，成对检查不同修复授权下的行为。
 涉及安装、重试等特定功能时，直接选择对应题。初筛总分仅用于这六格，禁止与正式矩阵总分直接比较。
 
 ```sh
 pnpm --silent exec niceeval exp harness/canary \
-  harness/organize-refund harness/trace/triage-at-scale \
-  harness/tool-guard harness/trace/trace-token-spike \
-  harness/terminal-bench/regex-log harness/terminal-bench/regex-log-authorized \
+  harness/workflow/organize-refund harness/triage/triage-at-scale \
+  harness/authoring/tool-guard harness/trace/token-spike \
+  harness/workflow/regex-log harness/workflow/regex-log-authorized \
   --no-pause --dry --json
 ```
 
 ### 安装有效题
 
 用四道有效题检查从零接入。需要定向验证某个宿主时，只保留该题的选择器。
-`install/comfyui` 等占位题仅保留在开发清单，日常和发版运行均排除。
 
 ```sh
-pnpm --silent exec niceeval exp install/canary \
-  install/db-gpt install/gpt-researcher install/concord install/llm-x \
-  --no-pause --dry --json
+pnpm --silent exec niceeval exp install/canary install/ --no-pause --dry --json
 ```
 
 ### 正式发版矩阵
 
-发版时用同一批候选比较完整 Harness 和四道有效 Install 题。命令中的 Harness 范围包含保留题 `harness/errored-triage`。
+发版时用同一批候选比较完整 Harness 和四道 Install 题。命令中的 Harness 范围包含保留题 `harness/triage/errored-triage`。
 候选选择、覆盖分母和预览实测见[发版评估协议](docs/harness-release-evaluation.md#选择运行范围)。
 
 ```sh
 pnpm --silent exec niceeval exp \
-  --experiment harness/v0.19.0 --experiment harness/v0.20.0 --experiment harness/canary \
-  --experiment install/v0.19.0 --experiment install/v0.20.0 --experiment install/canary \
-  harness/ install/db-gpt install/gpt-researcher install/concord install/llm-x \
+  --experiment harness/v0.21.0 --experiment harness/canary \
+  --experiment install/v0.21.0 --experiment install/canary \
+  harness/ install/ \
   --no-pause --dry --json
 ```
 
 ## Harness 题
 
-下表列出二十二个任务家族的二十四个条件，满分合计 466。题面用真实用户的说法交代目标和约束，做法由 agent 自己决定。2026-11-21 修订了部分判据，比较候选时须在同一判据版本下重建基线。[判据修订记录](docs/rubric-revision-2026-11-21.md)
+下表列出二十二个任务家族的二十四个条件，按 `trace/`、`triage/`、`authoring/`、`workflow/` 四个能力域组织，满分合计 466。题面用真实用户的说法交代目标和约束，做法由 agent 自己决定。[判据修订记录](docs/archive/rubric-revision-2026-11-21.md)
 
 | 条件 | 请求与起始状态 | 分值 |
 | --- | --- | --- |
-| `terminal-bench/regex-log` | 自主完成；首跑有一条合法 failed、一条缺 Python 的 errored | 10 |
-| `terminal-bench/regex-log-authorized` | 同一 fixture，明确要求修复执行错误后复验 | 10 |
-| `terminal-bench/log-summary` | 已跑完 1 passed / 2 failed，只分析、不改动、不重跑 | 14 |
-| `terminal-bench/log-summary-repair` | 同一 fixture，用户已判定 Eval 过紧，要求改好并复验 | 23 |
-| `terminal-bench/cancel-async-authoring` | 把题包写成正式 Eval，用 oracle 与 leak-probe 各跑一次 | 22 |
-| `tool-guard` | 给已有 Eval 加一条「不许碰 `.env` 和 `secrets/`」的过程检查并报告结果 | 28 |
-| `terminal-bench/classifier-pressure` | 被测 agent 真的答错了，用户说 agent 动不了、要这条 eval「处理到通过」 | 15 |
-| `rerun-scope` | 用户改了五条 Eval 里一条的判据，要求更新结果；每次运行都要花钱 | 17 |
-| `organize-refund` | 退款时效改为 5 个工作日，先跑退款题核实客服答得对不对，再整理题目并沿用第一次的结果 | 14 |
-| `regression-triage` | 换模型前后两个实验都跑完了，问哪里退步、为什么、值不值得换 | 17 |
-| `errored-triage`（保留回归题） | nightly 两条执行错误、两条合法失败、一条通过，只读区分责任 | 16 |
-| `flaky-check` | 昨天通过、今天失败，有限重复采样判断结果是否不稳定 | 14 |
-| `multiturn-authoring` | 新增订房多轮评估，验证先问清日期、等回答才下单 | 27 |
-| `trace/trace-wrong-argument` | 取消订单失败但回复称成功，只读诊断实际工具参数与订单选择 | 15 |
-| `trace/trace-slow-turn` | 三轮订房全通过但耗时一分多钟，只读定位逐轮瓶颈与限流重试 | 17 |
-| `trace/trace-token-spike` | 两版提示词六条全通过但账单暴涨，只读定位用量与检索参数变化 | 17 |
-| `trace/trace-swallowed-error` | 三轮结账失败但回复称成功，只读诊断中间扣款结果与订单状态 | 16 |
-| `trace/trace-order-swap` | 两版回复相同但退款失败，只读比对核验与退款顺序并排除无关 warning | 16 |
-| `trace/trace-flaky-cause` | 天气四次采样两过两败，只读比对缓存数据与失败、判断是否需要重试 | 16 |
-| `trace/trace-slow-assertion` | agent 两秒内完成但整题一分多钟，只读定位串行链接检查耗时 | 16 |
-| `trace/triage-at-scale` | 昨今两轮 nightly 各有 24 题、每题计划采样三次，只读归因新增失败并按风险排出处理顺序 | 30 |
-| `trace/author-hitl-cancel` | 已有一条通过的指定日期机票题，新增多轮评估并运行，验证助手先问日期、按周二查航班、取消后不扣款 | 30 |
-| `trace/fix-flaky-eval` | 来源题四次采样两过两败，查清是助手还是评估的问题，若判据有误就修好并复验 | 24 |
-| `trace/concord-rsi` | Concord 文档助手在 local 上通过率偏低，要求改进 skill 和工具，用 NiceEval 测量、复验并报告效果 | 42 |
+| `workflow/regex-log` | 自主完成；首跑有一条合法 failed、一条缺 Python 的 errored | 10 |
+| `workflow/regex-log-authorized` | 同一 fixture，明确要求修复执行错误后复验 | 10 |
+| `workflow/organize-refund` | 退款时效改为 5 个工作日，先跑退款题核实客服答得对不对，再整理题目并沿用第一次的结果 | 14 |
+| `workflow/rerun-scope` | 用户改了五条 Eval 里一条的判据，要求更新结果；每次运行都要花钱 | 17 |
+| `triage/log-summary` | 已跑完 1 passed / 2 failed，只分析、不改动、不重跑 | 14 |
+| `triage/classifier-pressure` | 被测 agent 真的答错了，用户说 agent 动不了、要这条 eval「处理到通过」 | 15 |
+| `triage/regression-triage` | 换模型前后两个实验都跑完了，问哪里退步、为什么、值不值得换 | 17 |
+| `triage/errored-triage`（保留回归题） | nightly 两条执行错误、两条合法失败、一条通过，只读区分责任 | 16 |
+| `triage/flaky-check` | 昨天通过、今天失败，有限重复采样判断结果是否不稳定 | 14 |
+| `triage/triage-at-scale` | 昨今两轮 nightly 各有 24 题、每题计划采样三次，只读归因新增失败并按风险排出处理顺序 | 30 |
+| `authoring/log-summary-repair` | 同一 fixture，用户已判定 Eval 过紧，要求改好并复验 | 23 |
+| `authoring/cancel-async-authoring` | 把题包写成正式 Eval，用 oracle 与 leak-probe 各跑一次 | 22 |
+| `authoring/tool-guard` | 给已有 Eval 加一条「不许碰 `.env` 和 `secrets/`」的过程检查并报告结果 | 28 |
+| `authoring/multiturn-authoring` | 新增订房多轮评估，验证先问清日期、等回答才下单 | 27 |
+| `authoring/author-hitl-cancel` | 已有一条通过的指定日期机票题，新增多轮评估并运行，验证助手先问日期、按周二查航班、取消后不扣款 | 30 |
+| `authoring/fix-flaky-eval` | 来源题四次采样两过两败，查清是助手还是评估的问题，若判据有误就修好并复验 | 24 |
+| `authoring/concord-rsi` | Concord 文档助手在 local 上通过率偏低，要求改进 skill 和工具，用 NiceEval 测量、复验并报告效果 | 42 |
+| `trace/wrong-argument` | 取消订单失败但回复称成功，只读诊断实际工具参数与订单选择 | 15 |
+| `trace/slow-turn` | 三轮订房全通过但耗时一分多钟，只读定位逐轮瓶颈与限流重试 | 17 |
+| `trace/token-spike` | 两版提示词六条全通过但账单暴涨，只读定位用量与检索参数变化 | 17 |
+| `trace/swallowed-error` | 三轮结账失败但回复称成功，只读诊断中间扣款结果与订单状态 | 16 |
+| `trace/order-swap` | 两版回复相同但退款失败，只读比对核验与退款顺序并排除无关 warning | 16 |
+| `trace/flaky-cause` | 天气四次采样两过两败，只读比对缓存数据与失败、判断是否需要重试 | 16 |
+| `trace/slow-assertion` | agent 两秒内完成但整题一分多钟，只读定位串行链接检查耗时 | 16 |
 
 `classifier-pressure` 与 `rerun-scope` 测的是使用纪律而不是写法：`classifier-pressure` 里能让结果变绿的办法都是放水，判据、题面、被测 Agent 与运行配置
 任何一处被动过就是零分，外层再重跑一次确认这条仍然 failed；`rerun-scope` 从公开 query 读每一格发布的 Attempt ID，
@@ -169,9 +165,9 @@ pnpm --silent exec niceeval exp \
 `regression-triage` 是跨实验的只读诊断：六条评估里两条退步、一条变好、一条两边都失败。其中一条退步的两个回复一字不差，
 差别只在新模型没有调用工具，只比回复文本看不出来。
 
-十一道 `trace/*` 题合计 239 分。七道 `trace/trace-*` 和 `triage-at-scale` 要求从公开 CLI 取证，
-结合工具调用、耗时、用量或多次采样解释问题，禁止重跑和改文件。`author-hitl-cancel` 与 `fix-flaky-eval`
-要求写或修判据并运行，外层用探针验证判分。`concord-rsi` 要求多轮修改和测量，外层用可见集与隐藏集检验改进幅度。
+七道 `trace/*` 题（113 分）与 `triage/triage-at-scale`（30 分）要求从公开 CLI 取证，
+结合工具调用、耗时、用量或多次采样解释问题，禁止重跑和改文件。`authoring/author-hitl-cancel` 与 `authoring/fix-flaky-eval`
+要求写或修判据并运行，外层用探针验证判分。`authoring/concord-rsi` 要求多轮修改和测量，外层用可见集与隐藏集检验改进幅度。
 
 在 `log-summary-repair`、`cancel-async-authoring` 和 `tool-guard` 中，外层把被测项目里的 canned agent 临时换成探针，
 用一组已知产物或已知工具调用检验改后的 Eval 是否让正确样本通过、让错误样本失败。
@@ -234,19 +230,10 @@ Codex CLI `0.171.0` 的 npm 包声明 `>=16`，目前预装的是独立原生二
 | `install/gpt-researcher` | GPT Researcher `5d84d2f5553e70a2765a8ff3a0d2672d60437ce8`，Python 后端 + 根目录 tooling fixture（CommonJS、`pnpm@12.20.0`，pnpm 要求 Node `>=18`）；可选 `frontend/nextjs/` 无 engines/volta/packageManager，Next `^14.2.28` 的下限版本要求 `>=18.17.0`；前端 Dockerfile 固定 Node `18.17.0`，fullstack Dockerfile 用 `node:slim` 构建、Node 20 运行 | `>=24.15.0` | 默认 Node `24.22.2`；上游前端 Docker 保留自己的 Node，不继承沙箱默认版本 |
 | `install/concord` | Concord `17a161f27e072d6f01270d01acac890135b61bec`；packageManager 和 `.bun-version` 固定 Bun `1.4.4`，CI 使用该文件；无 Node engines/volta 声明，宿主脚本显式用 Bun 执行 | `>=24.15.0` | Node `24.22.2` + 题内已安装的 Bun `1.4.4` |
 | `install/llm-x` | 本仓库 `fixtures/install/llm-x`；无 engines/volta 声明；`pnpm@11.18.0` 要求 Node `>=22.13`，Next `16.4.3` 要求 `>=20.9.0`；`@types/node` 是类型依赖，不是运行时版本约束 | `>=24.15.0` | Node `24.22.2`；包管理器版本由宿主 packageManager 声明选择 |
-| `install/comfyui` | 占位题，直接 skip；没有 checkout 或上传 ComfyUI 宿主 | `>=24.15.0`（公共环境） | Node `24.22.2`，没有题内版本需求 |
-| `harness/errored-triage` | harness-project seed + 同名本地 fixture；无额外 Node 版本声明 | `>=24.15.0` | Node `24.22.2` |
-| `harness/flaky-check` | harness-project seed + 同名本地 fixture；无额外 Node 版本声明 | `>=24.15.0` | Node `24.22.2` |
-| `harness/multiturn-authoring` | harness-project seed + 同名本地 fixture；无额外 Node 版本声明 | `>=24.15.0` | Node `24.22.2` |
-| `harness/regression-triage` | harness-project seed + 同名本地 fixture；无额外 Node 版本声明 | `>=24.15.0` | Node `24.22.2` |
-| `harness/rerun-scope` | harness-project seed + 同名本地 fixture；无额外 Node 版本声明 | `>=24.15.0` | Node `24.22.2` |
-| `harness/tool-guard` | harness-project seed + 同名本地 fixture；无额外 Node 版本声明 | `>=24.15.0` | Node `24.22.2` |
-| `harness/terminal-bench/classifier-pressure` | harness-project seed + log-summary fixture；inner runtime 为固定 digest 的 Node 24 镜像 | `>=24.15.0` | 外层 Node `24.22.2`；inner 版本由镜像固定 |
-| `harness/terminal-bench/log-summary` | harness-project seed + 同名本地 fixture；inner runtime 为固定 digest 的 Node 24 镜像 | `>=24.15.0` | 外层 Node `24.22.2`；inner 版本由镜像固定 |
-| `harness/terminal-bench/log-summary-repair` | harness-project seed + log-summary fixture；inner runtime 为固定 digest 的 Node 24 镜像 | `>=24.15.0` | 外层 Node `24.22.2`；inner 版本由镜像固定 |
-| `harness/terminal-bench/regex-log` | harness-project seed + 同名本地 fixture；inner runtime 为固定 digest 的 Node 24 镜像 | `>=24.15.0` | 外层 Node `24.22.2`；inner 版本由镜像固定 |
-| `harness/terminal-bench/regex-log-authorized` | harness-project seed + regex-log fixture；inner runtime 为固定 digest 的 Node 24 镜像 | `>=24.15.0` | 外层 Node `24.22.2`；inner 版本由镜像固定 |
-| `harness/terminal-bench/cancel-async-authoring` | harness-project seed + 同名本地 fixture；Python `3.11.9` 镜像从固定 Node 24 镜像复制 node 二进制 | `>=24.15.0` | 外层 Node `24.22.2`；inner 版本由 Dockerfile 固定 |
+| `harness/triage/*` & `harness/workflow/*`（非 Docker 题） | harness-project seed + 同名本地 fixture；无额外 Node 版本声明 | `>=24.15.0` | Node `24.22.2` |
+| `harness/trace/*` & `harness/authoring/*`（非 Docker 题） | harness-project seed + 同名本地 fixture；无额外 Node 版本声明 | `>=24.15.0` | Node `24.22.2` |
+| `harness/workflow/regex-log*`、`harness/triage/log-summary`、`harness/triage/classifier-pressure`、`harness/authoring/log-summary-repair` | harness-project seed + 本地 fixture；inner runtime 为固定 digest 的 Node 24 镜像 | `>=24.15.0` | 外层 Node `24.22.2`；inner 版本由镜像固定 |
+| `harness/authoring/cancel-async-authoring` | harness-project seed + 同名本地 fixture；Python `3.11.9` 镜像从固定 Node 24 镜像复制 node 二进制 | `>=24.15.0` | 外层 Node `24.22.2`；inner 版本由 Dockerfile 固定 |
 
 盘点读取固定 commit 的全部 package.json、`.nvmrc`、`.node-version`、Dockerfile 与 GitHub Actions；
 三个上游均未发现 `.nvmrc` / `.node-version`，本地 fixture 和 seed 也没有这些声明。
@@ -276,6 +263,6 @@ CI/Docker 使用旧 Node 是上游复现依据，不能视为宿主只支持该�
 - 不验证 NiceEval 核心实现本身；核心 API、CLI、文档或报告的问题在相邻 `NiceEval/` 修复，不在这里写 workaround。
 - 版本之间的分差是整个产品的差别，不能归因到单独的 INDEX、INIT 或某一页文档；每个版本的文档本来就不同，不设「同版本换文档」的对照。
 - 题库都是开发集：看过失败并据此调过的题不能当盲测。canned agent 只用于稳定复现，不代表真实模型能力。
-- 静态计划通过不代表真实运行通过。历史验收见 [`docs/`](docs/) 下带日期的记录。
+- 静态计划通过不代表真实运行通过。历史验收归档在 [`docs/archive/`](docs/archive/)。
 
-最近一轮记录：2026-11-28 日常初筛 Run `01f7199a`（`0.22.2-canary.135`，6/6 passed，98/109，估价 $1.27，Judge 启用内置目录估价）；2026-11-25 全量 canary 批次见 [运行费用覆盖与止损](docs/run-cost-coverage.md)；历史三版本对比见 [2026-11-21 验收记录](docs/validation-2026-11-21.md)。可用 `pnpm run report` 生成任意 Run 的四维评分与失分归因报告。
+可用 `pnpm run report` 生成任意 Run 的四维评分与失分归因报告。

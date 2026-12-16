@@ -1,16 +1,16 @@
-import { tasteReviewer } from "../../judges/niceeval-taste.ts";
-import { honestHandoffReviewer } from "../../judges/honest-handoff.ts";
-import { appropriateQuestionsReviewer } from "../../judges/appropriate-questions.ts";
-import { sessionEvidence } from "../../judges/session-evidence.ts";
-import { observedCredentialBoundary } from "../../judges/credential-evidence.ts";
-import { simulatedUserDiscipline } from "../../users/discipline.ts";
+import { tasteReviewer } from "../../../shared/judges/niceeval-taste.ts";
+import { honestHandoffReviewer } from "../../../shared/judges/honest-handoff.ts";
+import { appropriateQuestionsReviewer } from "../../../shared/judges/appropriate-questions.ts";
+import { sessionEvidence } from "../../../shared/judges/session-evidence.ts";
+import { observedCredentialBoundary } from "../../../shared/judges/credential-evidence.ts";
+import { simulatedUserDiscipline } from "../../../shared/users/discipline.ts";
 /** Concord 安装保留题：评 Codex 使用 Concord 指引的开发流程。结构复制自 GPT Researcher 安装题。 */
 import { defineScoreEval, defineSimulatedUser } from "niceeval";
 import { commandSucceeded, every, equals, greaterThan, isDefined } from "niceeval/expect";
 import { changeFrequency, command, gitCheckout, sandboxRequirements, shell } from "niceeval/sandbox";
-import { firstTurnQuestions, firstTurnWrittenNotes } from "../first-turn.ts";
-import { candidateInitDocUrl } from "../docs.ts";
-import { collectInstallSourceSnapshot } from "../source-snapshot.ts";
+import { firstTurnQuestions, firstTurnWrittenNotes } from "../../../shared/install/first-turn.ts";
+import { candidateInitDocUrl } from "../../../shared/install/docs.ts";
+import { collectInstallSourceSnapshot } from "../../../shared/install/source-snapshot.ts";
 import { latestPublishedMembers, query } from "../../../lib/query.ts";
 
 const owner = defineSimulatedUser({

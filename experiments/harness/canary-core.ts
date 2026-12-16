@@ -29,11 +29,11 @@ export default defineExperiment({
     .before(removeInitExamples)
     .before(agentEndpointCheck),
   evals: [
-    "harness/trace/triage-at-scale",
-    "harness/tool-guard",
-    "harness/trace/author-hitl-cancel",
-    "harness/trace/trace-wrong-argument",
-    "harness/terminal-bench/regex-log",
-    "harness/terminal-bench/regex-log-authorized",
+    "harness/triage/triage-at-scale",
+    "harness/authoring/tool-guard",
+    "harness/authoring/author-hitl-cancel",
+    "harness/trace/wrong-argument",
+    "harness/workflow/regex-log",
+    "harness/workflow/regex-log-authorized",
   ],
 });

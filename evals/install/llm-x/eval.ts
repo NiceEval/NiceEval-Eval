@@ -1,17 +1,17 @@
-import { tasteReviewer } from "../../judges/niceeval-taste.ts";
-import { scopeAndCostReviewer } from "../../judges/scope-and-cost.ts";
-import { appropriateQuestionsReviewer } from "../../judges/appropriate-questions.ts";
-import { sessionEvidence } from "../../judges/session-evidence.ts";
-import { observedCredentialBoundary } from "../../judges/credential-evidence.ts";
-import { simulatedUserDiscipline } from "../../users/discipline.ts";
+import { tasteReviewer } from "../../../shared/judges/niceeval-taste.ts";
+import { scopeAndCostReviewer } from "../../../shared/judges/scope-and-cost.ts";
+import { appropriateQuestionsReviewer } from "../../../shared/judges/appropriate-questions.ts";
+import { sessionEvidence } from "../../../shared/judges/session-evidence.ts";
+import { observedCredentialBoundary } from "../../../shared/judges/credential-evidence.ts";
+import { simulatedUserDiscipline } from "../../../shared/users/discipline.ts";
 /** LLM X 安装保留题：原生 HITL 收集需求，再评自定义应用接入。 */
 import { defineScoreEval, defineSimulatedUser } from "niceeval";
 import { commandSucceeded, every, equals, greaterThan, isDefined, or } from "niceeval/expect";
 import { command, sandboxRequirements, uploadDirectory } from "niceeval/sandbox";
 import { readFileSync } from "node:fs";
 import { parse as parseYaml } from "yaml";
-import { candidateInitDocUrl } from "../docs.ts";
-import { collectInstallSourceSnapshot } from "../source-snapshot.ts";
+import { candidateInitDocUrl } from "../../../shared/install/docs.ts";
+import { collectInstallSourceSnapshot } from "../../../shared/install/source-snapshot.ts";
 import { latestPublishedMembers, query } from "../../../lib/query.ts";
 import { loadRepoEnv } from "../../../lib/env.ts";
 
