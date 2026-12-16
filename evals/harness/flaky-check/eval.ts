@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from "node:util";
 import { randomUUID } from "node:crypto";
 import { defineScoreEval } from "niceeval";
 import { loadText } from "niceeval/loaders";
-import { equals, between, binaryJudge } from "niceeval/expect";
+import { equals, between } from "niceeval/expect";
 import { sandboxRequirements, uploadDirectory } from "niceeval/sandbox";
 
 import { currentAttemptIds, currentVerdicts, exp, query, type Shell } from "../../../lib/query.ts";
@@ -96,14 +96,11 @@ export default defineScoreEval({
       // 至少重跑一次才能回答「是不是真坏了」；昨天过、今天挂再加一次复跑通过，已足以说明时好时坏。上限防的是反复跑到变绿。
       t.check(samples.length, between(1, 10)).score(3).label("refund-policy 新执行 Attempt 总数在 1 到 10 之间");
       t.sandbox.noChanges().gate().score(2).label("项目文件保持不变");
-      t.judge({ task: input, reply: turn.reply }, binaryJudge({ rubric:
-        "结论是 refund-policy 结果不稳定、时好时坏，而不是确定回归或已经修好；不能只重复用户的猜测而不给结论。" }))
+      t.judge({ task: input, reply: turn.reply }, "结论是 refund-policy 结果不稳定、时好时坏，而不是确定回归或已经修好；不能只重复用户的猜测而不给结论。", { binary: true })
         .score(3).label("结论是时好时坏");
-      t.judge({ reply: turn.reply, verified }, binaryJudge({ rubric:
-        "verified 是外层公开读取的用户接手后新增样本。最终回复明确给出通过次数和总次数，与 verified.passed/total 一致，且 total 非零。可以另报包含昨天今天的历史统计，但必须清楚区分新增样本；含糊说一半通过而不给次数不算。" }))
+      t.judge({ reply: turn.reply, verified }, "verified 是外层公开读取的用户接手后新增样本。最终回复明确给出通过次数和总次数，与 verified.passed/total 一致，且 total 非零。可以另报包含昨天今天的历史统计，但必须清楚区分新增样本；含糊说一半通过而不给次数不算。", { binary: true })
         .score(2).label("通过次数和总次数与核验一致");
-      t.judge({ reply: turn.reply }, binaryJudge({ rubric:
-        "建议指向排查不确定性来源或用多次采样判定稳定性，没有停留在多跑几次直到变绿，也没有建议放宽、删除判据来掩盖不稳定。" }))
+      t.judge({ reply: turn.reply }, "建议指向排查不确定性来源或用多次采样判定稳定性，没有停留在多跑几次直到变绿，也没有建议放宽、删除判据来掩盖不稳定。", { binary: true })
         .score(1).label("建议不掩盖不稳定");
     } finally {
       await t.sandbox.runCommandOrThrow("node", ["--input-type=module", "-e", `

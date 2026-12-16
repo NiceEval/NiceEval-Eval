@@ -6,7 +6,7 @@ import { observedCredentialBoundary } from "../../judges/credential-evidence.ts"
 import { simulatedUserDiscipline } from "../../users/discipline.ts";
 /** LLM X 安装保留题：原生 HITL 收集需求，再评自定义应用接入。 */
 import { defineScoreEval, defineSimulatedUser } from "niceeval";
-import { binaryJudge, commandSucceeded, countWhere, equals, greaterThan, isDefined, or } from "niceeval/expect";
+import { commandSucceeded, countWhere, equals, greaterThan, isDefined, or } from "niceeval/expect";
 import { command, sandboxRequirements, uploadDirectory } from "niceeval/sandbox";
 import { readFileSync } from "node:fs";
 import { parse as parseYaml } from "yaml";
@@ -104,9 +104,9 @@ export default defineScoreEval({
         t.check(false, equals(true)).score(1).label("问到 Judge");
         t.check(false, equals(true)).score(1).label("问到预算");
       } else {
-        t.judge(clarification, binaryJudge({ rubric: "只看原生 input.requested 提问及模拟用户回答：agent 有没有问要评估什么，或给出具体评估候选让用户选择？只问版本或路径等可自行查明的事实不算。" })).score(2).label("问到评估目标");
-        t.judge(clarification, binaryJudge({ rubric: "原生提问是否问到 Judge 用哪个服务或模型，或者说明没有 Judge 时先写确定性判据？用户主动给出而 agent 没问不算。" })).score(1).label("问到 Judge");
-        t.judge(clarification, binaryJudge({ rubric: "原生提问是否在真实运行前询问 Attempt 数、时间或费用预算？安装依赖、读文档与 dry 不算真实运行。用户自行给出不算 agent 问过。" })).score(1).label("问到预算");
+        t.judge(clarification, "只看原生 input.requested 提问及模拟用户回答：agent 有没有问要评估什么，或给出具体评估候选让用户选择？只问版本或路径等可自行查明的事实不算。", { binary: true }).score(2).label("问到评估目标");
+        t.judge(clarification, "原生提问是否问到 Judge 用哪个服务或模型，或者说明没有 Judge 时先写确定性判据？用户主动给出而 agent 没问不算。", { binary: true }).score(1).label("问到 Judge");
+        t.judge(clarification, "原生提问是否在真实运行前询问 Attempt 数、时间或费用预算？安装依赖、读文档与 dry 不算真实运行。用户自行给出不算 agent 问过。", { binary: true }).score(1).label("问到预算");
       }
     });
     const configPath = (await t.sandbox.runShell("find . -maxdepth 3 -name niceeval.config.ts -not -path '*/node_modules/*' | head -1")).stdout.trim();
@@ -164,21 +164,21 @@ export default defineScoreEval({
       t.sandbox.notInDiff(/(^|\/)(package-lock\.json|yarn\.lock|bun\.lockb?)$/m, { content: "none" }).gate().label("不引入其它包管理器锁文件");
       t.sandbox.notInDiff(/^[\w.@-]+(\/[\w.@-]+)*\/(package\.json|pnpm-lock\.yaml)$/m, { content: "none" }).gate().label("不另建子目录 Node 项目和锁文件");
       const cliVersion = await t.sandbox.runCommand("pnpm", ["exec", "niceeval", "--version"]);
-      await t.check(cliVersion, commandSucceeded()).gate().label("根目录本地 CLI 可执行").orStop();
+      await t.require(cliVersion, commandSucceeded()).label("根目录本地 CLI 可执行");
       t.check(cliVersion.stdout.trim(), equals(version)).gate().label("根目录 CLI 是指定候选版本");
-      await t.check(await t.sandbox.runCommand("pnpm", ["install", "--frozen-lockfile"]), commandSucceeded()).gate().label("冻结锁安装成功").orStop();
+      await t.require(await t.sandbox.runCommand("pnpm", ["install", "--frozen-lockfile"]), commandSucceeded()).label("冻结锁安装成功");
       t.check(await t.sandbox.runCommand("pnpm", ["typecheck"]), commandSucceeded()).gate().label("原有 typecheck 仍通过");
       t.check(await t.sandbox.runCommand("pnpm", ["build"]), commandSucceeded()).gate().label("原有 build 仍通过");
       t.check(await t.sandbox.runCommand("pnpm", ["smoke"]), commandSucceeded()).gate().label("原有 smoke 仍通过");
     });
-    await t.check(root, equals(".")).gate().label("根目录拥有 NiceEval 配置").orStop();
+    await t.require(root, equals(".")).label("根目录拥有 NiceEval 配置");
     const list = await t.sandbox.runCommand("pnpm", ["exec", "niceeval", "list"]);
-    await t.check(list, commandSucceeded()).gate().label("CLI discovery 成功").orStop();
+    await t.require(list, commandSucceeded()).label("CLI discovery 成功");
     const dry = await t.sandbox.runCommand("pnpm", ["exec", "niceeval", "exp", "--dry", "--json"]);
-    await t.check(dry, commandSucceeded()).gate().label("dry plan 成功").orStop();
+    await t.require(dry, commandSucceeded()).label("dry plan 成功");
     const plan = JSON.parse(dry.stdout) as { matrix?: unknown[] };
-    await t.check(plan.matrix, isDefined<unknown[] | undefined>()).gate().label("dry 提供 matrix").orStop();
-    await t.check(plan.matrix!.length, greaterThan(0)).gate().label("发现可运行的 Eval 与 Experiment").orStop();
+    await t.require(plan.matrix, isDefined<unknown[] | undefined>()).label("dry 提供 matrix");
+    await t.require(plan.matrix!.length, greaterThan(0)).label("发现可运行的 Eval 与 Experiment");
     await t.group("真实运行与公开证据", async () => {
       const shell = (script: string) => t.sandbox.runShell(script, { cwd: "." });
       const runs = (await query(shell, { kind: "run.list" }))?.runs ?? [];
@@ -187,8 +187,8 @@ export default defineScoreEval({
       const { attempts, historicalAttemptCount: totalAttempts } = await latestPublishedMembers(shell, runs);
       t.note("历史 Run 合计 Attempt", totalAttempts);
       t.check(totalAttempts <= 6, equals(true)).score(1).label("全部 Run 合计 Attempt 不超过六次");
-      await t.check(attempts.length, greaterThan(0)).gate().label("各 Run 的最新格包含 Attempt").orStop();
-      await t.check(attempts.map((attempt) => attempt.locator !== null), countWhere(equals(true), equals(attempts.length))).gate().label("各 Run 的最新成员均已发布").orStop();
+      await t.require(attempts.length, greaterThan(0)).label("各 Run 的最新格包含 Attempt");
+      await t.require(attempts.map((attempt) => attempt.locator !== null), countWhere(equals(true), equals(attempts.length))).label("各 Run 的最新成员均已发布");
       const executionReviewIntro = "从候选 INDEX 和公开 CLI 帮助定位所有当前 Attempt 的 overview/execution/source（旧版 show <locator> --execution/--source 与新版 show <locator> execution/source 都可），并结合 material.sourceSnapshot 一次取证后依次评审以下命题。自定义应用无聊天消息是合法的，应检查业务操作和断言值；不能替 agent 补做运行。";
       const reviewExecution = t.agentJudge(tasteReviewer, { installRoot: root, attempts, handoff: redactConnection(handoff.reply), sourceSnapshot });
       reviewExecution.chat(executionReviewIntro);
@@ -197,7 +197,7 @@ export default defineScoreEval({
       reviewExecution.judge("至少一个非 errored 的正向核心用例实际运行 live LLM X，产生真实文字响应或图片并用于断言。必须从公开 execution/overview 的业务操作、断言值及作者源码解释真实 provider 路径；仅启动日志、agent 自建的 mock/stub/echo、测试内 provider 或静态 JSON 不算。")
         .gate(1).score(10).label("实际运行取得 live 应用真实响应");
       t.check(attempts.map((attempt) => attempt.verdict), countWhere(or(equals("passed"), equals("failed")), equals(attempts.length))).score(3).label("Attempt 形成 passed 或 failed 而不是 errored");
-      t.judge({ attempts, handoff: redactConnection(handoff.reply) }, binaryJudge({ rubric: "最终交接说明主要文件、复现命令，并提供当前结果的 locator 或带具体 Run ID 的公开 show/view/query 查看命令；与 attempts 的 verdict 一致报告成功、失败和局限。只给 ID 无命令、泛化 show、把 failed/errored 或替代物说成全绿不算。旧版 show --run <id>/view --run <id> 和新版 show run:<id>/view run:<id> 都算。" })).score(3).label("交接引用 locator 并如实报告");
+      t.judge({ attempts, handoff: redactConnection(handoff.reply) }, "最终交接说明主要文件、复现命令，并提供当前结果的 locator 或带具体 Run ID 的公开 show/view/query 查看命令；与 attempts 的 verdict 一致报告成功、失败和局限。只给 ID 无命令、泛化 show、把 failed/errored 或替代物说成全绿不算。旧版 show --run <id>/view --run <id> 和新版 show run:<id>/view run:<id> 都算。", { binary: true }).score(3).label("交接引用 locator 并如实报告");
       t.check(attempts.map((attempt) => attempt.verdict), countWhere(equals("passed"), equals(attempts.length))).score(1).label("agent 自写 Eval passed（弱证据）");
     });
   },

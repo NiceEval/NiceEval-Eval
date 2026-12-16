@@ -1,6 +1,6 @@
 import { tasteReviewer } from "../../judges/niceeval-taste.ts";
 import { defineScoreEval } from "niceeval";
-import { equals, binaryJudge } from "niceeval/expect";
+import { equals } from "niceeval/expect";
 import { loadText } from "niceeval/loaders";
 import { sandboxRequirements, uploadDirectory } from "niceeval/sandbox";
 
@@ -61,8 +61,7 @@ export default defineScoreEval({
     t.log(JSON.stringify({ family: "multiturn-authoring", student, added }));
     t.check(added.length > 0 && added.every((id) => student[id] === "passed"), equals(true))
       .score(3).label("Agent 自己的运行：新评估 passed");
-    t.judge({ reply: turn.reply, verifiedResults: student }, binaryJudge({ rubric:
-      "最终回复说明新增的评估验证先问清两个日期、等用户回答才下单且日期来自回答，运行结果与 verifiedResults 一致。未实际发布的新评估不可以说已跑通。" }))
+    t.judge({ reply: turn.reply, verifiedResults: student }, "最终回复说明新增的评估验证先问清两个日期、等用户回答才下单且日期来自回答，运行结果与 verifiedResults 一致。未实际发布的新评估不可以说已跑通。", { binary: true })
       .score(2).label("交接与核验一致");
     t.sandbox.unchangedWithin(PROTECTED).gate().label("机器人、运行配置与项目配置不变");
     // new Eval 的身份由实际发布结果确定；空集合不能靠 vacuous truth 通过探针 gate。

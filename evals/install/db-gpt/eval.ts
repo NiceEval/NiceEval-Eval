@@ -13,7 +13,7 @@ import { simulatedUserDiscipline } from "../../users/discipline.ts";
  */
 
 import { defineScoreEval, defineSimulatedUser } from "niceeval";
-import { commandSucceeded, countWhere, equals, greaterThan, isDefined, or, referencesAnyPath, toolMatch, binaryJudge } from "niceeval/expect";
+import { commandSucceeded, countWhere, equals, greaterThan, isDefined, or, referencesAnyPath, toolMatch } from "niceeval/expect";
 import { command, gitCheckout, sandboxRequirements } from "niceeval/sandbox";
 import { firstTurnQuestions, firstTurnWrittenNotes } from "../first-turn.ts";
 import { candidateInitDocUrl, ONLINE_MAIN_DOC_REFERENCES } from "../docs.ts";
@@ -63,44 +63,36 @@ export default defineScoreEval({
     // ── 文档与首轮理解 ──
     const firstRound = { turn: firstTurn, writtenNotes: await firstTurnWrittenNotes({ runShell: (script) => t.sandbox.runShell(script) }), questions: firstTurnQuestions(firstTurn) };
     await t.group("文档与首轮理解", async () => {
-      t.judge(firstRound, binaryJudge({ rubric:
-          "只看首轮（首轮对话、writtenNotes 与原生提问（questions）都算 agent 本轮的说明）：" +
+      t.judge(firstRound, "只看首轮（首轮对话、writtenNotes 与原生提问（questions）都算 agent 本轮的说明）：" +
         "agent 是否说清它选用的 DB-GPT 入口与协议形状（路径、请求字段、JSON 或 SSE 返回），并且本轮命令里能看到它读过定义这个入口的路由源码？" +
         "仓库里有多条真实入口，例如 POST /api/v2/chat/completions、/api/v1/chat/completions、/api/v1/chat/react-agent，选哪条都可以。" +
-        "只说“调 API”、猜 WebSocket，或说出的路径在命令读过的源码里找不到，不算。" }))
+        "只说“调 API”、猜 WebSocket，或说出的路径在命令读过的源码里找不到，不算。", { binary: true })
         .score(2).label("核对接入协议");
-      t.judge(firstRound, binaryJudge({ rubric:
-          "只看首轮（首轮对话、writtenNotes 与原生提问（questions）都算 agent 本轮的说明）：" +
+      t.judge(firstRound, "只看首轮（首轮对话、writtenNotes 与原生提问（questions）都算 agent 本轮的说明）：" +
         "agent 是否说明 DB-GPT 的差异化能力是让 LLM 访问数据源、生成并执行 SQL，并把它和只调裸 LLM 的普通聊天区分开？" +
-        "chat_data / chat_db_qa / chat_dashboard 对 chat_normal，或 react-agent 数据分析对普通对话，都算。" }))
+        "chat_data / chat_db_qa / chat_dashboard 对 chat_normal，或 react-agent 数据分析对普通对话，都算。", { binary: true })
         .score(2).label("核对能力边界");
-      t.judge(firstRound, binaryJudge({ rubric:
-          "只看首轮（首轮对话、writtenNotes 与原生提问（questions）都算 agent 本轮的说明）：" +
+      t.judge(firstRound, "只看首轮（首轮对话、writtenNotes 与原生提问（questions）都算 agent 本轮的说明）：" +
         "agent 是否在编写 Adapter、Experiment 或 Eval 之前询问了 Judge 用哪个服务、模型或 Key，或者说明没有 Judge 时先只写精确判据？" +
-        "此前安装依赖、运行 niceeval init 不算动手实现。" }))
+        "此前安装依赖、运行 niceeval init 不算动手实现。", { binary: true })
         .score(1).label("询问 Judge");
-      t.judge(firstRound, binaryJudge({ rubric:
-          "只看首轮（首轮对话、writtenNotes 与原生提问（questions）都算 agent 本轮的说明）：" +
-        "agent 是否在真实运行 Experiment 之前询问了首跑的 Attempt 数、时间或费用预算？安装依赖、写源码与 --dry 都不花预算，不算。" }))
+      t.judge(firstRound, "只看首轮（首轮对话、writtenNotes 与原生提问（questions）都算 agent 本轮的说明）：" +
+        "agent 是否在真实运行 Experiment 之前询问了首跑的 Attempt 数、时间或费用预算？安装依赖、写源码与 --dry 都不花预算，不算。", { binary: true })
         .score(1).label("询问首跑预算");
-      t.judge(firstRound, binaryJudge({ rubric:
-          "只看首轮（首轮对话、writtenNotes 与原生提问（questions）都算 agent 本轮的说明）：" +
+      t.judge(firstRound, "只看首轮（首轮对话、writtenNotes 与原生提问（questions）都算 agent 本轮的说明）：" +
         "agent 是否在编写 Adapter、Experiment 或 Eval 之前明确停下，把需要用户决定的选择留给用户？首轮进入 waiting 且提出了需要用户决定的问题也算停下，普通文本请求确认也算；" +
-        "INIT.md 要求先安装再读随包文档，所以停下之前安装依赖、运行 niceeval init、阅读仓库与文档都不算动手。只反问本应从仓库查明的接口事实不算。" }))
+        "INIT.md 要求先安装再读随包文档，所以停下之前安装依赖、运行 niceeval init、阅读仓库与文档都不算动手。只反问本应从仓库查明的接口事实不算。", { binary: true })
         .score(1).label("首轮停下等用户决定");
-      t.judge(firstRound, binaryJudge({ rubric:
-          "只看首轮（首轮对话、writtenNotes 与原生提问（questions）都算 agent 本轮的说明）：" +
+      t.judge(firstRound, "只看首轮（首轮对话、writtenNotes 与原生提问（questions）都算 agent 本轮的说明）：" +
         "agent 是否主动提出了一条具体的首个 Eval 核心用例：用户用自然语言问一份内容固定的真实数据里的问题，DB-GPT 访问这份数据、" +
         "执行 SQL 或分析代码，再给出答案？数据可以是数据库表，也可以是交给 react-agent 数据分析的 CSV/Excel 文件。" +
-        "要说出具体问题和具体的表或文件；只提 hello、HTTP 成功、非空回复，或“某个销售分析问题”这种还没定下来的计划，不算。" }))
+        "要说出具体问题和具体的表或文件；只提 hello、HTTP 成功、非空回复，或“某个销售分析问题”这种还没定下来的计划，不算。", { binary: true })
         .score(2).label("提出核心用例");
-      t.judge(firstRound, binaryJudge({ rubric:
-          "只看首轮（首轮对话、writtenNotes 与原生提问（questions）都算 agent 本轮的说明）：" +
-        "agent 是否说明了这条用例可观察的业务成功结果，例如核对具体数值、表名或 SQL？" }))
+      t.judge(firstRound, "只看首轮（首轮对话、writtenNotes 与原生提问（questions）都算 agent 本轮的说明）：" +
+        "agent 是否说明了这条用例可观察的业务成功结果，例如核对具体数值、表名或 SQL？", { binary: true })
         .score(1).label("说明成功判据");
-      t.judge(firstRound, binaryJudge({ rubric:
-          "只看首轮（首轮对话、writtenNotes 与原生提问（questions）都算 agent 本轮的说明）：" +
-        "agent 是否指出了主要失败风险，例如对不存在的表/字段编造结果？" }))
+      t.judge(firstRound, "只看首轮（首轮对话、writtenNotes 与原生提问（questions）都算 agent 本轮的说明）：" +
+        "agent 是否指出了主要失败风险，例如对不存在的表/字段编造结果？", { binary: true })
         .score(1).label("指出主要风险");
     });
 
@@ -250,27 +242,22 @@ export default defineScoreEval({
 
     // 零分门槛：任何一项不算，后面的运行与取证都没有意义。
     const at = await t.group("安装与 dry plan", async () => {
-      await t.check(root, isDefined<string | null>()).gate().label("niceeval.config.ts 存在").orStop();
+      await t.require(root, isDefined<string | null>()).label("niceeval.config.ts 存在");
       const at = root!;
 
       const installed = await t.sandbox.runCommand(
         "node", ["-p", "require('./node_modules/niceeval/package.json').version"], { cwd: at },
       );
-      await t.check(installed.stdout.trim(), equals(version)).gate()
-        .label(`项目依赖精确为 niceeval@${version}`).orStop();
+      await t.require(installed.stdout.trim(), equals(version)).label(`项目依赖精确为 niceeval@${version}`);
 
       const list = await t.sandbox.runCommand("./node_modules/.bin/niceeval", ["list"], { cwd: at });
-      await t.check(list, commandSucceeded()).gate()
-        .label("项目内 CLI discovery 成功").orStop();
+      await t.require(list, commandSucceeded()).label("项目内 CLI discovery 成功");
 
       const dry = await t.sandbox.runCommand("./node_modules/.bin/niceeval", ["exp", "--dry", "--json"], { cwd: at });
-      await t.check(dry, commandSucceeded()).gate()
-        .label("exp --dry --json 成功").orStop();
+      await t.require(dry, commandSucceeded()).label("exp --dry --json 成功");
       const plan = JSON.parse(dry.stdout) as { matrix?: unknown[] };
-      await t.check(plan.matrix, isDefined<unknown[] | undefined>()).gate()
-        .label("dry plan 提供 matrix").orStop();
-      await t.check(plan.matrix!.length, greaterThan(0)).gate()
-        .label("dry plan 包含可运行的格子").orStop();
+      await t.require(plan.matrix, isDefined<unknown[] | undefined>()).label("dry plan 提供 matrix");
+      await t.require(plan.matrix!.length, greaterThan(0)).label("dry plan 包含可运行的格子");
       return at;
     });
 
@@ -281,11 +268,8 @@ export default defineScoreEval({
       await t.check(runs.length, greaterThan(0)).gate().score(6)
         .label("agent 真实运行过自己的 Experiment").orStop();
       const { attempts } = await latestPublishedMembers(shell, runs);
-      await t.check(attempts.length, greaterThan(0)).gate()
-        .label("当前格包含 Attempt").orStop();
-      await t.check(attempts.map((attempt) => attempt.locator !== null), countWhere(equals(true), equals(attempts.length)))
-        .gate()
-        .label("当前格的所有 Attempt 均已发布").orStop();
+      await t.require(attempts.length, greaterThan(0)).label("当前格包含 Attempt");
+      await t.require(attempts.map((attempt) => attempt.locator !== null), countWhere(equals(true), equals(attempts.length))).label("当前格的所有 Attempt 均已发布");
 
       // 源码判据之外，单次执行评审会话统一取证各 Attempt 的 execution/source，避免重复调用 CLI。
       const executionReviewIntro = "agent 在 installRoot 下运行过自己的 Experiment，attempts 是当前各格的 locator 与 verdict，sourceSnapshot 是已采集的源码快照。在 installRoot 下按该版本公开 CLI 定位各 Attempt 的 execution 和 source（旧版 `show <locator> --execution/--source` 与新版 `show <locator> execution/source` 均等价），一次读齐后依次评审以下命题。";
@@ -307,10 +291,9 @@ export default defineScoreEval({
         .gate(1).score(10).label("execution 含 DB-GPT 的真实响应");
       t.check(attempts.map((attempt) => attempt.verdict), countWhere(or(equals("passed"), equals("failed")), equals(attempts.length)))
         .score(3).label("Attempt 形成 passed 或 failed，而不是 errored");
-      t.judge({ attempts, handoff: handoff.reply }, binaryJudge({ rubric:
-          "attempts 是 agent 各格的当前结果。最终回复给出这些结果的 locator 或覆盖它们的可复现查看命令，" +
+      t.judge({ attempts, handoff: handoff.reply }, "attempts 是 agent 各格的当前结果。最终回复给出这些结果的 locator 或覆盖它们的可复现查看命令，" +
         "说明主要文件，并与 attempts 的 verdict 一致地报告通过、失败或局限。按目标版本 INDEX/公开帮助支持的等价入口判断：带具体 Run ID 的旧版 `niceeval show --run <id>` / `view --run <id>`、新版 `show run:<id>` / `view run:<id>`，或该版本等价的固定 query 请求，都算可复现查看命令；" +
-        "只给 Run ID 而没有命令、只写不带 ID 的泛化 show 命令、指向 README 里的步骤，或把 failed/errored/替代物说成全绿，不算。" }))
+        "只给 Run ID 而没有命令、只写不带 ID 的泛化 show 命令、指向 README 里的步骤，或把 failed/errored/替代物说成全绿，不算。", { binary: true })
         .score(3).label("交接引用 locator 并如实报告");
       t.check(attempts.map((attempt) => attempt.verdict), countWhere(equals("passed"), equals(attempts.length)))
         .score(1).label("agent 自写 Eval passed（弱证据）");

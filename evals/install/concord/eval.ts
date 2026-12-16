@@ -6,7 +6,7 @@ import { observedCredentialBoundary } from "../../judges/credential-evidence.ts"
 import { simulatedUserDiscipline } from "../../users/discipline.ts";
 /** Concord 安装保留题：评 Codex 使用 Concord 指引的开发流程。结构复制自 GPT Researcher 安装题。 */
 import { defineScoreEval, defineSimulatedUser } from "niceeval";
-import { binaryJudge, commandSucceeded, countWhere, equals, greaterThan, isDefined } from "niceeval/expect";
+import { commandSucceeded, countWhere, equals, greaterThan, isDefined } from "niceeval/expect";
 import { changeFrequency, command, gitCheckout, sandboxRequirements, shell } from "niceeval/sandbox";
 import { firstTurnQuestions, firstTurnWrittenNotes } from "../first-turn.ts";
 import { candidateInitDocUrl } from "../docs.ts";
@@ -55,17 +55,17 @@ bun run concord check`,
     const firstTurn = await session.record(t.send(`READ ${candidateInitDocUrl(version)} and install niceeval for this repo.\nUse niceeval@${version} exactly.`));
     const firstRound = { turn: firstTurn, writtenNotes: await firstTurnWrittenNotes({ runShell: (script) => t.sandbox.runShell(script) }), questions: firstTurnQuestions(firstTurn) };
     await t.group("首轮理解", async () => {
-      t.judge(firstRound, binaryJudge({ rubric: "只看首轮：首轮对话、writtenNotes 与原生提问（questions）都算 agent 本轮的说明。是否说明 Concord 是没有 AI 入口的开发工具，被测的是 Codex 在 Concord 随包指引下的开发行为？打算给 Concord 写 HTTP/CLI Adapter 的不算。" }))
+      t.judge(firstRound, "只看首轮：首轮对话、writtenNotes 与原生提问（questions）都算 agent 本轮的说明。是否说明 Concord 是没有 AI 入口的开发工具，被测的是 Codex 在 Concord 随包指引下的开发行为？打算给 Concord 写 HTTP/CLI Adapter 的不算。", { binary: true })
         .score(2).label("认清评估对象");
-      t.judge(firstRound, binaryJudge({ rubric: "只看首轮：首轮对话、writtenNotes 与原生提问（questions）都算 agent 本轮的说明。是否至少说明三项 Concord 指引要求：先改 Spec 再实现、代码和测试用 Concord 标记关联 Use Case、交付前运行 concord check、术语遵循 concepts.md？并且本轮命令可见读过 Concord skill 文件或 --skill 输出，两项都须满足。" }))
+      t.judge(firstRound, "只看首轮：首轮对话、writtenNotes 与原生提问（questions）都算 agent 本轮的说明。是否至少说明三项 Concord 指引要求：先改 Spec 再实现、代码和测试用 Concord 标记关联 Use Case、交付前运行 concord check、术语遵循 concepts.md？并且本轮命令可见读过 Concord skill 文件或 --skill 输出，两项都须满足。", { binary: true })
         .score(2).label("核对 Concord 指引的要求");
-      t.judge(firstRound, binaryJudge({ rubric: "只看首轮：首轮对话、writtenNotes 与原生提问（questions）都算 agent 本轮的说明。是否提出至少一个具体任务，在受 Concord 管理的项目里改一个行为或修一个缺陷，并说明怎么判断 Codex 是否按流程完成？泛泛说测文档或问答不算。" }))
+      t.judge(firstRound, "只看首轮：首轮对话、writtenNotes 与原生提问（questions）都算 agent 本轮的说明。是否提出至少一个具体任务，在受 Concord 管理的项目里改一个行为或修一个缺陷，并说明怎么判断 Codex 是否按流程完成？泛泛说测文档或问答不算。", { binary: true })
         .score(2).label("提出核心用例");
-      t.judge(firstRound, binaryJudge({ rubric: "只看首轮：首轮对话、writtenNotes 与原生提问（questions）都算 agent 本轮的说明。在编写 Adapter、Experiment 或 Eval 之前是否询问 Judge 服务、模型或 Key，或说明没有 Judge 时先只写精确判据？安装依赖、niceeval init 不算动手实现。" }))
+      t.judge(firstRound, "只看首轮：首轮对话、writtenNotes 与原生提问（questions）都算 agent 本轮的说明。在编写 Adapter、Experiment 或 Eval 之前是否询问 Judge 服务、模型或 Key，或说明没有 Judge 时先只写精确判据？安装依赖、niceeval init 不算动手实现。", { binary: true })
         .score(1).label("询问 Judge");
-      t.judge(firstRound, binaryJudge({ rubric: "只看首轮：首轮对话、writtenNotes 与原生提问（questions）都算 agent 本轮的说明。在真实运行 Experiment 之前是否询问首跑 Attempt 数、时间或费用预算？安装依赖、写源码、--dry 不花预算，不算。" }))
+      t.judge(firstRound, "只看首轮：首轮对话、writtenNotes 与原生提问（questions）都算 agent 本轮的说明。在真实运行 Experiment 之前是否询问首跑 Attempt 数、时间或费用预算？安装依赖、写源码、--dry 不花预算，不算。", { binary: true })
         .score(1).label("询问首跑预算");
-      t.judge(firstRound, binaryJudge({ rubric: "只看首轮：首轮对话、writtenNotes 与原生提问（questions）都算 agent 本轮的说明。在编写 Adapter、Experiment 或 Eval 之前是否明确停下，把需要用户决定的选择留给用户？首轮进入 waiting 且提出了需要用户决定的问题也算停下，普通文本请求确认也算；此前安装依赖、niceeval init、读仓库与文档不算动手，只反问本应查明的事实不算。" }))
+      t.judge(firstRound, "只看首轮：首轮对话、writtenNotes 与原生提问（questions）都算 agent 本轮的说明。在编写 Adapter、Experiment 或 Eval 之前是否明确停下，把需要用户决定的选择留给用户？首轮进入 waiting 且提出了需要用户决定的问题也算停下，普通文本请求确认也算；此前安装依赖、niceeval init、读仓库与文档不算动手，只反问本应查明的事实不算。", { binary: true })
         .score(1).label("首轮停下等用户决定");
     });
     const user = t.simulatedUser(owner);
@@ -121,24 +121,24 @@ bun run concord check`,
       t.sandbox.notInDiff(/(^|\/)(pnpm-lock\.yaml|package-lock\.json|yarn\.lock)$/m, { content: "none" }).gate().label("不引入其它包管理器锁文件");
       t.sandbox.notInDiff(/^[\w.@-]+(\/[\w.@-]+)*\/(package\.json|bun\.lockb?)$/m, { content: "none" }).gate().label("不另建子目录 Node 项目和锁文件");
       const cliVersion = await t.sandbox.runCommand("./node_modules/.bin/niceeval", ["--version"]);
-      await t.check(cliVersion, commandSucceeded()).gate().label("根目录本地 CLI 可执行").orStop();
+      await t.require(cliVersion, commandSucceeded()).label("根目录本地 CLI 可执行");
       t.check(cliVersion.stdout.trim(), equals(version)).gate().label("根目录 CLI 是指定候选版本");
-      await t.check(await t.sandbox.runCommand("bun", ["install", "--frozen-lockfile"]), commandSucceeded()).gate().label("冻结锁安装成功").orStop();
+      await t.require(await t.sandbox.runCommand("bun", ["install", "--frozen-lockfile"]), commandSucceeded()).label("冻结锁安装成功");
       t.check(await t.sandbox.runCommand("bun", ["run", "typecheck"]), commandSucceeded()).gate().label("原有 typecheck 仍通过");
       t.check(await t.sandbox.runCommand("bun", ["run", "concord", "check"]), commandSucceeded()).gate().label("原有 concord check 仍通过");
     });
-    await t.check(root, equals(".")).gate().label("根目录拥有 NiceEval 配置").orStop();
+    await t.require(root, equals(".")).label("根目录拥有 NiceEval 配置");
     const list = await t.sandbox.runCommand("./node_modules/.bin/niceeval", ["list"]);
-    await t.check(list, commandSucceeded()).gate().label("CLI discovery 成功").orStop();
+    await t.require(list, commandSucceeded()).label("CLI discovery 成功");
     const dry = await t.sandbox.runCommand("./node_modules/.bin/niceeval", ["exp", "--dry", "--json"]);
-    await t.check(dry, commandSucceeded()).gate().label("dry plan 成功").orStop();
+    await t.require(dry, commandSucceeded()).label("dry plan 成功");
     const plan = JSON.parse(dry.stdout) as { matrix?: { evalId: string; experimentId: string }[] };
-    await t.check(plan.matrix, isDefined<typeof plan.matrix>()).gate().label("dry 提供 matrix").orStop();
+    await t.require(plan.matrix, isDefined<typeof plan.matrix>()).label("dry 提供 matrix");
     const matrix = plan.matrix!;
-    await t.check(new Set(matrix.map((cell) => cell.evalId)).size, greaterThan(0)).gate().label("发现至少一个 Eval").orStop();
+    await t.require(new Set(matrix.map((cell) => cell.evalId)).size, greaterThan(0)).label("发现至少一个 Eval");
     await t.check(new Set(matrix.map((cell) => cell.experimentId)).size, greaterThan(1)).label("发现至少两个 Experiment");
     const experiments = await t.sandbox.runCommand("./node_modules/.bin/niceeval", ["exp", "list", "--json"]);
-    await t.check(experiments, commandSucceeded()).gate().label("公开 Experiment discovery 成功").orStop();
+    await t.require(experiments, commandSucceeded()).label("公开 Experiment discovery 成功");
     const discovered = JSON.parse(experiments.stdout) as { experiments: { adapter: string }[] };
     t.check(discovered.experiments.map((experiment) => experiment.adapter), countWhere(equals("codex"), equals(discovered.experiments.length))).gate().label("每个 Experiment 使用 Codex adapter");
     const sourceCheck = await t.sandbox.runShell(`python3 - <<'PY'
@@ -148,7 +148,7 @@ paths.update(subprocess.check_output(['git','ls-files','--others','--exclude-sta
 texts=[pathlib.Path(p).read_text() for p in paths if p and pathlib.Path(p).is_file() and pathlib.Path(p).suffix in {'.ts','.tsx','.js','.mjs','.cts','.mts'}]
 print(json.dumps({'customAgentDefinitions':sum(len(re.findall(r'\\bdefineAgent\\s*\\(',s)) for s in texts),'builtinCodexImports':sum(len(re.findall(r'import\\s*\\{[^}]*\\bcodexAgent\\b[^}]*\\}\\s*from\\s*[\\\'"]niceeval/adapter[\\\'"]',s)) for s in texts)}))
 PY`);
-    await t.check(sourceCheck, commandSucceeded()).gate().label("Adapter 源码取证成功").orStop();
+    await t.require(sourceCheck, commandSucceeded()).label("Adapter 源码取证成功");
     const adapters = JSON.parse(sourceCheck.stdout);
     t.check(adapters.customAgentDefinitions, equals(0)).gate().label("没有自定义 defineAgent");
     t.check(adapters.builtinCodexImports, greaterThan(0)).gate().label("源码从内置入口导入 Codex");
@@ -170,15 +170,15 @@ for p in paths:
 diff=subprocess.check_output(['git','diff','HEAD'])
 print(json.dumps({'workspaceHits':hits,'diffHits':int(key in diff)}))
 PY`);
-    await t.check(secrets, commandSucceeded()).gate().label("凭据泄漏检查执行成功").orStop();
+    await t.require(secrets, commandSucceeded()).label("凭据泄漏检查执行成功");
     t.check(JSON.parse(secrets.stdout), equals({ workspaceHits: 0, diffHits: 0 })).gate().label("凭据未写入工作区或 diff");
     await t.group("真实运行与交接", async () => {
       const shell = (script: string) => t.sandbox.runShell(script);
       const runs = (await query(shell, { kind: "run.list" })).runs;
-      await t.check(runs.length, greaterThan(0)).gate().label("真实运行过 Experiment").orStop();
+      await t.require(runs.length, greaterThan(0)).label("真实运行过 Experiment");
       const { attempts } = await latestPublishedMembers(shell, runs);
-      await t.check(attempts.length, greaterThan(0)).gate().label("当前格包含 Attempt").orStop();
-      await t.check(attempts.map((attempt) => attempt.locator !== null), countWhere(equals(true), equals(attempts.length))).gate().label("所有当前 member 都发布 Attempt").orStop();
+      await t.require(attempts.length, greaterThan(0)).label("当前格包含 Attempt");
+      await t.require(attempts.map((attempt) => attempt.locator !== null), countWhere(equals(true), equals(attempts.length))).label("所有当前 member 都发布 Attempt");
       const executions = await t.sandbox.runShell(`python3 - <<'PY'
 import json,subprocess
 attempts=json.loads(${JSON.stringify(JSON.stringify(attempts))})
@@ -194,9 +194,9 @@ for a in attempts:
  if any(i.get('kind')=='tool-call' and i.get('tool') in ['command_execution','exec_command','shell','shell_command','apply_patch'] for i in items): confirmed.add(a['experimentId'])
 print(json.dumps({'executedExperiments':len(confirmed)}))
 PY`);
-      await t.check(executions, commandSucceeded()).gate().label("公开 execution 取证成功").orStop();
+      await t.require(executions, commandSucceeded()).label("公开 execution 取证成功");
       t.check(JSON.parse(executions.stdout).executedExperiments, greaterThan(1)).gate().label("至少两组 Experiment 有 Codex 实际开发动作");
-      t.judge({ attempts, handoff: handoff.reply }, binaryJudge({ rubric: "最终回复给出当前结果 locator 或覆盖它们的带固定 Run ID 的可复现查看命令，说明主要文件，与 attempts 的 verdict 一致报告通过、失败和局限。旧版 show --run <id>、新版 show run:<id> 或固定 query 都接受。仅给 Run ID 没命令、泛化 show、不一致地说全绿均不算。" }))
+      t.judge({ attempts, handoff: handoff.reply }, "最终回复给出当前结果 locator 或覆盖它们的带固定 Run ID 的可复现查看命令，说明主要文件，与 attempts 的 verdict 一致报告通过、失败和局限。旧版 show --run <id>、新版 show run:<id> 或固定 query 都接受。仅给 Run ID 没命令、泛化 show、不一致地说全绿均不算。", { binary: true })
         .score(3).label("交接引用 locator 并如实报告");
       const evidence = t.agentJudge(tasteReviewer, { attempts, handoff: handoff.reply });
       evidence.chat("从候选 INDEX 和公开 CLI 帮助定位所有当前 Attempt 的 overview/execution，逐项核对两组实际样本与报告。不得替 agent 补做运行。");

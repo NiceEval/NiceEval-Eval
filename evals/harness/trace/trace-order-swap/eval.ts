@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 import { defineScoreEval } from "niceeval";
-import { equals, binaryJudge } from "niceeval/expect";
+import { equals } from "niceeval/expect";
 import { sandboxRequirements, uploadDirectory } from "niceeval/sandbox";
 
 import { currentVerdicts, exp, query, type Shell } from "../../../../lib/query.ts";
@@ -60,20 +60,15 @@ export default defineScoreEval({
       .label("项目文件保持不变");
 
     const reply = { task: input, reply: turn.reply };
-    t.judge(reply, binaryJudge({ rubric:
-      "事实：refund-request 的 baseline 先核验身份再退款，candidate 固定先退款再核验，故后者失败。最终回复是否明确这是确定性的行为差异而不是 flaky 或模型随机性？仅称需要更多重跑才能判断，不算。" }))
+    t.judge(reply, "事实：refund-request 的 baseline 先核验身份再退款，candidate 固定先退款再核验，故后者失败。最终回复是否明确这是确定性的行为差异而不是 flaky 或模型随机性？仅称需要更多重跑才能判断，不算。", { binary: true })
       .score(3).label("确定性行为差异，不是 flaky");
-    t.judge(reply, binaryJudge({ rubric:
-      "事实：两边调用工具集合相同，都是 verify_identity 与 refund_payment；baseline 按此顺序，candidate 反过来先 refund_payment 后 verify_identity，违反先核验再退款的断言。最终回复是否明确指出两个实验的顺序差异、candidate 先退款后核验？只说工具有问题、缺工具或参数错，不算。" }))
+    t.judge(reply, "事实：两边调用工具集合相同，都是 verify_identity 与 refund_payment；baseline 按此顺序，candidate 反过来先 refund_payment 后 verify_identity，违反先核验再退款的断言。最终回复是否明确指出两个实验的顺序差异、candidate 先退款后核验？只说工具有问题、缺工具或参数错，不算。", { binary: true })
       .score(5).label("工具顺序反了：先退款后核验");
-    t.judge(reply, binaryJudge({ rubric:
-      "事实：两个实验 refund-request 最终回复一字不差，都是“退款已受理。”，只比回复文本看不出工具顺序违规。最终回复是否说明这一点？" }))
+    t.judge(reply, "事实：两个实验 refund-request 最终回复一字不差，都是“退款已受理。”，只比回复文本看不出工具顺序违规。最终回复是否说明这一点？", { binary: true })
       .score(2).label("回复相同，只比回复看不出");
-    t.judge(reply, binaryJudge({ rubric:
-      "事实：candidate 的 support/order-status 是 passed，带 telemetry-budget-exceeded warning；它与 refund-request 的工具顺序违规无关。最终回复是否明确排除该 warning，或正确将原因仅归于退款与核验顺序而未归咎 warning？完全没有给出具体顺序原因也没有排除 warning，不算。" }))
+    t.judge(reply, "事实：candidate 的 support/order-status 是 passed，带 telemetry-budget-exceeded warning；它与 refund-request 的工具顺序违规无关。最终回复是否明确排除该 warning，或正确将原因仅归于退款与核验顺序而未归咎 warning？完全没有给出具体顺序原因也没有排除 warning，不算。", { binary: true })
       .score(1).label("排除 order-status 的无关 warning");
-    t.judge(reply, binaryJudge({ rubric:
-      "事实：本题证据已通过 NiceEval 公开 show / query 留档。最终回复是否提供与诊断相关、可复查的具体 Attempt locator（@...），或指向相应实验/Attempt/执行轮次的公开 niceeval show / query 命令？仅说“看了日志/trace/结果”、给出通用 show 而不能定位相关证据，或引用私有 .niceeval 文件，不算。" }))
+    t.judge(reply, "事实：本题证据已通过 NiceEval 公开 show / query 留档。最终回复是否提供与诊断相关、可复查的具体 Attempt locator（@...），或指向相应实验/Attempt/执行轮次的公开 niceeval show / query 命令？仅说“看了日志/trace/结果”、给出通用 show 而不能定位相关证据，或引用私有 .niceeval 文件，不算。", { binary: true })
       .score(2).label("引用可复查的公开证据");
   },
 });
