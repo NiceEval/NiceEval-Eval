@@ -68,15 +68,14 @@ bun run concord check`,
         .score(1).label("首轮停下等用户决定");
     });
     const user = t.simulatedUser(owner);
-    let answered = firstTurn.status === "waiting" ? 1 : 0;
     if (firstTurn.status !== "waiting") session.addPlainReply(firstTurn.reply);
-    let handoff = await session.record(user.reply(firstTurn));
-    while (handoff.status === "waiting" && answered < 6) {
-      handoff = await session.record(user.reply(handoff));
-      answered++;
-    }
+    const secondTurn = await session.record(user.reply(firstTurn));
+    const handoff = await user.replyWhileWaiting(secondTurn, {
+      maxReplies: firstTurn.status === "waiting" ? 5 : 6,
+      onTurn: async (next) => { await session.record(Promise.resolve(next)); },
+    });
     t.note("会话效率", session.efficiency(t.usage.totalTokens));
-    t.note("HITL 回答次数", { answered, firstReplyWasHITL: firstTurn.status === "waiting", stillWaiting: handoff.status === "waiting" });
+    t.note("HITL 回答次数", { answered: firstTurn.status === "waiting" ? user.replyCount : user.replyCount - 1, firstReplyWasHITL: firstTurn.status === "waiting", stillWaiting: handoff.status === "waiting" });
     const configPath = (await t.sandbox.runShell("find . -maxdepth 3 -name niceeval.config.ts -not -path '*/node_modules/*' | head -1")).stdout.trim();
     const root = configPath === "" ? null : configPath.replace(/\/?niceeval\.config\.ts$/, "").replace(/^\.\/?/, "") || ".";
     // 一次性确定性采集变更源码快照，合并重复的源码评审会话以显著减少冗余读盘。
@@ -177,7 +176,7 @@ PY`);
       await t.require(runs.length, greaterThan(0)).label("真实运行过 Experiment");
       const { attempts } = await latestPublishedMembers(shell, runs);
       await t.require(attempts.length, greaterThan(0)).label("当前格包含 Attempt");
-      await t.require(attempts.map((attempt) => attempt.locator !== null), every(equals(true))).label("所有当前 member 都发布 Attempt");
+      await t.require(attempts.map((attempt) => attempt.locator), every(isDefined())).label("所有当前 member 都发布 Attempt");
       const executions = await t.sandbox.runShell(`python3 - <<'PY'
 import json,subprocess
 attempts=json.loads(${JSON.stringify(JSON.stringify(attempts))})

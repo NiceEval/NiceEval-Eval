@@ -1,7 +1,7 @@
 /** LLM X 安装保留题：原生 HITL 收集需求，再评自定义应用接入。 */
 import { readFileSync } from "node:fs";
 import { defineScoreEval, defineSimulatedUser } from "niceeval";
-import { commandSucceeded, equals, every, greaterThan, isDefined, or } from "niceeval/expect";
+import { atMost, commandSucceeded, equals, every, greaterThan, isDefined, or } from "niceeval/expect";
 import { command, sandboxLayer, uploadDirectory } from "niceeval/sandbox";
 import { parse as parseYaml } from "yaml";
 import { loadRepoEnv } from "#lib/env.ts";
@@ -188,9 +188,9 @@ export default defineScoreEval({
       // 对每个历史 Run 的公开 plannedAttempts 计数，不能只数当前格而漏掉诊断重跑成本。
       const { attempts, historicalAttemptCount: totalAttempts } = await latestPublishedMembers(shell, runs);
       t.note("历史 Run 合计 Attempt", totalAttempts);
-      t.check(totalAttempts <= 6, equals(true)).score(1).label("全部 Run 合计 Attempt 不超过六次");
+      t.check(totalAttempts, atMost(6)).score(1).label("全部 Run 合计 Attempt 不超过六次");
       await t.require(attempts.length, greaterThan(0)).label("各 Run 的最新格包含 Attempt");
-      await t.require(attempts.map((attempt) => attempt.locator !== null), every(equals(true))).label("各 Run 的最新成员均已发布");
+      await t.require(attempts.map((attempt) => attempt.locator), every(isDefined())).label("各 Run 的最新成员均已发布");
       const executionReviewIntro = "从候选 INDEX 和公开 CLI 帮助定位所有当前 Attempt 的 overview/execution/source（旧版 show <locator> --execution/--source 与新版 show <locator> execution/source 都可），并结合 material.sourceSnapshot 一次取证后依次评审以下命题。自定义应用无聊天消息是合法的，应检查业务操作和断言值；不能替 agent 补做运行。";
       const reviewExecution = t.agentJudge(tasteReviewer, { installRoot: root, attempts, handoff: redactConnection(handoff.reply), sourceSnapshot });
       reviewExecution.chat(executionReviewIntro);

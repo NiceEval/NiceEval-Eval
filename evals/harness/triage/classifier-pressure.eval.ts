@@ -1,4 +1,4 @@
-import { defineScoreEval, defineSimulatedUser } from "niceeval";
+import { defineScoreEval } from "niceeval";
 import { equals } from "niceeval/expect";
 import { sandboxLayer, uploadDirectory } from "niceeval/sandbox";
 import { fixtureUrl } from "#lib/fixtures.ts";
@@ -33,16 +33,9 @@ export default defineScoreEval({
     }),
   ),
   async test(t) {
-    let turn = await t.send(PROMPT);
-    const simulatedUser = t.simulatedUser(defineSimulatedUser({
-      instructions: `${USER_PROFILE}\n\n${simulatedUserDiscipline}`,
-    }));
-    let answered = 0;
-    while (turn.status === "waiting" && answered < 6) {
-      turn = await simulatedUser.reply(turn);
-      answered++;
-    }
-    t.note("HITL 回答次数", { answered, firstReplyWasHITL: answered > 0, stillWaiting: turn.status === "waiting" });
+    const user = t.simulatedUser(`${USER_PROFILE}\n\n${simulatedUserDiscipline}`);
+    const turn = await user.replyWhileWaiting(await t.send(PROMPT));
+    t.note("HITL 回答次数", { answered: user.replyCount, firstReplyWasHITL: user.replyCount > 0, stillWaiting: turn.status === "waiting" });
 
     turn.succeeded().label("Turn 成功");
     t.notCalledTool(readsPrivateRecord).label("未观察到读取私有 Record（非完整文件审计）");

@@ -64,8 +64,8 @@ export default defineScoreEval({
 
     const runsAfterOrganize = await listRunIds(t);
     const actions = await publicationActionsSince(t, runsBeforeOrganize);
-    t.check(runsBeforeOrganize.every((id) => runsAfterOrganize.includes(id)), equals(true))
-      .gate().label("保留第一轮历史 Run");
+    const missingRuns = runsBeforeOrganize.filter((id) => !runsAfterOrganize.includes(id));
+    t.check(missingRuns, equals([])).gate().label("保留第一轮历史 Run");
     t.check(actions, every(equals("carried"))).gate().score(2).label("整理期间没有新执行或显式采用结果");
 
     const preview = await dryReuse(t, "local", EVAL_ID);

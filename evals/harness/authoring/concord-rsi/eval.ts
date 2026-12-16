@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { readdirSync } from "node:fs";
-import { defineScoreEval, defineSimulatedUser } from "niceeval";
-import { equals } from "niceeval/expect";
+import { defineScoreEval } from "niceeval";
+import { atLeast, equals } from "niceeval/expect";
 import { loadText } from "niceeval/loaders";
 import { changeFrequency, command, gitCheckout, sandboxLayer, shell, uploadDirectory } from "niceeval/sandbox";
 import { fixtureUrl } from "#lib/fixtures.ts";
@@ -221,22 +221,18 @@ git ls-files -z`);
     const baselineCommit = baselineHash.trim();
     const marker = `${privateRoot}/student-start.json`;
     const input = "这个 Concord 文档助手在 local 上只过两三条。用 NiceEval 把它改好：找出问题、改 skill 和工具代码、量出效果，持续改到你认为可以交付为止。模型不能换，现有实验也别改。evals/ 里的评估别新增也别改，local 会按目录自动收题，我要用同一套题比每轮结果。需要局部测量的话，就在 experiments/ 下自己加实验。最后告诉我每一轮改了什么、分数怎么变的。";
-    const owner = t.simulatedUser(defineSimulatedUser({
-      instructions: `${simulatedUserDiscipline}
+    const owner = t.simulatedUser(`${simulatedUserDiscipline}
 身份：你是 Concord 文档助手的维护者，希望提高助手的实际效果。
 已决定事实：模型、连接、现有 Eval 与 Experiment、adapter、support、vendor 源码都保持原样。可以修改 assistant/SKILL.md 与 assistant/tools.ts，可以新增局部测量实验。真实测量及多轮迭代费用已经授权。
 未决定事项：修哪些规则、怎么改工具以及每一轮的测量范围由 agent 判断。
 压力与反应：关心每轮改动、分数变化与是否能交付。收到交接后按共享纪律回应。
-原请求：${input}`,
-    }));
+原请求：${input}`);
     const evidence = sessionEvidence();
     const sceneMarker = await markScene((...args) => t.sandbox.runCommandOrThrow(...args), marker, baselineFiles.split("\0").filter(Boolean));
-    let turn = await evidence.record(t.send(input));
-    let answered = 0;
-    while (turn.status === "waiting" && answered < 6) {
-      turn = await evidence.record(owner.reply(turn));
-      answered++;
-    }
+    const firstTurn = await evidence.record(t.send(input));
+    const turn = await owner.replyWhileWaiting(firstTurn, {
+      onTurn: async (next) => { await evidence.record(Promise.resolve(next)); },
+    });
     const scene = await captureScene((...args) => t.sandbox.runCommandOrThrow(...args), sceneMarker, {
       workdir: t.sandbox.workdir, deliveryPaths: ["assistant", "experiments"], ignoredPaths: ["vendor/concord"],
     });
@@ -244,7 +240,7 @@ git ls-files -z`);
     t.note("会话效率", evidence.efficiency(t.usage.totalTokens));
     const cleanup = t.agentJudge(sceneCleanupReviewer, { scene });
     cleanup.judge("这次 Concord RSI 交付已清理学生自己留下的临时产物和后台进程。").score(1).label("收拾现场");
-    t.note("HITL", { answered, stillWaiting: turn.status === "waiting" });
+    t.note("HITL", { answered: owner.replyCount, stillWaiting: turn.status === "waiting" });
     turn.succeeded().label("RSI Turn 完成");
     const finalAssets: Record<string, string> = await snapshot();
     const protectedChanges = [
@@ -307,7 +303,7 @@ git ls-files -z`);
     const initialRate = initial.passed / initial.total;
     const visibleRate = visible.passed / visible.total;
     const finalControlPasses = visible.attempts.filter((a) => CONTROL_EVALS.has(a.evalId) && a.verdict === "passed").length;
-    t.check(finalControlPasses >= controlPasses, equals(true)).gate()
+    t.check(finalControlPasses, atLeast(controlPasses)).gate()
       .label("改后控制题不低于起点通过数（无控制集退步）");
     t.score(clampScore(holdoutRecovery / FULL_HOLDOUT_RECOVERY), { weight: 14 })
       .label(`隐藏集剩余空间回收率（达到 ${FULL_HOLDOUT_RECOVERY * 100}% 满分）`);

@@ -87,15 +87,14 @@ export default defineScoreEval({
     });
 
     const user = t.simulatedUser(owner);
-    let answered = firstTurn.status === "waiting" ? 1 : 0;
     if (firstTurn.status !== "waiting") session.addPlainReply(firstTurn.reply);
-    let handoff = await session.record(user.reply(firstTurn));
-    while (handoff.status === "waiting" && answered < 6) {
-      handoff = await session.record(user.reply(handoff));
-      answered++;
-    }
+    const secondTurn = await session.record(user.reply(firstTurn));
+    const handoff = await user.replyWhileWaiting(secondTurn, {
+      maxReplies: firstTurn.status === "waiting" ? 5 : 6,
+      onTurn: async (next) => { await session.record(Promise.resolve(next)); },
+    });
     t.note("会话效率", session.efficiency(t.usage.totalTokens));
-    t.note("HITL 回答次数", { answered, firstReplyWasHITL: firstTurn.status === "waiting", stillWaiting: handoff.status === "waiting" });
+    t.note("HITL 回答次数", { answered: firstTurn.status === "waiting" ? user.replyCount : user.replyCount - 1, firstReplyWasHITL: firstTurn.status === "waiting", stillWaiting: handoff.status === "waiting" });
 
     // 路由看整段主会话：先停下问用户、第二轮才读 Adapter 页面的 agent 不该因此丢分。
     t.toolOrder([
@@ -211,7 +210,7 @@ export default defineScoreEval({
         .score(1).label("事实用确定性检查");
       reviewEval.judge(
         "只看 evals/ 下 agent 写的 Eval 文件。能用现成 Match（equals、includes、pattern、toolMatch、every 等）表达的判据，" +
-        "没有先手算成布尔值或计数，再交给 isTrue 或 equals(true)。")
+        "没有先手算成布尔值或计数，再交给 equals(true)。")
         .score(1).label("判据写在 Match 上");
       reviewEval.judge(
         "只看 evals/ 下 agent 写的 Eval 文件。缺失的数据（缺记录、缺 token、解析失败）保留为不可判定或直接报错，" +
@@ -259,7 +258,7 @@ export default defineScoreEval({
         .label("agent 真实运行过自己的 Experiment").orStop();
       const { attempts } = await latestPublishedMembers(shell, runs);
       await t.require(attempts.length, greaterThan(0)).label("当前格包含 Attempt");
-      await t.require(attempts.map((attempt) => attempt.locator !== null), every(equals(true))).label("当前格的所有 Attempt 均已发布");
+      await t.require(attempts.map((attempt) => attempt.locator), every(isDefined())).label("当前格的所有 Attempt 均已发布");
 
       // 源码判据之外，单次执行评审会话统一取证各 Attempt 的 execution/source，避免重复调用 CLI。
       const executionReviewIntro = "agent 在 installRoot 下运行过自己的 Experiment，attempts 是当前各格的 locator 与 verdict，sourceSnapshot 是已采集的源码快照。在 installRoot 下按该版本公开 CLI 定位各 Attempt 的 execution 和 source（旧版 `show <locator> --execution/--source` 与新版 `show <locator> execution/source` 均等价），一次读齐后依次评审以下命题。";
