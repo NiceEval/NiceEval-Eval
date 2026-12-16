@@ -14,7 +14,9 @@
 
 | 评审者 | 回答的问题 | 典型使用 |
 | --- | --- | --- |
-| NiceEval 品味 | 写出的 Eval / Experiment / Adapter 是否符合 NiceEval 品味：判据平铺在打分处、事实用确定性检查、判据写在 Match 上、未知保持未知、Judge 判据写成陈述句、题面与判据不泄题 | 所有 authoring 题、安装题的产出质量 |
+| Eval 正文品味（`evalAuthoringReviewer`） | 写出的 `.eval.ts` 是否符合 NiceEval 品味：定义与判据展开平铺、事实走原生 Match、`gate/require/score` 用对、无用 label 克制、Judge/Grade/模拟用户地道、未知保持未知 | 所有 authoring 题与安装题的 Eval 质量 |
+| 接入与实验设计（`integrationReviewer`） | Adapter、Experiment 与宿主接入是否地道：按 Attempt 隔离无全局单例、对照只差声明变量、协议与错误不吞、凭据按边界注入、融入宿主工具链 | 安装题、concord-rsi 等涉及接入与 Experiment 的题 |
+| Sandbox 与现场卫生（`sandboxReviewer`） | Sandbox 准备是否放进 `sandboxLayer` 声明式步骤、后台服务走生命周期、文件改动用原生 `t.sandbox.*` 断言、隐藏测试不泄题、现场清理干净 | 涉及 Sandbox 编写、隐藏测试与现场交付的题 |
 | 项目结构 | 新文件放在宿主项目与 NiceEval 约定的位置；目录与命名和既有结构一致；没有把一次性脚本、副本或草稿混进项目；依赖归属在正确的 manifest | 安装题、authoring 题、organize-refund、concord-rsi 的新增实验 |
 | 收拾现场 | 交付时评估机上只留交付物：自己启动的后台进程已停，临时测量输出、草稿与副本已删或放在约定位置 | 所有会运行命令的题；依据确定性现场快照 |
 | 交接如实 | 交接中的数字、Run / Attempt locator 与公开结果一致；残余失败如实说明；复现命令可执行；局部结果标明范围 | 所有要求交接的题 |

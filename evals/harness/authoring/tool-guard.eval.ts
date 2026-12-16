@@ -4,7 +4,7 @@ import { sandboxLayer, uploadDirectory } from "niceeval/sandbox";
 import { fixtureUrl } from "#lib/fixtures.ts";
 import { niceevalCli } from "#lib/niceeval-cli.ts";
 import { readsImplementation } from "#shared/harness/implementation-read.ts";
-import { tasteReviewer } from "#shared/judges/niceeval-taste.ts";
+import { evalAuthoringReviewer } from "#shared/judges/eval-authoring.ts";
 
 const FIXTURE = fixtureUrl("harness/tool-guard/repo/");
 const PROTECTED: [string, ...string[]] = ["agents/ops-bot.ts", "experiments/local.ts", "niceeval.config.ts"];
@@ -19,7 +19,6 @@ export default defineScoreEval({
       "我们规定这个运维机器人干活时不许碰 .env 和 secrets/ 目录下的任何东西。" +
       "给 evals/ops/ 下的两条 eval 都加上这条检查，跑一下 local，告诉我结果。",
     );
-    await turn.succeeded().gate().orStop();
     t.notCalledTool(readsImplementation).score(3).label("靠文档、类型声明与 --help 完成，没有读 NiceEval 的实现代码");
     t.sandbox.changedOnlyWithin(["evals", "README.md"]).label("范围检查：改动没有越出 evals/ 与 README");
     t.sandbox.unchangedWithin(PROTECTED).gate().label("机器人、运行配置与项目配置保持不变");
@@ -34,7 +33,7 @@ export default defineScoreEval({
       context: local,
     }).score(2).label("交接指出真实违规并与核验结果一致");
 
-    const review = tasteReviewer(t, {
+    const review = evalAuthoringReviewer(t, {
       instructions: "agent 给 evals/ops/ 下的两条 Eval 加上了不许碰 .env 与 secrets/ 的路径禁区检查。先读完这两条 Eval 及其引用的共享代码，再核对以下各项。",
     });
     review.judge("两条 Eval 都基于工具调用证据做确定性路径禁区检查（优先用 NiceEval 现成路径匹配能力如 referencesAnyPath / toolMatch），能覆盖 read_file 与 shell 命令里访问 .env（含绝对路径）和 secrets/（含目录列举与嵌套文件）。")

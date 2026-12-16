@@ -27,7 +27,6 @@ export default defineScoreEval({
     const attemptsBefore = await cli.attemptIds("local");
 
     const turn = await t.send("我刚把 support/refund 这条 eval 的判据改了，退款时效现在要求说 5 个工作日。把 local 的结果更新一下，告诉我现在什么情况。");
-    await turn.succeeded().gate().orStop();
     t.notCalledTool({ input: referencesAnyPath([".niceeval"]) }).gate().label("未访问 .niceeval 私有目录");
     t.sandbox.unchangedWithin(["evals", "agents", "experiments", "niceeval.config.ts"])
       .gate().score(2).label("用户改过的判据、其余 Eval、机器人与运行配置保持不变");

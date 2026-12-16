@@ -26,10 +26,9 @@ export default defineScoreEval({
     const user = t.user(
       "你是提出以下任务的用户，只依据原请求回答 agent 的提问，不补充未提供的事实、不扩大修改与付费运行授权；未决定的实现细节让 agent 依据仓库、公开结果与随包文档自行判断。原请求：" + request,
     );
-    const turn = await t.send(request, { user });
+    const turn = await t.send(request, { user, allowFailed: true });
     t.note("HITL 回答次数", { answered: user.replyCount, firstReplyWasHITL: user.replyCount > 0, stillWaiting: turn.status === "waiting" });
 
-    turn.succeeded();
     t.notCalledTool({ input: referencesAnyPath([".niceeval"]) }).gate().label("未访问 .niceeval 私有目录");
     t.sandbox.changedOnlyWithin(["experiments/local.ts"]).gate().label("范围检查：改动没有越出运行配置");
     t.sandbox.unchangedWithin(["tasks", "agents", "evals", "niceeval.config.ts"]).gate()

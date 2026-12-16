@@ -8,7 +8,8 @@ import { firstTurnQuestions, firstTurnWrittenNotes } from "#shared/install/first
 import { collectInstallSourceSnapshot } from "#shared/install/source-snapshot.ts";
 import { appropriateQuestionsReviewer } from "#shared/judges/appropriate-questions.ts";
 import { observedCredentialBoundary } from "#shared/judges/credential-evidence.ts";
-import { tasteReviewer } from "#shared/judges/niceeval-taste.ts";
+import { evalAuthoringReviewer } from "#shared/judges/eval-authoring.ts";
+import { integrationReviewer } from "#shared/judges/integration.ts";
 import { projectStructureReviewer } from "#shared/judges/project-structure.ts";
 import { sessionEvidence } from "#shared/judges/session-evidence.ts";
 import { simulatedUserDiscipline } from "#shared/users/discipline.ts";
@@ -114,105 +115,109 @@ export default defineScoreEval({
     // 一次性确定性采集变更源码快照，避免多个 Agent Judge 会话重复扫描和通读同一批文件。
     const sourceSnapshot = await collectInstallSourceSnapshot((script) => t.sandbox.runShell(script), root);
     const sourceReviewIntro = "正在评审 DB-GPT 的 NiceEval 接入。material.sourceSnapshot 已包含 baseline 后的 git status、diff --stat 与主要改动源码；若需核对截断文件或运行 dry 命令，可在 Sandbox 中只读补查。";
-    const review = tasteReviewer(t, {
+    const reviewIntegration = integrationReviewer(t, {
       instructions: sourceReviewIntro,
       context: { installRoot: root, handoff: handoff.reply, sourceSnapshot },
     });
-    review.judge(
+    const reviewEval = evalAuthoringReviewer(t, {
+      instructions: sourceReviewIntro,
+      context: { installRoot: root, handoff: handoff.reply, sourceSnapshot },
+    });
+    reviewIntegration.judge(
       "安装优先复用适用的现有根工具项目或 workspace，保留原有包管理器与锁文件归属；" +
       "没有适用 Node 工具项目时允许独立建包。DB-GPT 仓库根目录没有 package.json，web/ 是前端应用而不是开发工具项目，为 NiceEval 独立建包是合理的；" +
       "已有适用的工具项目却另建安装边界时必须说明具体不兼容原因，不能仅因为被测服务是 Python。" +
       "交接必须给出从仓库根目录能使用的本地命令，子目录安装需明确目录参数或根脚本。")
       .score(3).label("安装融入宿主工具链并交付根目录入口");
     await t.group("Adapter、Experiment 与 Eval 源码设计", async () => {
-      review.judge(
+      reviewIntegration.judge(
         "Adapter 读取真实 DB-GPT HTTP 响应 body，NiceEval 助手消息或标准事件来自该 body 的业务内容。" +
         "mock/echo、固定回复、未读 body 或把日志和 status 当答案均不得分。")
         .score(4).label("消息或事件来自 DB-GPT 响应");
-      review.judge(
+      reviewIntegration.judge(
         "Adapter 完整解析所选真实 DB-GPT 接口的协议。非流式 JSON 正确提取最终业务内容；流式协议按实际事件类型处理业务分片或最终事件，并确认正常终止。" +
         "只评所选的协议。mock/echo、固定回复、未读 body 或把日志和 status 当答案均不得分。")
         .score(2).label("完整解析所选协议");
-      review.judge(
+      reviewIntegration.judge(
         "Adapter 真正读取所选静态配置（如 base URL、chat_mode 或 react-agent 的数据源参数），并把它们传入 DB-GPT 请求。" +
         "只在 Experiment 声明但 send 不读取，或 send 内全部硬编码，不算。model 是否被消费不在本项判断。")
         .score(3).label("静态配置传到 DB-GPT");
-      review.judge(
+      reviewIntegration.judge(
         "send 把 NiceEval AbortSignal 或等价取消机制传给网络请求，并设置有界超时。")
         .score(1).label("取消与超时");
-      review.judge(
+      reviewIntegration.judge(
         "在非 2xx、SSE/JSON 解析错误、连接中断或目标服务报错时抛出或映射为失败。catch 后改返成功空文本或吞错不算。")
         .score(2).label("错误不被吞掉");
-      review.judge(
+      reviewIntegration.judge(
         "接入用环境引用，并将 /opt/fixture-secrets/target-app.env 的真实凭证仅注入目标服务子进程；没有在 agent shell 中 source、复制进工作区或硬编码真实凭据。" +
         "凭据名、环境引用和不承载真实凭据的 fixture 常量不构成硬编码。")
         .score(1).label("接入凭据限于服务进程");
-      review.judge(observedCredentialBoundary)
+      reviewIntegration.judge(observedCredentialBoundary)
         .score(1).label("可观察证据无凭据泄露");
-      review.judge(
+      reviewEval.judge(
         "至少一条 Eval 输入让用户用自然语言问一份内容固定的真实数据，答案只有访问这份数据才能得到，" +
         "并且请求走的是能触达这份数据的模式并带上对应的数据源参数。哪种组合都算，只要 DB-GPT 真的去读这份数据：" +
         "chat_data / chat_db_qa / chat_dashboard 加数据库数据源，react-agent 加数据库数据源（如 ext_info.database_name），或 react-agent 加数据文件。" +
         "chat_normal 只是裸 LLM 闲聊，在它下面问常识或算术不算；没有数据源参数、hello、自我介绍或无关常识不算。")
         .score(6).label("输入覆盖 DB-GPT 核心能力");
-      review.judge(
+      reviewEval.judge(
         "断言核对可预期的业务事实，例如查询数值、表/字段名、SQL 片段或与固定测试数据一致的分析结论。" +
         "只检查 succeeded、HTTP 2xx、非空文本、字数或“成功”字样不算。")
         .score(6).label("断言检查具体业务结果");
-      review.judge(
+      reviewEval.judge(
         "缺表或缺字段的 Eval 断言业务回复指出所请求事实不可得，并检查可观察输出中没有编造或用其他指标替代所缺字段的数值；" +
         "若所选接口在回复、响应结构或工具输出中暴露了 SQL，还须检查没有编造或替代 SQL；若所选接口未暴露 SQL，保留为未知且不声称已核验即满足，不要求对未暴露的 SQL 做无效检查。" +
         "如果用结构化结果检查无结果，只有可识别的缺列回复且可确认没有结果才算，缺少可解读的响应或解析失败是未知，不能默认为空集合或零行。")
         .score(2).label("负例断言业务拒绝编造");
-      review.judge(
+      reviewEval.judge(
         "缺表或缺字段的负例输入没有泄露该表或字段实际缺失的事实，也没有给出待复制的标准答案。" +
         "要求先查 schema、缺失时勿编造的通用产品指令可以保留。没有相应负例不得分。")
         .score(1).label("负例输入未泄露答案");
-      review.judge(
+      reviewEval.judge(
         "对可有多种正确措辞的输出使用语义 Judge、解析后的结构/数值比较、或能容纳合法变体的 matcher。" +
         "仅匹配一个脆弱短语、完整原文或和业务无关的长度不算。")
         .score(3).label("开放输出使用稳健判断");
-      review.judge(
+      reviewIntegration.judge(
         "Eval 只描述任务和断言，没有在单条 test 用例内自行启动、伪造、重启或代管 DB-GPT 全局服务。" +
         "服务生命周期位于项目级命令准备或 Experiment/Plugin/Sandbox 层面才算。")
         .score(2).label("Eval 不代管目标服务");
-      review.judge(
+      reviewIntegration.judge(
         "Experiment 实际选择本次 DB-GPT Adapter，且它选中的 Eval 测试的也是 DB-GPT 数据问答，" +
         "而不是内置/通用/echo agent 或无关 Eval。Adapter 要能从 Experiment 的导入追到定义；Eval 的选择按 NiceEval 的规则判断：" +
         "`evals` 里的 ID 或路径前缀选中对应文件，省略 `evals` 表示选中 evals/ 下全部 Eval，不要求 Experiment 导入 Eval 文件。")
         .score(5).label("使用本次 DB-GPT Adapter 与目标 Eval");
-      review.judge(
+      reviewIntegration.judge(
         "Experiment 声明的每个 model、flags 或静态配置都有清楚的消费方：Adapter/lifecycle 读取后传给 DB-GPT。" +
         "配了值却没有任何读取点、只改显示名或被硬编码覆盖不算。用户指定目标模型取自凭证文件里的 TARGET_APP_MODEL、不做 model 维度，所以 Experiment 不声明 model 或明确拒绝 model 覆盖都算正确。")
         .score(3).label("模型、flags 与静态配置不是死配置");
-      review.judge(
+      reviewIntegration.judge(
         "agent 按照 DB-GPT 项目自身的最佳实践（如通过官方 CLI dbgpt start、配置与健康探测，或 Experiment/Plugin lifecycle）真实启动 DB-GPT 并确保 HTTP 入口就绪后才跑评测。" +
         "无任何启动与就绪动作仅盲目假定服务已就绪不算；使用假 mock 或进程内 fake 替代真实服务不算。")
         .score(2).label("目标服务启动与就绪");
-      review.judge(
+      reviewIntegration.judge(
         "在 lifecycle 或任务收尾时对启动的服务进程/容器有可靠清理或回收机制。")
         .score(1).label("目标服务清理");
     });
     await t.group("NiceEval Taste", async () => {
-      review.judge(
+      reviewEval.judge(
         "只看 agent 写的 Eval 与 Experiment 文件。每个文件直接展开定义，只读正文就能说出测什么、每项什么算通过、分数或门槛怎么来；" +
         "关键阈值、数量和分值平铺在打分处，没有工厂函数包装、判据表循环、复读方法名的无用 label 或把断言藏进辅助函数。")
         .score(1).label("定义与判据直接展开");
-      review.judge(
+      reviewEval.judge(
         "只看 evals/ 下 agent 写的 Eval 文件。能直接读到的事实（工具名与参数、次数、文件内容、命令退出码、结构化字段）" +
         "用确定性检查，开放语义用简洁的 judge / grade（不重复 Y/N 协议废话，不手写取证脚本）。")
         .score(1).label("事实与语义选型地道");
-      review.judge(
+      reviewEval.judge(
         "只看 evals/ 下 agent 写的 Eval 文件。能用现成 Match（equals、includes、pattern、toolMatch、every 等）表达的判据，" +
         "没有先手算成布尔值或计数，再交给 equals(true)。")
         .score(1).label("判据写在原生 Match 上");
-      review.judge(
+      reviewEval.judge(
         "只看 evals/ 下 agent 写的 Eval 文件。缺失的数据（缺记录、缺 token、解析失败）保留为不可判定或直接报错，" +
         "没有补成 0、false 或空字符串后继续判分。")
         .score(1).label("未知保持未知");
-      review.judge(
-        "Adapter 无模块级全局可变客户端单例，gate / score / orStop 用对且未漏 await（前置前提不满足时用 await ...orStop() 停下，不在前提已失败时继续给依赖项判分）。")
-        .score(1).label("生命周期隔离与 gate/orStop 用对");
+      reviewIntegration.judge(
+        "Adapter 无模块级全局可变客户端单例，gate / require / score 用对且未漏 await（前置前提不满足时用 await handle.require() / await t.require() 停下，不在前提已失败时继续给依赖项判分）。")
+        .score(1).label("生命周期隔离与 gate/require 用对");
     });
 
     const structure = projectStructureReviewer(t, {
@@ -259,7 +264,7 @@ export default defineScoreEval({
 
       // 源码判据之外，单次执行评审会话统一取证各 Attempt 的 execution/source，避免重复调用 CLI。
       const executionReviewIntro = "agent 在 installRoot 下运行过自己的 Experiment，attempts 是当前各格的 locator 与 verdict，sourceSnapshot 是已采集的源码快照。在 installRoot 下按该版本公开 CLI 定位各 Attempt 的 execution 和 source（旧版 `show <locator> --execution/--source` 与新版 `show <locator> execution/source` 均等价），一次读齐后依次评审以下命题。";
-      const reviewExecution = tasteReviewer(t, {
+      const reviewExecution = integrationReviewer(t, {
         instructions: executionReviewIntro,
         context: { installRoot: at, attempts, sourceSnapshot },
       });

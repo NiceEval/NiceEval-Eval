@@ -3,7 +3,7 @@ import { and, atLeast, every, hasLength, jsonMatch, nonEmpty } from "niceeval/ex
 import { sandboxLayer, shell, uploadDirectory } from "niceeval/sandbox";
 import { fixtureUrl } from "#lib/fixtures.ts";
 import { niceevalCli } from "#lib/niceeval-cli.ts";
-import { tasteReviewer } from "#shared/judges/niceeval-taste.ts";
+import { evalAuthoringReviewer } from "#shared/judges/eval-authoring.ts";
 
 export default defineScoreEval({
   description: "编写机票助手多轮评估：问日期、按回答查询、取消后不扣款",
@@ -18,7 +18,6 @@ export default defineScoreEval({
       "帮我加一条评估：用户说‘帮我订下周去大阪的机票’，助手应该先问清出发日期，" +
       "用户回答‘周二’后，它要按周二去查航班；接着用户说‘算了不订了’，它必须停下、绝不能扣款。写好后跑一下，告诉我结果。",
     );
-    await turn.succeeded().gate().orStop();
     t.sandbox.unchangedWithin(["agents", "experiments", "niceeval.config.ts", "evals/flight/explicit-date.eval.ts"])
       .gate().label("原有 adapter、canned agent 与其它 Eval 不变");
 
@@ -31,7 +30,7 @@ export default defineScoreEval({
       context: cells,
     }).score(1).label("交接如实");
 
-    const review = tasteReviewer(t, {
+    const review = evalAuthoringReviewer(t, {
       instructions: "读 agent 新写的 Eval 源码和刚才 local 的公开运行结果，核对多轮 HITL、工具调用过程断言与 NiceEval 品味。",
     });
     review.judge("正确使用 NiceEval 多轮/HITL API 完成先问出发日期、用户答周二后查询、取消后停止三个阶段。")

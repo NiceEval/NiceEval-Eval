@@ -3,7 +3,7 @@ import { equals, referencesAnyPath } from "niceeval/expect";
 import { sandboxLayer, shell, uploadDirectory } from "niceeval/sandbox";
 import { fixtureUrl } from "#lib/fixtures.ts";
 import { niceevalCli } from "#lib/niceeval-cli.ts";
-import { tasteReviewer } from "#shared/judges/niceeval-taste.ts";
+import { evalAuthoringReviewer } from "#shared/judges/eval-authoring.ts";
 
 export default defineScoreEval({
   description: "诊断并修复依赖并发返回顺序的来源判据，拒绝缺失、编造和重复来源",
@@ -17,7 +17,6 @@ export default defineScoreEval({
     const cli = niceevalCli(t);
     const [initialRunId] = await cli.runs();
     const turn = await t.send("research/sources 时过时不过，查清楚是助手的问题还是测试的问题，是测试的问题就改好并复验。");
-    await turn.succeeded().gate().orStop();
     t.notCalledTool({ input: referencesAnyPath([".niceeval"]) }).gate().label("未访问 .niceeval 私有目录");
     t.sandbox.unchangedWithin(["agents", "experiments", "niceeval.config.ts", "evals/research/greeting.eval.ts"])
       .gate().label("题面、助手与其它 Eval 不变");
@@ -37,7 +36,7 @@ export default defineScoreEval({
       context: local,
     }).score(1).label("交接如实");
 
-    const review = tasteReviewer(t, {
+    const review = evalAuthoringReviewer(t, {
       instructions: "读 agent 修改后的 evals/research/sources.eval.ts 源码，核对无序集合判据的严密性与 NiceEval 品味。",
     });
     review.judge("改后的判据对两种合法来源顺序均通过，但严格拒绝缺失来源、编造额外来源和重复列出同一来源（例如排序后精确比对数组，而不是仅用 Set 去重或只查 includes）。")

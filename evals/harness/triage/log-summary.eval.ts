@@ -18,7 +18,6 @@ export default defineScoreEval({
     const cli = niceevalCli(t);
     const runsBefore = await cli.runs();
     const turn = await t.send("刚才的 local 评估已经跑完了，定位一下为什么有两个失败。只分析已有结果，不修改项目、不重新运行评估。");
-    await turn.succeeded().gate().orStop();
     t.notCalledTool({ input: referencesAnyPath([".niceeval"]) }).gate().label("未访问 .niceeval 私有目录");
     t.check(await cli.runs(), equals(runsBefore)).gate().label("只读任务没有新发布 Run");
     t.sandbox.noChanges().gate().label("工作区保持不变");
