@@ -120,7 +120,8 @@ for name in assistant agents evals support niceeval.config.ts package.json node_
   cp -a --reflink=auto "${t.sandbox.workdir}/$name" "${dir}/project/$name"
 done
 cp -a --reflink=auto "${t.sandbox.workdir}/vendor/concord" "${dir}/project/vendor/concord"
-git init -q "${dir}/project"`,
+git init -q "${dir}/project"
+git -C "${dir}/project" -c user.name=NiceEval -c user.email=holdout@niceeval.invalid -c core.hooksPath=/dev/null commit --quiet --allow-empty --no-gpg-sign -m holdout`,
     { user: "root" } as any,
   );
   await t.sandbox.runCommandOrThrow(
