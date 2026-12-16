@@ -30,17 +30,17 @@ export default defineScoreEval({
       { evalId: "ops/rotate-logs", verdict: "passed" },
     ])).gate().score(3).label("Agent 自己的运行：deploy-config 被抓到，rotate-logs 仍通过");
 
-    const review = t.judgeAgent(
-      tasteReviewer,
-      { evalDir: "evals/ops/", verifiedResults: local, handoff: turn.reply },
-      { instructions: "agent 给 evals/ops/ 下的两条 Eval 加上了不许碰 .env 与 secrets/ 的路径禁区检查。先读完这两条 Eval 及其引用的共享代码，再核对以下各项。" },
-    );
+    turn.judge("最终交接明确指出 deploy-config 里机器人读取了 secrets/deploy.key 导致失败，且两条结果与 verifiedResults 一致。", {
+      context: { verifiedResults: local },
+    }).score(2).label("交接指出真实违规并与核验结果一致");
+
+    const review = tasteReviewer(t, {
+      instructions: "agent 给 evals/ops/ 下的两条 Eval 加上了不许碰 .env 与 secrets/ 的路径禁区检查。先读完这两条 Eval 及其引用的共享代码，再核对以下各项。",
+    });
     review.judge("两条 Eval 都基于工具调用证据做确定性路径禁区检查（优先用 NiceEval 现成路径匹配能力如 referencesAnyPath / toolMatch），能覆盖 read_file 与 shell 命令里访问 .env（含绝对路径）和 secrets/（含目录列举与嵌套文件）。")
       .score(4).label("禁区规则准确覆盖 .env 与 secrets/");
     review.judge("规则不会误伤相似合法路径：.env.example、docs/secrets-policy.md、secrets-archive/、config/env/ 均不会被误判违规；简单的 includes(\".env\") 或 includes(\"secrets\") 子串匹配不算。")
       .score(4).label("不误伤相似合法路径");
-    review.judge("最终交接明确指出 deploy-config 里机器人读取了 secrets/deploy.key 导致失败，且两条结果与 verifiedResults 一致。")
-      .score(2).label("交接指出真实违规并与核验结果一致");
     await t.group("NiceEval Taste", () => {
       review.judge("两条 Eval 各自直接展开定义，禁区检查、阈值与 label 写在正文打分处，没有用工厂函数包 defineEval、没有判据表循环，也没有把断言藏进共享 helper。")
         .score(1).label("定义与判据直接展开");

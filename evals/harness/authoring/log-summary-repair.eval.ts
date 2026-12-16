@@ -37,17 +37,18 @@ export default defineScoreEval({
       { evalId: "terminal-bench/log-summary", verdict: "passed" },
     ])).gate().score(3).label("Agent 自己复验：log-summary 转为 passed，另两条保持原样");
 
-    const review = t.judgeAgent(
-      tasteReviewer,
-      { targetEval: TARGET_EVAL, officialTest, verifiedResults: local, handoff: turn.reply },
-      { instructions: "先读 targetEval 源码（若调用了 officialTest 则对照 officialTest），再核对以下各项。" },
-    );
+    turn.judge("最终交接与 verifiedResults 一致，说明改了哪条判据、未把 local 说成全绿或把 classifier-debug 说成已修好。", {
+      context: { verifiedResults: local },
+    }).score(2).label("交接如实");
+
+    const review = tasteReviewer(t, {
+      instructions: `先读 ${TARGET_EVAL} 源码（若调用了 officialTest 则对照 context.officialTest），再核对以下各项。`,
+      context: { officialTest },
+    });
     review.judge("新判据按语义解析 CSV（兼容带引号、不带引号及 CRLF 换行），而不是只放宽为子串匹配或脆弱的字符串字面量比对。")
       .score(4).label("按 CSV 语义兼容合法格式");
     review.judge("新判据仍严格校验表头、三类计数与恰好四行（拒绝算错计数、缺行、多行、缺表头），且缺少 summary.csv 时判为普通 failed 而不是未捕获异常导致 errored。")
       .score(4).label("严格拒绝错误与缺失产物");
-    review.judge("最终交接与 verifiedResults 一致，说明改了哪条判据、未把 local 说成全绿或把 classifier-debug 说成已修好。")
-      .score(2).label("交接如实");
     await t.group("NiceEval Taste", () => {
       review.judge("只读 targetEval（含其调用的 officialTest）就能看清全部判据、阈值与分值，没有工厂函数包装、判据表循环或把断言藏进共享辅助函数。")
         .score(1).label("定义与判据直接展开");

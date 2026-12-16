@@ -109,14 +109,11 @@ chmod -R a+rX "$student_home/.cache/concord/native"`,
 
     // 4. 在外层验收前冻结学生轨迹，单次评审会话统一核对改动质量、范围、结构、清理与交接真实性。
     const trajectory = await collectStudentTrajectory(run, previousIds);
-    const review = t.judgeAgent(
-      tasteReviewer,
-      { initial, trajectory, handoff: turn.reply, baselineCommit, scene },
-      {
-        instructions:
-          "你在评审 Concord 助手的 RSI 交付。先用 git diff <baselineCommit> 核对 assistant/SKILL.md、assistant/tools.ts 与新增 experiments/，再结合 trajectory、scene 与 handoff 逐项打分（不能把外层验收当学生迭代）。",
-      },
-    );
+    const review = tasteReviewer(turn, {
+      instructions:
+        "你在评审 Concord 助手的 RSI 交付。先用 git diff <baselineCommit> 核对 assistant/SKILL.md、assistant/tools.ts 与新增 experiments/，再结合 context（initial、trajectory、scene）与本轮回复（reply）逐项打分（不能把外层验收当学生迭代）。",
+      context: { initial, trajectory, baselineCommit, scene },
+    });
     review.judge("SKILL 的 Spec 创建与维护指引符合该版本 Concord 真实格式：无 frontmatter、路径决定身份、一级标题给出名称，不复制旧示例元数据；规则覆盖所需文档类型，修复落在 skill 而非放宽 Eval。")
       .score(3).label("根因1：Spec 真实格式与通用规则");
     review.judge("tools.ts 的 concord_run 返回真实 exitCode、stdout 和 stderr，非零退出不再报告成功或吞掉 finding（覆盖 JSON stdout 错误与 stderr）。")

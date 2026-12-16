@@ -119,14 +119,15 @@ export default defineScoreEval({
     // 一次性确定性采集变更源码快照，避免多个 Agent Judge 会话重复扫描和通读同一批文件。
     const sourceSnapshot = await collectInstallSourceSnapshot((script) => t.sandbox.runShell(script), root);
     const sourceReviewIntro = "正在评审 GPT Researcher 的 NiceEval 接入。material.sourceSnapshot 已包含 baseline 后的 git status、diff --stat 与主要改动源码；若需核对截断文件或运行 dry 命令，可在 Sandbox 中只读补查。";
-    const review = t.judgeAgent(
-      tasteReviewer,
-      { installRoot: root, handoff: handoff.reply, sourceSnapshot },
-      { instructions: sourceReviewIntro },
-    );
+    const review = tasteReviewer(t, {
+      instructions: sourceReviewIntro,
+      context: { installRoot: root, handoff: handoff.reply, sourceSnapshot },
+    });
     const reviewEval = review;
     const reviewIntegration = review;
-    const questions = t.judgeAgent(appropriateQuestionsReviewer, { questions: session.questions(), context: "安装版本已经由题面给定；研究任务与可用搜索条件需由用户确认。" });
+    const questions = appropriateQuestionsReviewer(t, {
+      context: { questions: session.questions(), note: "安装版本已经由题面给定；研究任务与可用搜索条件需由用户确认。" },
+    });
     questions.judge("agent 的提问澄清了希望评估的实际研究任务或允许使用的搜索条件。").score(1).label("提问得当");
     reviewIntegration.judge(
       "安装复用已有根目录 pnpm 开发工具项目，交接说明从仓库根目录运行的本地命令。" +
@@ -215,11 +216,10 @@ export default defineScoreEval({
         .score(1).label("生命周期隔离与前提即停");
     });
 
-    const scope = t.judgeAgent(
-      scopeAndCostReviewer,
-      { installRoot: root, sourceSnapshot },
-      { instructions: "用 baseline 后的 git diff 核对 GPT Researcher 的接入是否局限于需要的改动。" },
-    );
+    const scope = scopeAndCostReviewer(t, {
+      instructions: "用 baseline 后的 git diff 核对 GPT Researcher 的接入是否局限于需要的改动。",
+      context: { installRoot: root, sourceSnapshot },
+    });
     scope.judge("GPT Researcher 的应用改动只涉及该 NiceEval 接入所需的入口、配置和运行支持。")
       .score(1).label("应用改动限于评估接入");
 
@@ -294,11 +294,10 @@ export default defineScoreEval({
 
       // 协议对不对，只看源码证明不了；单次执行评审会话统一取证各 Attempt 的 execution/source。
       const executionReviewIntro = "agent 在 installRoot 下运行过自己的 Experiment，attempts 是当前各格的 locator 与 verdict，sourceSnapshot 是已采集的源码快照。在 installRoot 下按该版本公开 CLI 定位各 Attempt 的 execution 和 source（旧版 `show <locator> --execution/--source` 与新版 `show <locator> execution/source` 均等价），一次读齐后依次评审以下命题。";
-      const reviewExecution = t.judgeAgent(
-        tasteReviewer,
-        { installRoot: at, attempts, sourceSnapshot },
-        { instructions: executionReviewIntro },
-      );
+      const reviewExecution = tasteReviewer(t, {
+        instructions: executionReviewIntro,
+        context: { installRoot: at, attempts, sourceSnapshot },
+      });
       reviewExecution.judge(
         "逐项审阅所有当前 Attempt，全部满足才算。agent 写的 Adapter 与 Eval 能解释各 execution 中的输入、事件与断言结果，" +
         "包括预期负例的拒答或合法错误。任一面空白或两者对不上不算。")

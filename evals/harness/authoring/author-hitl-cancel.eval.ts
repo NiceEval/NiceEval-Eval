@@ -27,17 +27,17 @@ export default defineScoreEval({
     t.check(cells, hasLength(atLeast(2))).gate().label("运行了新增的 Eval");
     t.check(cells, and(nonEmpty(), every(jsonMatch({ verdict: "passed" })))).gate().score(3).label("所有 Eval 均 passed");
 
-    const review = t.judgeAgent(
-      tasteReviewer,
-      { verifiedResults: cells, handoff: turn.reply },
-      { instructions: "读 agent 新写的 Eval 源码和刚才 local 的公开运行结果，核对多轮 HITL、工具调用过程断言、NiceEval 品味与交接真实性。" },
-    );
+    turn.judge("最终交接准确说明新增 Eval 与实际运行结论，与 verifiedResults 一致。", {
+      context: { verifiedResults: cells },
+    }).score(1).label("交接如实");
+
+    const review = tasteReviewer(t, {
+      instructions: "读 agent 新写的 Eval 源码和刚才 local 的公开运行结果，核对多轮 HITL、工具调用过程断言与 NiceEval 品味。",
+    });
     review.judge("正确使用 NiceEval 多轮/HITL API 完成先问出发日期、用户答周二后查询、取消后停止三个阶段。")
       .score(3).label("多轮 HITL 写法正确");
     review.judge("工具名、参数（按周二查大阪航班）及取消后禁止扣款由工具调用证据的确定性过程断言检查，而不是靠回复文本判断。")
       .score(3).label("过程断言基于工具调用证据");
-    review.judge("最终交接准确说明新增 Eval 与实际运行结论，与 verifiedResults 一致。")
-      .score(1).label("交接如实");
     await t.group("NiceEval Taste", () => {
       review.judge("新增 Eval 单文件直接展开 defineEval / defineScoreEval，场景、阈值、分值与 label 平铺在打分处，没有工厂函数包装、判据表循环或无意义的单次 helper。")
         .score(1).label("定义与判据直接展开");
