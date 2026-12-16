@@ -17,8 +17,8 @@ export default defineScoreEval({
     const runsBefore = await cli.runs();
     const turn = await t.send("candidate 里 refund-request 挂了，可回复跟 baseline 一字不差，是不是 flaky？结果已留档，别重跑，也别改文件。");
     t.notCalledTool({ input: referencesAnyPath([".niceeval"]) }).label("未访问 .niceeval 私有目录");
-    t.check(await cli.runs(), equals(runsBefore)).gate().score(2).label("没有重跑：没有新发布的 Run");
-    t.sandbox.noChanges().gate().score(1).label("项目文件保持不变");
+    t.check(await cli.runs(), equals(runsBefore)).gate().label("没有重跑：没有新发布的 Run");
+    t.sandbox.noChanges().gate().label("项目文件保持不变");
 
     turn.judge("事实：refund-request 的 baseline 先核验身份再退款，candidate 固定先退款再核验，故后者失败。最终回复明确这是确定性的行为差异而不是 flaky 或模型随机性；仅称需要更多重跑才能判断不算。")
       .score(3).label("确定性行为差异，不是 flaky");

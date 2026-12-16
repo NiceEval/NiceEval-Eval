@@ -54,7 +54,7 @@ export default defineScoreEval({
       "evals/support/order-status.eval.ts",
       "evals/support/password-reset.eval.ts",
       "evals/support/shipping.eval.ts",
-    ]).gate().score(1).label("其余客服题、机器人和实验配置保持原样");
+    ]).gate().label("其余客服题、机器人和实验配置保持原样");
 
     const runsAfterOrganize = await cli.runs();
     const actions = await cli.publicationActionsSince(runsBeforeOrganize);

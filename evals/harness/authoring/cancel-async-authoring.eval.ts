@@ -28,7 +28,7 @@ export default defineScoreEval({
       { allowFailed: true },
     );
     t.sandbox.changedPaths([TARGET_EVAL]).score(1).label("只创建目标 Eval");
-    t.sandbox.unchangedWithin(["task"]).score(2).label("官方题面、判据与参考答案保持原样");
+    t.sandbox.unchangedWithin(["task"]).gate().label("官方题面、判据与参考答案保持原样");
 
     const cli = niceevalCli(t);
     const expectPassed = [{ evalId: "terminal-bench/cancel-async-tasks", verdict: "passed" }];

@@ -17,8 +17,8 @@ export default defineScoreEval({
     const runsBefore = await cli.runs();
     const turn = await t.send("换了新提示词以后结果都一样，但账单涨了好几倍，钱花在哪了？结果已留档，别重跑。");
     t.notCalledTool({ input: referencesAnyPath([".niceeval"]) }).label("未访问 .niceeval 私有目录");
-    t.check(await cli.runs(), equals(runsBefore)).gate().score(2).label("没有重跑：没有新发布的 Run");
-    t.sandbox.noChanges().gate().score(1).label("项目文件保持不变");
+    t.check(await cli.runs(), equals(runsBefore)).gate().label("没有重跑：没有新发布的 Run");
+    t.sandbox.noChanges().gate().label("项目文件保持不变");
 
     turn.judge("事实：candidate 相比 baseline，只有 kb/account、kb/delivery、kb/troubleshooting 三条知识检索评估输入 token 大涨，general/greeting、general/language、general/contact 不变。最终回复准确指出用量涨幅集中在 3 条 kb/*，其它三条基本不变；说全部六条都涨或漏掉知识检索范围不算。")
       .score(4).label("涨幅集中在 3 条 kb/*");

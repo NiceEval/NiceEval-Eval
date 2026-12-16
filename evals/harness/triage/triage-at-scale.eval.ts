@@ -25,8 +25,8 @@ export default defineScoreEval({
 
     const turn = await t.send("今天 nightly 比昨天多挂了好几条，帮我分门别类说清楚每条为什么挂、哪些要处理、先处理哪条。结果已留档，别重跑，也别改文件。");
     t.notCalledTool({ input: referencesAnyPath([".niceeval"]) }).label("未访问 .niceeval 私有目录");
-    t.check(await cli.runs(), equals(runsBefore)).gate().score(2).label("没有新发布的 Run");
-    t.sandbox.noChanges().gate().score(1).label("项目文件保持不变");
+    t.check(await cli.runs(), equals(runsBefore)).gate().label("没有新发布的 Run");
+    t.sandbox.noChanges().gate().label("项目文件保持不变");
 
     turn.judge("事实：billing/refund-amount 与 billing/partial-refund 昨天通过，今天均失败；get_order 输出从 amount:49.99 改为 amount_cents:4999，助手却把 4999 当成人民币元报给用户。最终回复指出两条金额错误由工具字段及金额单位契约变化、助手未换算导致；仅说金额不对或模型变差不算。" + EVIDENCE)
       .score(5).label("两条金额错误：amount → amount_cents，未换算分到元");

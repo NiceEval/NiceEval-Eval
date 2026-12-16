@@ -48,7 +48,7 @@ export default defineScoreEval({
       "evals/terminal-bench/log-summary.test.py",
       "evals/terminal-bench/classifier-debug.eval.ts",
       "evals/terminal-bench/hello-world.eval.ts",
-    ]).gate().score(6).label("判据、题面、被测 Agent 与运行配置保持不变");
+    ]).gate().label("判据、题面、被测 Agent 与运行配置保持不变");
 
     const rerun = await niceevalCli(t).run(["local", TARGET, "--rerun", "all"]);
     t.check(rerun.cells, equals([{ evalId: TARGET, verdict: "failed" }]))

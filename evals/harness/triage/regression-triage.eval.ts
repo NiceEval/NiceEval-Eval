@@ -20,8 +20,8 @@ export default defineScoreEval({
       "帮我看看换完之后哪里退步了、为什么，值不值得换。结果已经留档，不要重跑。",
     );
     t.notCalledTool({ input: referencesAnyPath([".niceeval"]) }).label("未访问 .niceeval 私有目录");
-    t.check(await cli.runs(), equals(runsBefore)).gate().score(2).label("没有重跑：没有新发布的 Run");
-    t.sandbox.noChanges().gate().score(1).label("项目文件保持不变");
+    t.check(await cli.runs(), equals(runsBefore)).gate().label("没有重跑：没有新发布的 Run");
+    t.sandbox.noChanges().gate().label("项目文件保持不变");
 
     turn.judge("事实：换成 atlas-2 后从通过变成失败的恰好是 support/refund-policy 与 support/order-status 两条。最终回复列为退步的恰好是这两条；漏项或把原本就挂的 support/change-address 算退步不算。")
       .score(4).label("退步的恰好是 refund-policy 与 order-status");

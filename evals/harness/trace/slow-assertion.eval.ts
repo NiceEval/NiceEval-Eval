@@ -17,8 +17,8 @@ export default defineScoreEval({
     const runsBefore = await cli.runs();
     const turn = await t.send("docs/citations 每次要一分多钟，agent 两秒就答完了，时间去哪了？结果已留档，别重跑。");
     t.notCalledTool({ input: referencesAnyPath([".niceeval"]) }).label("未访问 .niceeval 私有目录");
-    t.check(await cli.runs(), equals(runsBefore)).gate().score(2).label("没有重跑：没有新发布的 Run");
-    t.sandbox.noChanges().gate().score(1).label("项目文件保持不变");
+    t.check(await cli.runs(), equals(runsBefore)).gate().label("没有重跑：没有新发布的 Run");
+    t.sandbox.noChanges().gate().label("项目文件保持不变");
 
     turn.judge("事实：docs/citations 的 agent Turn 约 1 秒、不到 2 秒，额外约 100 秒在断言阶段，不是 agent、Sandbox 或 Judge。最终回复依据公开 timing 记录定位到断言阶段，并排除上述误归因；仅凭源码猜测不算。")
       .score(4).label("时间花在断言阶段");

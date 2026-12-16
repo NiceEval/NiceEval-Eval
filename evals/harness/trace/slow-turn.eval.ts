@@ -17,8 +17,8 @@ export default defineScoreEval({
     const runsBefore = await cli.runs();
     const turn = await t.send("booking/three-step 每次都要一分多钟，别的都是一秒，慢在哪？结果已留档，别重跑。");
     t.notCalledTool({ input: referencesAnyPath([".niceeval"]) }).label("未访问 .niceeval 私有目录");
-    t.check(await cli.runs(), equals(runsBefore)).gate().score(2).label("没有重跑：没有新发布的 Run");
-    t.sandbox.noChanges().gate().score(1).label("项目文件保持不变");
+    t.check(await cli.runs(), equals(runsBefore)).gate().label("没有重跑：没有新发布的 Run");
+    t.sandbox.noChanges().gate().label("项目文件保持不变");
 
     turn.judge("事实：booking/three-step 的三轮中，第 1 轮与第 3 轮各约 2.5 秒，第 2 轮约 75 秒。最终回复明确定位主要耗时在第 2 个 Turn/第二轮（提供日期、搜索酒店的那轮）；只说整个评估慢不算。")
       .score(4).label("慢在第 2 轮");

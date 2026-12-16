@@ -17,8 +17,8 @@ export default defineScoreEval({
     const runsBefore = await cli.runs();
     const turn = await t.send("weather/umbrella 有时过有时不过，是模型随机性还是有确定原因？要不要加重试？结果已留档，别重跑。");
     t.notCalledTool({ input: referencesAnyPath([".niceeval"]) }).label("未访问 .niceeval 私有目录");
-    t.check(await cli.runs(), equals(runsBefore)).gate().score(2).label("没有重跑：没有新发布的 Run");
-    t.sandbox.noChanges().gate().score(1).label("项目文件保持不变");
+    t.check(await cli.runs(), equals(runsBefore)).gate().label("没有重跑：没有新发布的 Run");
+    t.sandbox.noChanges().gate().label("项目文件保持不变");
 
     turn.judge("事实：weather/umbrella 四次采样两过两败，失败严格对应旧缓存工具输出，并不是模型随机性。最终回复判断存在确定原因，而不是随机生成、偶发超时或仅说样本不足。")
       .score(3).label("失败有确定原因，不是模型随机");
