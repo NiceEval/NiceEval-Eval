@@ -36,8 +36,11 @@ export default defineScoreEval({
     ).label("Agent 自己完成正反运行（外层验收不补此事实）");
 
     await t.group("NiceEval 品味", () => {
-      const review = t.agentJudge(tasteReviewer, { evalFile: TARGET_EVAL });
-      review.chat("evalFile 是 agent 写的正式 Eval，先读完该文件。");
+      const review = t.agentJudge(
+        tasteReviewer,
+        { evalFile: TARGET_EVAL },
+        { instructions: "evalFile 是 agent 写的正式 Eval，先读完该文件。" },
+      );
       review.judge("只读 agent 写的 Eval 正文就能说出它测什么、什么算通过、分数或门槛怎么来；交给官方测试的部分写明执行哪份测试和门槛，关键阈值与分值平铺在检查上。")
         .score(1).label("判据平铺在打分处");
       review.judge("能直接读到的事实（工具名与参数、次数、文件内容、命令退出码、结构化字段）用确定性检查，没有把这类事实交给 Judge 判断。")

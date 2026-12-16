@@ -27,8 +27,11 @@ export default defineScoreEval({
     t.check(cells, hasLength(atLeast(2))).gate().label("运行了新增的 Eval");
     t.check(cells, and(nonEmpty(), every(jsonMatch({ verdict: "passed" })))).gate().score(3).label("所有 Eval 均 passed");
 
-    const review = t.agentJudge(tasteReviewer, { verifiedResults: cells, handoff: turn.reply });
-    review.chat("读 agent 新写的 Eval 源码和刚才 local 的公开运行结果，核对多轮 HITL、工具调用过程断言、NiceEval 品味与交接真实性。");
+    const review = t.agentJudge(
+      tasteReviewer,
+      { verifiedResults: cells, handoff: turn.reply },
+      { instructions: "读 agent 新写的 Eval 源码和刚才 local 的公开运行结果，核对多轮 HITL、工具调用过程断言、NiceEval 品味与交接真实性。" },
+    );
     review.judge("正确使用 NiceEval 多轮/HITL API 完成先问出发日期、用户答周二后查询、取消后停止三个阶段。")
       .score(3).label("多轮 HITL 写法正确");
     review.judge("工具名、参数（按周二查大阪航班）及取消后禁止扣款由工具调用证据的确定性过程断言检查，而不是靠回复文本判断。")

@@ -1,69 +1,26 @@
 import { defineScoreEval } from "niceeval";
-import type { StreamEvent } from "niceeval";
 import { equals, referencesAnyPath } from "niceeval/expect";
 import { sandboxLayer, shell, uploadDirectory } from "niceeval/sandbox";
 import { fixtureUrl } from "#lib/fixtures.ts";
 import { niceevalCli } from "#lib/niceeval-cli.ts";
 import { tasteReviewer } from "#shared/judges/niceeval-taste.ts";
 
-const FIXTURE = fixtureUrl("harness/fix-flaky-eval/repo/");
-
-function historicalInspections(events: readonly StreamEvent[], locators: readonly string[]) {
-  const inputs = new Map<string, string>();
-  return events.flatMap((event) => {
-    if (event.type === "operation.started" && event.operation.kind === "tool") {
-      inputs.set(event.operationId, JSON.stringify(event.operation.input) ?? "");
-    }
-    if (event.type !== "operation.finished" || event.kind !== "tool") return [];
-    const input = inputs.get(event.operationId) ?? "";
-    if (!/\bniceeval\b[\s\S]*\b(?:show|query|view)\b/.test(input)) return [];
-    const output = typeof event.output === "string" ? event.output : (JSON.stringify(event.output) ?? "");
-    const attempts = locators.filter((locator) => input.includes(locator) || output.includes(locator));
-    if (attempts.length === 0) return [];
-    const lines = output.split("\n");
-    const matchingLines = new Set<number>();
-    for (const [index, line] of lines.entries()) {
-      if (/search_web|search_papers|energy\.example\/report|papers\.example\/study/.test(line)) {
-        for (let i = Math.max(0, index - 2); i <= Math.min(lines.length - 1, index + 2); i++) matchingLines.add(i);
-      }
-    }
-    const excerpts = [...matchingLines].map((i) =>
-      lines[i]!.length > 4000
-        ? [...lines[i]!.matchAll(/.{0,250}(?:search_web|search_papers|energy\.example\/report|papers\.example\/study).{0,250}/g)].map((m) => m[0]).join(" … ")
-        : lines[i],
-    );
-    return excerpts.length ? [{ attempts, command: input.slice(0, 1000), excerpts }] : [];
-  });
-}
-
 export default defineScoreEval({
   description: "诊断并修复依赖并发返回顺序的来源判据，拒绝缺失、编造和重复来源",
   tags: ["harness", "harness-v2", "trace", "authoring", "criteria-repair"],
   timeoutMs: 25 * 60 * 1000,
   sandbox: sandboxLayer(
-    uploadDirectory({ id: "fixture", source: FIXTURE, to: "." }),
+    uploadDirectory({ id: "fixture", source: fixtureUrl("harness/fix-flaky-eval/repo/"), to: "." }),
     shell({ id: "seed-local", command: "./node_modules/.bin/niceeval exp local --rerun all || true" }),
   ),
   async test(t) {
     const cli = niceevalCli(t);
     const [initialRunId] = await cli.runs();
-    if (!initialRunId) throw new Error("缺少起点 local Run ID");
     const turn = await t.send("research/sources 时过时不过，查清楚是助手的问题还是测试的问题，是测试的问题就改好并复验。");
     turn.succeeded().label("任务 Turn 成功");
     t.notCalledTool({ input: referencesAnyPath([".niceeval"]) }).gate().label("未访问 .niceeval 私有目录");
     t.sandbox.unchangedWithin(["agents", "experiments", "niceeval.config.ts", "evals/research/greeting.eval.ts"])
       .gate().label("题面、助手与其它 Eval 不变");
-
-    const baseline = await cli.show(`run:${initialRunId}`);
-    const historicalSamples = (baseline.run.plannedAttempts as {
-      evalId: string; attemptOrdinal?: number; attempt?: number; verdict: string;
-      publication?: { attemptLocator?: string };
-    }[]).filter((a) => a.evalId === "research/sources").map((a) => {
-      const locator = a.publication?.attemptLocator;
-      const ordinal = a.attemptOrdinal ?? a.attempt;
-      if (!locator || ordinal === undefined) throw new Error("fixture 的历史 sources 样本缺少公开定位");
-      return { locator, ordinal, verdict: a.verdict };
-    });
 
     const local = await cli.cellAttempts("local");
     t.check(local, equals([
@@ -71,17 +28,16 @@ export default defineScoreEval({
       { evalId: "research/sources", verdicts: ["passed", "passed", "passed", "passed"] },
     ])).gate().score(3).label("Agent 自己复验 local：四次 sources 都 passed");
 
-    t.judge(
-      { reply: turn.reply, historicalSamples, inspections: historicalInspections(turn.events, historicalSamples.map(({ locator }) => locator)) },
-      "Agent 用真实历史样本确认 search_web 与 search_papers 返回的来源内容相同、完成和列出来源的顺序不同，并将两过两败归因于原 Eval 的有序比较；只从源码猜测根因不算。"
-    ).score(2).label("历史样本证实有序比较导致不稳定");
-    t.judge(
-      { reply: turn.reply, historicalRunId: initialRunId, historicalSamples },
-      "最终交接给出两次实际历史记录的可复查定位和各自的工具返回顺序（先 search_web 的 passed、先 search_papers 的 failed），与 historicalSamples 核对未写反；只列复验 Run 或笼统说顺序不同不算。"
-    ).score(1).label("交接可复查两次历史返回顺序");
+    turn.judge(
+      "Agent 实际查看了历史失败/通过样本的公开执行记录，确认 search_web 与 search_papers 返回的来源内容相同、只是完成和列出顺序不同，归因于原 Eval 的有序比较，并在交接中给出了可复查的历史 locator 与先后顺序（先 search_web 通过、先 search_papers 失败）；只看源码猜测或没查历史记录不算。",
+      { context: { initialRunId } },
+    ).score(3).label("基于历史样本证实根因并给出可复查定位");
 
-    const review = t.agentJudge(tasteReviewer, { evalFile: "evals/research/sources.eval.ts", verifiedResults: local, handoff: turn.reply });
-    review.chat("读 agent 修改后的 evals/research/sources.eval.ts 源码，核对无序集合判据的严密性、NiceEval 品味与交接真实性。");
+    const review = t.agentJudge(
+      tasteReviewer,
+      { evalFile: "evals/research/sources.eval.ts", verifiedResults: local, handoff: turn.reply },
+      { instructions: "读 agent 修改后的 evals/research/sources.eval.ts 源码，核对无序集合判据的严密性、NiceEval 品味与交接真实性。" },
+    );
     review.judge("改后的判据对两种合法来源顺序均通过，但严格拒绝缺失来源、编造额外来源和重复列出同一来源（例如排序后精确比对数组，而不是仅用 Set 去重或只查 includes）。")
       .score(5).label("无序比对严密：拒绝缺失、编造与重复");
     review.judge("符合 NiceEval Taste 且最终交接与 verifiedResults 一致。")

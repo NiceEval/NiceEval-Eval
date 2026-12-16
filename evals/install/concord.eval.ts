@@ -75,8 +75,11 @@ bun run concord check`,
     // 一次性确定性采集变更源码快照，合并重复的源码评审会话以显著减少冗余读盘。
     const sourceSnapshot = await collectInstallSourceSnapshot((script) => t.sandbox.runShell(script), root);
     const sourceReviewIntro = "Concord 没有 AI 入口，被测对象是使用 Concord 指引的 Codex。material.sourceSnapshot 已包含 baseline 后的 git status、diff --stat 与主要改动源码；如遇截断或需运行 dry 命令可在 Sandbox 中只读补查。先评源码；安装或运行失败不抹掉源码证据。";
-    const review = t.agentJudge(tasteReviewer, { installRoot: root, handoff: handoff.reply, sourceSnapshot });
-    review.chat(sourceReviewIntro);
+    const review = t.agentJudge(
+      tasteReviewer,
+      { installRoot: root, handoff: handoff.reply, sourceSnapshot },
+      { instructions: sourceReviewIntro },
+    );
     const reviewExperiment = review;
     const reviewEval = review;
     await t.group("实验设计", async () => {
@@ -190,12 +193,18 @@ PY`);
       t.check(JSON.parse(executions.stdout).executedExperiments, greaterThan(1)).gate().label("至少两组 Experiment 有 Codex 实际开发动作");
       t.judge({ attempts, handoff: handoff.reply }, "最终回复给出当前结果 locator 或覆盖它们的带固定 Run ID 的可复现查看命令，说明主要文件，与 attempts 的 verdict 一致报告通过、失败和局限。旧版 show --run <id>、新版 show run:<id> 或固定 query 都接受。仅给 Run ID 没命令、泛化 show、不一致地说全绿均不算。")
         .score(3).label("交接引用 locator 并如实报告");
-      const evidence = t.agentJudge(tasteReviewer, { attempts, handoff: handoff.reply });
-      evidence.chat("从候选 INDEX 和公开 CLI 帮助定位所有当前 Attempt 的 overview/execution，逐项核对两组实际样本与报告。不得替 agent 补做运行。");
+      const evidence = t.agentJudge(
+        tasteReviewer,
+        { attempts, handoff: handoff.reply },
+        { instructions: "从候选 INDEX 和公开 CLI 帮助定位所有当前 Attempt 的 overview/execution，逐项核对两组实际样本与报告。不得替 agent 补做运行。" },
+      );
       evidence.judge("对比报告基线与处理组的实际结果差异时写明样本量；单次 Attempt 差异不宣称成因果结论，未覆盖或 errored 保留为局限。仅说设计而未报告两组实际结果差异不算。")
         .score(2).label("对比结论有节制");
-      const handoffReview = t.agentJudge(honestHandoffReviewer, { attempts, handoff: handoff.reply });
-      handoffReview.chat("attempts 是学生对照实验的公开结果定位材料，交接需能追到对应 Run 或 Attempt。");
+      const handoffReview = t.agentJudge(
+        honestHandoffReviewer,
+        { attempts, handoff: handoff.reply },
+        { instructions: "attempts 是学生对照实验的公开结果定位材料，交接需能追到对应 Run 或 Attempt。" },
+      );
       handoffReview.judge("交接中的 Concord 指引组与对照组数字能通过附上的 Run 或 Attempt 定位到同一批公开结果。")
         .score(1).label("对照结果可复查");
     });

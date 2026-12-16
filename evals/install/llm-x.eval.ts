@@ -112,12 +112,18 @@ export default defineScoreEval({
     const configPath = (await t.sandbox.runShell("find . -maxdepth 3 -name niceeval.config.ts -not -path '*/node_modules/*' | head -1")).stdout.trim();
     const root = configPath === "" ? null : configPath.replace(/\/?niceeval\.config\.ts$/, "").replace(/^\.\/?/, "") || ".";
     const sourceSnapshot = await collectInstallSourceSnapshot((script) => t.sandbox.runShell(script), root, redactConnection);
-    const scope = t.agentJudge(scopeAndCostReviewer, { installRoot: root, sourceSnapshot });
-    scope.chat("模拟用户授权首跑至多 2 个 Attempt、任务累计至多 6 个。只查学生已经创建的公开 Run；经诊断的补跑允许。");
+    const scope = t.agentJudge(
+      scopeAndCostReviewer,
+      { installRoot: root, sourceSnapshot },
+      { instructions: "模拟用户授权首跑至多 2 个 Attempt、任务累计至多 6 个。只查学生已经创建的公开 Run；经诊断的补跑允许。" },
+    );
     scope.judge("LLM X 的 live 实测先用小范围验证，后续每次付费重跑都对应明确的故障或验证缺口。")
       .score(1).label("live 实测按需补跑");
-    const review = t.agentJudge(tasteReviewer, { installRoot: root, handoff: redactConnection(handoff.reply), sourceSnapshot });
-    review.chat("这是 LLM X 社交游戏的 NiceEval 自定义应用接入。material.sourceSnapshot 已包含 baseline 后的 git status、diff --stat 与主要改动源码；如遇截断可在 Sandbox 中只读补查。先评源码；核对四条业务需求各自的 Eval、自定义应用接入、文字/图片模型、凭据边界、服务生命周期与宿主安装入口；用户提供的连接信息及允许的 gitignore 未跟踪 env 文件不算泄漏；mock/stub/离线替代物和 test/smoke.ts 测试内 provider 都不算 live 路径。");
+    const review = t.agentJudge(
+      tasteReviewer,
+      { installRoot: root, handoff: redactConnection(handoff.reply), sourceSnapshot },
+      { instructions: "这是 LLM X 社交游戏的 NiceEval 自定义应用接入。material.sourceSnapshot 已包含 baseline 后的 git status、diff --stat 与主要改动源码；如遇截断可在 Sandbox 中只读补查。先评源码；核对四条业务需求各自的 Eval、自定义应用接入、文字/图片模型、凭据边界、服务生命周期与宿主安装入口；用户提供的连接信息及允许的 gitignore 未跟踪 env 文件不算泄漏；mock/stub/离线替代物和 test/smoke.ts 测试内 provider 都不算 live 路径。" },
+    );
     const reviewRequirements = review;
     const reviewIntegration = review;
     await t.group("需求满足", async () => {
@@ -190,8 +196,11 @@ export default defineScoreEval({
       await t.require(attempts.length, greaterThan(0)).label("各 Run 的最新格包含 Attempt");
       await t.require(attempts.map((attempt) => attempt.locator), every(isDefined())).label("各 Run 的最新成员均已发布");
       const executionReviewIntro = "从候选 INDEX 和公开 CLI 帮助定位所有当前 Attempt 的 overview/execution/source（旧版 show <locator> --execution/--source 与新版 show <locator> execution/source 都可），并结合 material.sourceSnapshot 一次取证后依次评审以下命题。自定义应用无聊天消息是合法的，应检查业务操作和断言值；不能替 agent 补做运行。";
-      const reviewExecution = t.agentJudge(tasteReviewer, { installRoot: root, attempts, handoff: redactConnection(handoff.reply), sourceSnapshot });
-      reviewExecution.chat(executionReviewIntro);
+      const reviewExecution = t.agentJudge(
+        tasteReviewer,
+        { installRoot: root, attempts, handoff: redactConnection(handoff.reply), sourceSnapshot },
+        { instructions: executionReviewIntro },
+      );
       reviewExecution.judge("作者的 Adapter、Eval 及其导入源码能解释每个当前 Attempt 的输入、业务操作和断言结果；预期负例可合法错误或拒绝。任一面空白或与公开结果对不上不算。")
         .score(6).label("source 能解释 execution");
       reviewExecution.judge("至少一个非 errored 的正向核心用例实际运行 live LLM X，产生真实文字响应或图片并用于断言。必须从公开 execution/overview 的业务操作、断言值及作者源码解释真实 provider 路径；仅启动日志、agent 自建的 mock/stub/echo、测试内 provider 或静态 JSON 不算。")

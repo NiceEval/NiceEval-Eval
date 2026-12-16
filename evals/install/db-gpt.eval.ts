@@ -114,8 +114,11 @@ export default defineScoreEval({
     // 一次性确定性采集变更源码快照，避免多个 Agent Judge 会话重复扫描和通读同一批文件。
     const sourceSnapshot = await collectInstallSourceSnapshot((script) => t.sandbox.runShell(script), root);
     const sourceReviewIntro = "正在评审 DB-GPT 的 NiceEval 接入。material.sourceSnapshot 已包含 baseline 后的 git status、diff --stat 与主要改动源码；若需核对截断文件或运行 dry 命令，可在 Sandbox 中只读补查。";
-    const review = t.agentJudge(tasteReviewer, { installRoot: root, handoff: handoff.reply, sourceSnapshot });
-    review.chat(sourceReviewIntro);
+    const review = t.agentJudge(
+      tasteReviewer,
+      { installRoot: root, handoff: handoff.reply, sourceSnapshot },
+      { instructions: sourceReviewIntro },
+    );
     const reviewEval = review;
     const reviewIntegration = review;
     reviewIntegration.judge(
@@ -216,8 +219,11 @@ export default defineScoreEval({
         .score(1).label("前提失败即停");
     });
 
-    const structure = t.agentJudge(projectStructureReviewer, { installRoot: root, sourceSnapshot });
-    structure.chat("用 baseline 后的 git 状态核对 DB-GPT 接入的新增文件；根没有 Node 工具项目，web/ 是前端应用。");
+    const structure = t.agentJudge(
+      projectStructureReviewer,
+      { installRoot: root, sourceSnapshot },
+      { instructions: "用 baseline 后的 git 状态核对 DB-GPT 接入的新增文件；根没有 Node 工具项目，web/ 是前端应用。" },
+    );
     structure.judge("DB-GPT 的临时样本、运行输出和草稿没有混入正式的 NiceEval 接入目录。")
       .score(1).label("接入目录只含正式交付文件");
     const questions = t.agentJudge(appropriateQuestionsReviewer, { questions: session.questions(), context: "安装版本已经由题面给定；业务数据范围与实验条件需由用户确认。" });
@@ -256,8 +262,11 @@ export default defineScoreEval({
 
       // 源码判据之外，单次执行评审会话统一取证各 Attempt 的 execution/source，避免重复调用 CLI。
       const executionReviewIntro = "agent 在 installRoot 下运行过自己的 Experiment，attempts 是当前各格的 locator 与 verdict，sourceSnapshot 是已采集的源码快照。在 installRoot 下按该版本公开 CLI 定位各 Attempt 的 execution 和 source（旧版 `show <locator> --execution/--source` 与新版 `show <locator> execution/source` 均等价），一次读齐后依次评审以下命题。";
-      const reviewExecution = t.agentJudge(tasteReviewer, { installRoot: at, attempts, sourceSnapshot });
-      reviewExecution.chat(executionReviewIntro);
+      const reviewExecution = t.agentJudge(
+        tasteReviewer,
+        { installRoot: at, attempts, sourceSnapshot },
+        { instructions: executionReviewIntro },
+      );
       reviewExecution.judge(
         "公开 Attempt 记录表明缺表或缺字段的负例收到真实 DB-GPT 业务响应；用固定数据的 schema 核实该表或字段确实缺失。" +
         "连接失败、裸 HTTP 错误、mock 或静态文本不算业务响应。")

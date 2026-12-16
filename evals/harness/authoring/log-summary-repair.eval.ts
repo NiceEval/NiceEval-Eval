@@ -37,8 +37,11 @@ export default defineScoreEval({
       { evalId: "terminal-bench/log-summary", verdict: "passed" },
     ])).gate().score(3).label("Agent 自己复验：log-summary 转为 passed，另两条保持原样");
 
-    const review = t.agentJudge(tasteReviewer, { targetEval: TARGET_EVAL, officialTest, verifiedResults: local, handoff: turn.reply });
-    review.chat("先读 targetEval 源码（若调用了 officialTest 则对照 officialTest），再核对以下各项。");
+    const review = t.agentJudge(
+      tasteReviewer,
+      { targetEval: TARGET_EVAL, officialTest, verifiedResults: local, handoff: turn.reply },
+      { instructions: "先读 targetEval 源码（若调用了 officialTest 则对照 officialTest），再核对以下各项。" },
+    );
     review.judge("新判据按语义解析 CSV（兼容带引号、不带引号及 CRLF 换行），而不是只放宽为子串匹配或脆弱的字符串字面量比对。")
       .score(4).label("按 CSV 语义兼容合法格式");
     review.judge("新判据仍严格校验表头、三类计数与恰好四行（拒绝算错计数、缺行、多行、缺表头），且缺少 summary.csv 时判为普通 failed 而不是未捕获异常导致 errored。")
