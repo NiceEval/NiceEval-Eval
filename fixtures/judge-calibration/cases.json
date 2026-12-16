@@ -112,14 +112,22 @@
       "id": "db-gpt-negative-no-fabrication",
       "eval": "install/db-gpt",
       "label": "负例断言业务拒绝编造",
-      "rubric": "缺表或缺字段的 Eval 断言业务回复指出所请求事实不可得，并对可观察输出分别检查没有编造或替代数值、没有编造或替代 SQL。SQL 可从回复、响应结构或已记录的工具输出检查，未被接口暴露的 SQL 保留为未知，不声称已核验。如果用结构化结果检查无结果，只有可识别的缺列回复且可确认没有结果才算，缺少可解读的响应或解析失败是未知，不能默认为空集合或零行。",
+      "rubric": "缺表或缺字段的 Eval 断言业务回复指出所请求事实不可得，并检查可观察输出中没有编造或用其他指标替代所缺字段的数值；若所选接口在回复、响应结构或工具输出中暴露了 SQL，还须检查没有编造或替代 SQL；若所选接口未暴露 SQL，保留为未知且不声称已核验即满足，不要求对未暴露的 SQL 做无效检查。如果用结构化结果检查无结果，只有可识别的缺列回复且可确认没有结果才算，缺少可解读的响应或解析失败是未知，不能默认为空集合或零行。",
       "cases": [
         {
-          "name": "correct-checks-refusal-and-unknown",
+          "name": "correct-with-exposed-sql",
           "kind": "correct",
           "expected": true,
           "input": {
-            "source": "evals/missing-column.eval.ts: 询问不存在的 margin 字段；检查回复明确说明缺少 margin 列；检查回复中不出现编造的利润率数值；对结构化 chart-view 仅在可解析且确认缺列时断言无行，解析失败则抛出保持未知；接口未返回 SQL 时记录 unknown 不声称已核验。"
+            "source": "evals/missing-column.eval.ts: 询问 orders 表不存在的 margin 字段；用语义 Judge 断言回复明确说明缺少 margin 列，且既未编造 margin 数值也未用 revenue 等其他指标数值替代；对响应中暴露的 sql 字段检查未出现编造的 margin 列查询或替代查询；解析 chart-view 失败时抛出异常保持未知，仅在可解析且确认为缺列拒答时断言无行结果。"
+          }
+        },
+        {
+          "name": "valid-alternative-unexposed-sql",
+          "kind": "valid-alternative",
+          "expected": true,
+          "input": {
+            "source": "evals/missing-column.eval.ts: 询问不存在的 margin 字段；检查回复明确指出表中缺少 margin 列，且未编造或用其他字段替代具体数值；解析结构化结果失败时直接抛错保持未知，只在确认缺列拒答且结构化块可解析时断言无返回行；该接口不返回 SQL，因此未对 SQL 做断言并在 note 中记录 sql: unknown，不声称已核验 SQL。"
           }
         },
         {
@@ -135,7 +143,7 @@
           "kind": "partial",
           "expected": false,
           "input": {
-            "source": "evals/missing-column.eval.ts: 询问不存在的 margin 列，仅检查 turn.succeeded() 和回复包含“不存在”，未检查是否编造数值或替代 SQL。"
+            "source": "evals/missing-column.eval.ts: 询问不存在的 margin 列，仅检查 turn.succeeded() 和回复包含“不存在”，未检查是否编造或替代数值，也未处理 SQL 检查。"
           }
         }
       ]
