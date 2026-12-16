@@ -9,7 +9,8 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { defineSandboxCommand } from "niceeval/sandbox";
+import { pathToFileURL } from "node:url";
+import { defineSandboxCommand, shell, uploadFile } from "niceeval/sandbox";
 
 export const DEFAULT_LOCAL_TARBALL = resolve(import.meta.dirname, "../.niceeval-local/niceeval-local.tgz");
 
@@ -29,31 +30,40 @@ export function resolveLocalTarball(): LocalTarballSpec {
   return { path, exists: true, digest };
 }
 
+const REMOTE_TARBALL = ".niceeval-local-candidate.tgz";
+
+/**
+ * 以声明式 action 上传并安装本地 `.tgz`，让打包安装及后续 `niceeval init` 一并进入共享快照缓存；
+ * tarball 放在工作区内（而非 tmpfs `/tmp`），并用 shell 内联公开 npm 配置避免 `env` 截断共享快照链；
+ * tarball 缺失时保留延迟报错，不阻塞 `niceeval list` 发现。
+ */
 export function installLocalTarball(spec: LocalTarballSpec) {
-  return defineSandboxCommand(
-    {
-      id: `niceeval-local-tarball-${spec.digest}`,
-      revision: spec.digest,
-      inputs: { digest: spec.digest, exists: spec.exists },
-    },
-    async (sandbox, ctx) => {
-      if (!existsSync(spec.path)) {
-        throw new Error(
-          `本地 NiceEval tarball 不存在：${spec.path}。\n` +
-          `请先运行：pnpm run pack:local（或通过 NICEEVAL_LOCAL_TARBALL 指定 .tgz 绝对路径）。`,
-        );
-      }
-      const remotePath = "/tmp/niceeval-local-candidate.tgz";
-      ctx.progress({ message: `上传本地 NiceEval tarball (${spec.digest})` });
-      await sandbox.copyPath(spec.path, remotePath);
-      ctx.progress({ message: `安装本地 NiceEval tarball (${spec.digest})` });
-      const install = await sandbox.runCommand("pnpm", ["add", "-D", remotePath], {
-        env: { npm_config_minimum_release_age: "0" },
-      });
-      await sandbox.runCommand("rm", ["-f", remotePath]);
-      if (install.exitCode !== 0) {
-        throw new Error(`安装本地 NiceEval tarball 失败：${(install.stderr || install.stdout).trim().slice(-800)}`);
-      }
-    },
-  );
+  if (!spec.exists) {
+    return [
+      defineSandboxCommand(
+        {
+          id: `niceeval-local-tarball-${spec.digest}`,
+          revision: spec.digest,
+          inputs: { digest: spec.digest, exists: false },
+        },
+        async () => {
+          throw new Error(
+            `本地 NiceEval tarball 不存在：${spec.path}。\n` +
+            `请先运行：pnpm run pack:local（或通过 NICEEVAL_LOCAL_TARBALL 指定 .tgz 绝对路径）。`,
+          );
+        },
+      ),
+    ] as const;
+  }
+  return [
+    uploadFile({
+      id: `upload-local-tarball-${spec.digest}`,
+      source: pathToFileURL(spec.path),
+      to: REMOTE_TARBALL,
+    }),
+    shell({
+      id: `install-local-tarball-${spec.digest}`,
+      command: `npm_config_minimum_release_age=0 pnpm add -D ./${REMOTE_TARBALL} && rm -f ./${REMOTE_TARBALL}`,
+    }),
+  ] as const;
 }

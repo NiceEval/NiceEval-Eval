@@ -28,7 +28,7 @@ export default defineExperiment({
   diff: { ignore: [".niceeval/**"] },
   sandbox: instabox.before(
     harnessProject,
-    installLocalTarball(tarball),
+    ...installLocalTarball(tarball),
     niceevalInit,
     removeInitExamples,
     agentEndpointCheck,

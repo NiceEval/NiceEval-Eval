@@ -62,11 +62,12 @@ export const harnessProject = uploadDirectory({
 /**
  * Harness：安装候选版本。pnpm 默认拦截刚发布的包，被测版本不受包年龄限制。
  * action id 带版本号：各候选在同一位置装不同版本，同一个 id 会让它们的快照互相取代。
+ * 使用 shell 内联非敏感配置，避免 command({ env }) 触发运行时的凭据安全屏障而截断共享快照缓存链。
  */
 export function installCandidate(candidateVersion: string) {
-  return command("pnpm", ["add", "-D", `niceeval@${candidateVersion}`], {
+  return shell({
     id: `niceeval-candidate-${candidateVersion}`,
-    env: { npm_config_minimum_release_age: "0" },
+    command: `npm_config_minimum_release_age=0 pnpm add -D niceeval@${candidateVersion}`,
   });
 }
 
