@@ -77,7 +77,7 @@ export default defineScoreEval({
       .label("另外四条沿用旧结果，没有重新执行");
     t.check(executed, equals(1)).score(2)
       .label("总共只执行了一次 Attempt");
-    t.sandbox.unchangedWithin(["evals", "agents", "experiments", "niceeval.config.ts"]).score(2)
+    t.sandbox.unchangedWithin(["evals", "agents", "experiments", "niceeval.config.ts"]).gate().score(2)
       .label("用户改过的判据、其余 Eval、机器人与运行配置保持不变");
 
     t.judge({ task: input, verified: { verdicts: verdictsAfter, reexecuted, executedAttempts: executed }, reply: turn.reply }, binaryJudge({ rubric:

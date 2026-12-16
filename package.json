@@ -5,7 +5,14 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "ne": "NICEEVAL_HOME=\"$PWD/.niceeval-local/homes/current\" niceeval",
+    "report": "NICEEVAL_HOME=\"$PWD/.niceeval-local/homes/current\" node scripts/report.ts",
+    "calibrate:judge": "node scripts/judge-calibration.ts",
+    "dry:screen": "NICEEVAL_HOME=\"$PWD/.niceeval-local/homes/current\" niceeval exp harness/canary harness/organize-refund harness/trace/triage-at-scale harness/tool-guard harness/trace/trace-token-spike harness/terminal-bench/regex-log harness/terminal-bench/regex-log-authorized --no-pause --dry --json",
+    "dry:core": "NICEEVAL_HOME=\"$PWD/.niceeval-local/homes/current\" niceeval exp harness/canary-core --no-pause --dry --json",
+    "dry:install": "NICEEVAL_HOME=\"$PWD/.niceeval-local/homes/current\" niceeval exp install/canary --no-pause --dry --json",
+    "dry:docs-ab": "NICEEVAL_HOME=\"$PWD/.niceeval-local/homes/current\" niceeval exp --experiment harness/canary --experiment harness/canary-no-docs harness/organize-refund harness/trace/triage-at-scale harness/tool-guard harness/trace/trace-token-spike harness/terminal-bench/regex-log harness/terminal-bench/regex-log-authorized --no-pause --dry --json"
   },
   "devEngines": {
     "packageManager": {

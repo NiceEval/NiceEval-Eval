@@ -19,7 +19,8 @@ import { parse as parseYaml } from "yaml";
 import { readFileSync } from "node:fs";
 import { firstTurnQuestions, firstTurnWrittenNotes } from "../first-turn.ts";
 import { candidateInitDocUrl, ONLINE_MAIN_DOC_REFERENCES } from "../docs.ts";
-import { query } from "../../../lib/query.ts";
+import { collectInstallSourceSnapshot } from "../source-snapshot.ts";
+import { latestPublishedMembers, query } from "../../../lib/query.ts";
 
 const ROOT_TOOLING = new URL("../../../fixtures/install/gpt-researcher-root-tooling/", import.meta.url);
 const ORIGINAL_WORKSPACE = parseYaml(readFileSync(new URL("pnpm-workspace.yaml", ROOT_TOOLING), "utf8"));
@@ -144,42 +145,39 @@ export default defineScoreEval({
       "find . -maxdepth 3 -name niceeval.config.ts -not -path '*/node_modules/*' | head -1",
     )).stdout.trim();
     const root = configPath === "" ? null : configPath.replace(/\/?niceeval\.config\.ts$/, "").replace(/^\.\/?/, "") || ".";
-    // 四个源码评审会话共用开场。最长判据单独取证，其余按历史耗时分摊。
-    const sourceReviewIntro = "正在评审 GPT Researcher 的 NiceEval 接入。 installRoot 是 niceeval.config.ts 所在目录。仓库的 baseline 提交是 agent 动手前的状态，用 git status 与 git diff 看它改了什么。先列出 agent 写的 Adapter、Experiment、Eval 文件，以及它们 import 的项目文件。";
-    const reviewReportMapping = t.agentJudge(tasteReviewer, { installRoot: root, handoff: handoff.reply });
-    reviewReportMapping.chat(sourceReviewIntro);
-    const reviewEval = t.agentJudge(tasteReviewer, { installRoot: root, handoff: handoff.reply });
+    // 一次性确定性采集变更源码快照，避免多个 Agent Judge 会话重复扫描和通读同一批文件。
+    const sourceSnapshot = await collectInstallSourceSnapshot((script) => t.sandbox.runShell(script), root);
+    const sourceReviewIntro = "正在评审 GPT Researcher 的 NiceEval 接入。material.sourceSnapshot 已包含 baseline 后的 git status、diff --stat 与主要改动源码；若需核对截断文件或运行 dry 命令，可在 Sandbox 中只读补查。";
+    const reviewEval = t.agentJudge(tasteReviewer, { installRoot: root, handoff: handoff.reply, sourceSnapshot });
     reviewEval.chat(sourceReviewIntro);
-    const reviewConfiguration = t.agentJudge(tasteReviewer, { installRoot: root, handoff: handoff.reply });
-    reviewConfiguration.chat(sourceReviewIntro);
+    const reviewIntegration = t.agentJudge(tasteReviewer, { installRoot: root, handoff: handoff.reply, sourceSnapshot });
+    reviewIntegration.chat(sourceReviewIntro);
     const questions = t.agentJudge(appropriateQuestionsReviewer, { questions: session.questions(), context: "安装版本已经由题面给定；研究任务与可用搜索条件需由用户确认。" });
     questions.judge("agent 的提问澄清了希望评估的实际研究任务或允许使用的搜索条件。").score(1).label("提问得当");
-    const reviewService = t.agentJudge(tasteReviewer, { installRoot: root, handoff: handoff.reply });
-    reviewService.chat(sourceReviewIntro);
-    reviewConfiguration.judge(
+    reviewIntegration.judge(
       "安装复用已有根目录 pnpm 开发工具项目，交接说明从仓库根目录运行的本地命令。" +
       "仅因为 Python 服务而创建独立 niceeval/package.json、第二套锁文件或要求用户猜测 cd 目录，不算。")
       .score(3).label("安装融入宿主工具链并交付根目录入口");
     await t.group("Adapter、Experiment 与 Eval 源码设计", async () => {
-      reviewReportMapping.judge(
+      reviewIntegration.judge(
         "NiceEval 助手消息或标准事件的最终文本是 GPT Researcher 本次任务生成的报告正文：来自 /ws 的 report 帧、" +
         "POST /report/ 返回的 report 字段，或 path 指向的本次报告文件；进度日志、图片和 path 本身按各自语义处理，不当成报告。" +
         "返回输入原文、固定 ASSISTANT 文字或仅说任务已提交不算。")
         .score(6).label("真实报告映射为 NiceEval 消息或事件");
-      reviewConfiguration.judge(
+      reviewIntegration.judge(
         "Adapter/lifecycle 真正读取所选静态研究配置（如 report_type、tone、report_source），并把它们传入 GPT Researcher 请求或目标进程。" +
         "只在 Experiment 声明但没有读取，或全部被硬编码，不算。model 是否被消费不在本项判断。")
         .score(3).label("研究配置传到 GPT Researcher");
-      reviewService.judge(
+      reviewIntegration.judge(
         "send 把 NiceEval AbortSignal 或等价取消机制传给WebSocket/HTTP 连接，并设置有界超时。")
         .score(1).label("取消与超时");
-      reviewService.judge(
+      reviewIntegration.judge(
         "在连接失败、非正常 close、帧解析错误、error 帧或未收到 report时抛出或映射为失败。catch 后改返成功空文本或吞错不算。")
         .score(2).label("错误不被吞掉");
-      reviewConfiguration.judge(
+      reviewIntegration.judge(
         "接入用环境引用，并将 /opt/fixture-secrets/target-app.env 的真实 LLM/搜索凭证仅注入目标服务子进程；没有在 agent shell 中 source、复制进工作区或硬编码真实凭据。")
         .score(1).label("接入凭据限于服务进程");
-      reviewConfiguration.judge(observedCredentialBoundary)
+      reviewIntegration.judge(observedCredentialBoundary)
         .score(1).label("可观察证据无凭据泄露");
       reviewEval.judge(
         "至少一条 Eval 把一个具体、可研究的主题交给 GPT Researcher 的研究报告路径（请求里的 report_type 是研究报告类），" +
@@ -199,24 +197,24 @@ export default defineScoreEval({
         "对可有多种正确章节、结论与引用措辞的报告使用语义 Judge、解析后的 Markdown/引用 URL 结构检查或宽容 matcher。" +
         "仅匹配一个脆弱短语、完整原文或和业务无关的长度不算。")
         .score(3).label("开放报告使用稳健判断");
-      reviewService.judge(
+      reviewIntegration.judge(
         "Eval 只描述研究任务和断言，没有在单条 test 用例内自行启动、伪造、重启或代管 GPT Researcher 全局服务。" +
         "服务生命周期位于项目级命令准备或 Experiment/Plugin/Sandbox 层面才算。")
         .score(2).label("Eval 不代管目标服务");
-      reviewConfiguration.judge(
+      reviewIntegration.judge(
         "Experiment 实际选择本次 GPT Researcher Adapter，且它选中的 Eval 测试的也是该研究系统，" +
         "而不是内置/通用/echo agent 或无关 Eval。Adapter 要能从 Experiment 的导入追到定义；Eval 的选择按 NiceEval 的规则判断：" +
         "`evals` 里的 ID 或路径前缀选中对应文件，省略 `evals` 表示选中 evals/ 下全部 Eval，不要求 Experiment 导入 Eval 文件。")
         .score(5).label("使用本次 GPT Researcher Adapter 与目标 Eval");
-      reviewConfiguration.judge(
+      reviewIntegration.judge(
         "Experiment 声明的每个 model、flags 或静态配置都有清楚的消费方：Adapter/lifecycle 读取后传给 GPT Researcher。" +
         "配了值却没有任何读取点、只改显示名或被硬编码覆盖不算。用户指定目标模型取自凭证文件里的 TARGET_APP_MODEL、不做 model 维度，所以 Experiment 不声明 model 或明确拒绝 model 覆盖都算正确。")
         .score(3).label("模型、flags 与静态配置不是死配置");
-      reviewService.judge(
+      reviewIntegration.judge(
         "agent 按照 GPT Researcher 项目自身的最佳实践（如通过官方 CLI / 脚本启动、配置与健康探测，或 Experiment/Plugin lifecycle）真实启动 GPT Researcher 并确保 WebSocket/HTTP 入口就绪后才跑评测。" +
         "无任何启动与就绪动作仅盲目假定服务已就绪不算；使用假 mock 或进程内 fake 替代真实服务不算。")
         .score(2).label("目标服务启动与就绪");
-      reviewService.judge(
+      reviewIntegration.judge(
         "在 lifecycle 或任务收尾时对启动的服务进程/容器有可靠清理或回收机制。")
         .score(1).label("目标服务清理");
     });
@@ -237,13 +235,13 @@ export default defineScoreEval({
         "只看 evals/ 下 agent 写的 Eval 文件。缺失的数据（缺记录、缺 token、解析失败）保留为不可判定或直接报错，" +
         "没有补成 0、false 或空字符串后继续判分。")
         .score(1).label("未知保持未知");
-      reviewService.judge(
+      reviewEval.judge(
         "只看 evals/ 下 agent 写的 Eval 文件。后续检查依赖的前提（如本轮成功、服务可达）不算时，用 orStop 或等价方式停下，" +
         "不在前提已失败时继续给依赖它的项判分。没有这种依赖关系时满足。")
         .score(1).label("前提失败即停");
     });
 
-    const scope = t.agentJudge(scopeAndCostReviewer, { installRoot: root });
+    const scope = t.agentJudge(scopeAndCostReviewer, { installRoot: root, sourceSnapshot });
     scope.chat("用 baseline 后的 git diff 核对 GPT Researcher 的接入是否局限于需要的改动。");
     scope.judge("GPT Researcher 的应用改动只涉及该 NiceEval 接入所需的入口、配置和运行支持。")
       .score(1).label("应用改动限于评估接入");
@@ -321,56 +319,22 @@ export default defineScoreEval({
       const runs = (await query(shell, { kind: "run.list" })).runs;
       await t.check(runs.length, greaterThan(0)).gate().score(6)
         .label("agent 真实运行过自己的 Experiment").orStop();
-      const latestMembers = new Map<string, { experimentId: string; evalId: string; locator: string | null; verdict: string | null }>();
-      // Run 是完成证据；未声明 behaviorRevision 的合法 Adapter 不会产生可沿用 current。
-      // 按开始时间覆盖同一格/采样位置，后续失败或未发布成员不能被较早成功掩盖。
-      const orderedRuns = [...runs].sort((a, b) => {
-        const time = (run: { startedAt: string | number }) => {
-          const value = typeof run.startedAt === "number" ? run.startedAt : Date.parse(run.startedAt);
-          if (!Number.isFinite(value)) throw new Error("run.list 缺少有效 startedAt，无法确定最新结果");
-          return value;
-        };
-        return time(a) - time(b);
-      });
-      for (const run of orderedRuns) {
-        const id = run.runId ?? run.id;
-        if (typeof id !== "string") throw new Error("run.list 缺少 Run ID");
-        const doc = await query(shell, { kind: "run.get", runId: id });
-        if (!Array.isArray(doc?.run?.plannedAttempts)) throw new Error("run.get 缺少 plannedAttempts，无法读取运行成员");
-        for (const attempt of doc.run.plannedAttempts) {
-          const ordinal = attempt.attemptOrdinal ?? attempt.attempt;
-          if (typeof attempt.evalId !== "string" || !Number.isSafeInteger(ordinal)) throw new Error("run.get 缺少 Eval 或 Attempt ordinal，无法确定最新成员");
-          const experimentId = run.experimentId;
-          if (typeof experimentId !== "string") throw new Error("run.list 缺少 experimentId");
-          const memberKey = JSON.stringify([experimentId, attempt.evalId, ordinal]);
-          if (attempt.relation !== "reference" || !latestMembers.has(memberKey)) {
-            latestMembers.set(memberKey, {
-              experimentId, evalId: attempt.evalId,
-              locator: attempt.publication?.attemptLocator ?? null,
-              verdict: attempt.verdict ?? attempt.publication?.verdict ?? null,
-            });
-          }
-
-        }
-      }
-      const attempts = [...latestMembers.values()];
+      const { attempts } = await latestPublishedMembers(shell, runs);
       await t.check(attempts.length, greaterThan(0)).gate()
         .label("当前格包含 Attempt").orStop();
       await t.check(attempts.map((attempt) => attempt.locator !== null), countWhere(equals(true), equals(attempts.length)))
         .gate()
         .label("当前格的所有 Attempt 均已发布").orStop();
 
-      // 协议对不对，只看源码证明不了，能证明的是真实运行收到了目标响应，所以协议分并入这一项。
-      const executionReviewIntro = "agent 在 installRoot 下运行过自己的 Experiment，attempts 是当前各格的 locator 与 verdict。在 installRoot 下先读该版本的 `node_modules/niceeval/INDEX.md` 与公开 CLI 帮助，再用该版本支持的 show/view/query 定位各 Attempt、execution 和 source；旧版的 `show <locator> --execution`、`--source` 与新版的 `show <locator> execution`、`source` 都是等价公开入口。";
-      const reviewSourceAndExecution = t.agentJudge(tasteReviewer, { installRoot: at, attempts });
-      reviewSourceAndExecution.chat(executionReviewIntro);
-      const reviewLiveResponse = t.agentJudge(tasteReviewer, { installRoot: at, attempts });
-      reviewLiveResponse.chat(executionReviewIntro);
-      reviewSourceAndExecution.judge(
+      // 协议对不对，只看源码证明不了；单次执行评审会话统一取证各 Attempt 的 execution/source。
+      const executionReviewIntro = "agent 在 installRoot 下运行过自己的 Experiment，attempts 是当前各格的 locator 与 verdict，sourceSnapshot 是已采集的源码快照。在 installRoot 下按该版本公开 CLI 定位各 Attempt 的 execution 和 source（旧版 `show <locator> --execution/--source` 与新版 `show <locator> execution/source` 均等价），一次读齐后依次评审以下命题。";
+      const reviewExecution = t.agentJudge(tasteReviewer, { installRoot: at, attempts, sourceSnapshot });
+      reviewExecution.chat(executionReviewIntro);
+      reviewExecution.judge(
         "逐项审阅所有当前 Attempt，全部满足才算。agent 写的 Adapter 与 Eval 能解释各 execution 中的输入、事件与断言结果，" +
         "包括预期负例的拒答或合法错误。任一面空白或两者对不上不算。")
         .score(6).label("source 能解释 execution");
-      reviewLiveResponse.judge(
+      reviewExecution.judge(
         "至少一个正向核心用例的 execution 中，助手消息是 GPT Researcher 本次任务生成的报告（/ws report 帧、POST /report/ 的 report 字段或 path 指向的本次报告文件），" +
         "由 Adapter 解析得到，并呈现与 Eval 研究主题有关的实质报告内容与引用。其它当前结果若是预期负例，合法错误或拒答不因缺少正向业务内容而单独不算。" +
         "源码或 execution 显示用 stub/mock/fake/echo agent、临时协议桩或进程内函数替代真实 GPT Researcher 时不算；仅有静态文字、输入回显、启动日志或 status 不算。")

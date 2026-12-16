@@ -1,6 +1,6 @@
 import { defineConfig } from "niceeval";
 import { OpenAIProvider } from "niceeval/judge";
-import { cloudflareAccessHeaders, loadRepoEnv } from "./lib/env.ts";
+import { assertNiceevalHome, cloudflareAccessHeaders, loadRepoEnv } from "./lib/env.ts";
 
 /**
  * 本仓库是 niceeval 的「文档效果评估仓库」：被测对象是正在使用 niceeval 的 coding agent，
@@ -13,6 +13,7 @@ import { cloudflareAccessHeaders, loadRepoEnv } from "./lib/env.ts";
 // process.env——CODEX_API_KEY 既是被测 codexAgent() 的鉴权（见 experiments/ 各版本配置），
 // 也是下面 judgeProvider 使用的鉴权变量，必须在两边真正用到之前就位。
 loadRepoEnv();
+assertNiceevalHome();
 
 export default defineConfig({
   // 本地开发默认失败挂起便于直连现场排查，CI 环境自动禁用

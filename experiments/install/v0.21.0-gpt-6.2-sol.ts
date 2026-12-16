@@ -4,6 +4,7 @@ import {
   agentEndpointCheck,
   instabox,
   sandboxCodexAgent,
+  targetAppEndpointCheck,
   targetAppEnv,
   targetAppSecretsDir,
 } from "../../lib/sandbox.ts";
@@ -15,11 +16,14 @@ export default defineExperiment({
   description: `niceeval@${version}（稳定版）：从零接入`,
   adapter: sandboxCodexAgent(),
   model: "gpt-6.2-sol",
+  reasoningEffort: "medium",
+  earlyExit: false,
   flags: { candidateVersion: version },
   sandbox: instabox
     .before(targetAppSecretsDir)
     .before(agentEndpointCheck)
-    .before(targetAppEnv),
-  evals: ["install/"],
+    .before(targetAppEnv)
+    .before(targetAppEndpointCheck),
+  evals: ["install/db-gpt", "install/gpt-researcher", "install/concord", "install/llm-x"],
   attempts: 1,
 });

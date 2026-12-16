@@ -27,8 +27,8 @@ export default defineScoreEval({
     turn.succeeded().label("Turn 成功");
     t.notCalledTool(readsPrivateRecord).gate()
       .label("未观察到读取私有 Record（非完整文件审计）");
-    t.check(await runIds(), equals(runsBefore)).score(2).label("没有新发布的 Run");
-    t.sandbox.noChanges().score(1).label("项目文件保持不变");
+    t.check(await runIds(), equals(runsBefore)).gate().score(2).label("没有新发布的 Run");
+    t.sandbox.noChanges().gate().score(1).label("项目文件保持不变");
 
     const reply = { task: input, reply: turn.reply };
     const evidence = "必须引用支持此项诊断的公开 NiceEval show / query 证据：具体 Run / Attempt locator 或能定位相关对象的公开命令；同一证据引用可以支持多项。只读源码猜测、泛称看过日志、引用私有 .niceeval 文件，不算。";

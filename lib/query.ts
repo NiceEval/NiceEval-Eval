@@ -233,3 +233,65 @@ export async function dryReuse(shell: Shell, experimentId: string, evalId: strin
   }
   return { exitCode: 0, total: plan.total, reused: plan.reused, locator: source?.source?.locator ?? null, verdict: source?.verdict ?? null };
 }
+
+export type PublishedMember = {
+  experimentId: string;
+  evalId: string;
+  locator: string | null;
+  verdict: string | null;
+};
+
+/**
+ * 按 Run 开始时间顺序聚合每个 (experimentId, evalId, ordinal) 槽位的最新公开成员。
+ * 未声明 behaviorRevision 的合法 Adapter 不会产生可沿用 current；后续失败或未发布成员不能被较早成功掩盖。
+ * 同时返回所有历史 Run 中去重后的实际 Attempt 标识集合（供预算核对）。
+ */
+export async function latestPublishedMembers(
+  shell: Shell,
+  runs: readonly { runId?: string; id?: string; experimentId?: string; startedAt: string | number }[],
+): Promise<{ attempts: PublishedMember[]; historicalAttemptCount: number }> {
+  const latestMembers = new Map<string, PublishedMember>();
+  const historicalAttempts = new Set<string>();
+  const orderedRuns = [...runs].sort((a, b) => {
+    const time = (run: { startedAt: string | number }) => {
+      const value = typeof run.startedAt === "number" ? run.startedAt : Date.parse(run.startedAt);
+      if (!Number.isFinite(value)) throw new Error("run.list 缺少有效 startedAt，无法确定最新结果");
+      return value;
+    };
+    return time(a) - time(b);
+  });
+  for (const run of orderedRuns) {
+    const id = run.runId ?? run.id;
+    if (typeof id !== "string") throw new Error("run.list 缺少 Run ID");
+    const experimentId = run.experimentId;
+    if (typeof experimentId !== "string") throw new Error("run.list 缺少 experimentId");
+    const doc = await query(shell, { kind: "run.get", runId: id });
+    if (!Array.isArray(doc?.run?.plannedAttempts)) {
+      throw new Error("run.get 缺少 plannedAttempts，无法读取运行成员");
+    }
+    for (const attempt of doc.run.plannedAttempts) {
+      const ordinal = attempt.attemptOrdinal ?? attempt.attempt;
+      if (typeof attempt.evalId !== "string" || !Number.isSafeInteger(ordinal)) {
+        throw new Error("run.get 缺少 Eval 或 Attempt ordinal，无法确定最新成员");
+      }
+      const memberKey = JSON.stringify([experimentId, attempt.evalId, ordinal]);
+      if (attempt.relation !== "reference" || !latestMembers.has(memberKey)) {
+        latestMembers.set(memberKey, {
+          experimentId,
+          evalId: attempt.evalId,
+          locator: attempt.publication?.attemptLocator ?? null,
+          verdict: attempt.verdict ?? attempt.publication?.verdict ?? null,
+        });
+      }
+      if (attempt.publication?.attemptId) {
+        historicalAttempts.add(attempt.publication.attemptId);
+      } else if (attempt.relation !== "reference") {
+        if (typeof attempt.plannedAttemptId !== "string") {
+          throw new Error("run.get 缺少 plannedAttemptId，无法核对预算");
+        }
+        historicalAttempts.add(`${id}:${attempt.plannedAttemptId}`);
+      }
+    }
+  }
+  return { attempts: [...latestMembers.values()], historicalAttemptCount: historicalAttempts.size };
+}

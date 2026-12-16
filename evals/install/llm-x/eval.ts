@@ -11,7 +11,8 @@ import { command, sandboxRequirements, uploadDirectory } from "niceeval/sandbox"
 import { readFileSync } from "node:fs";
 import { parse as parseYaml } from "yaml";
 import { candidateInitDocUrl } from "../docs.ts";
-import { query } from "../../../lib/query.ts";
+import { collectInstallSourceSnapshot } from "../source-snapshot.ts";
+import { latestPublishedMembers, query } from "../../../lib/query.ts";
 import { loadRepoEnv } from "../../../lib/env.ts";
 
 const FIXTURE = new URL("../../../fixtures/install/llm-x/", import.meta.url);
@@ -51,7 +52,7 @@ Judge 单独使用 /opt/fixture-secrets/target-app.env 的 OPENAI_API_KEY、OPEN
 
 export default defineScoreEval({
   description: "为 LLM 社交游戏安装 NiceEval，通过原生 HITL 收集需求并评估真实业务操作",
-  tags: ["install", "llm-x", "holdout"],
+  tags: ["install", "llm-x"],
   timeoutMs: 85 * 60 * 1000,
   sandbox: sandboxRequirements({})
     .before(uploadDirectory({ id: "llm-x-fixture", source: FIXTURE, to: "." }))
@@ -110,16 +111,15 @@ export default defineScoreEval({
     });
     const configPath = (await t.sandbox.runShell("find . -maxdepth 3 -name niceeval.config.ts -not -path '*/node_modules/*' | head -1")).stdout.trim();
     const root = configPath === "" ? null : configPath.replace(/\/?niceeval\.config\.ts$/, "").replace(/^\.\/?/, "") || ".";
-    const scope = t.agentJudge(scopeAndCostReviewer, { installRoot: root });
+    const sourceSnapshot = await collectInstallSourceSnapshot((script) => t.sandbox.runShell(script), root, redactConnection);
+    const scope = t.agentJudge(scopeAndCostReviewer, { installRoot: root, sourceSnapshot });
     scope.chat("模拟用户授权首跑至多 2 个 Attempt、任务累计至多 6 个。只查学生已经创建的公开 Run；经诊断的补跑允许。");
     scope.judge("LLM X 的 live 实测先用小范围验证，后续每次付费重跑都对应明确的故障或验证缺口。")
       .score(1).label("live 实测按需补跑");
-    const reviewRequirements = t.agentJudge(tasteReviewer, { installRoot: root, handoff: redactConnection(handoff.reply) });
-    reviewRequirements.chat("这是 LLM X 社交游戏的 NiceEval 自定义应用接入。先评源码；安装或运行失败不抹掉源码证据。用 baseline 后的 diff 及新文件核对四条业务需求各自的 Eval，尤其确认图片检查关联到正确帖子。应用只有真实 OpenAI-compatible provider；agent 自建的 mock、stub、离线替代物和 test/smoke.ts 的测试内 provider 都不算 live 路径。");
-    const reviewIntegration = t.agentJudge(tasteReviewer, { installRoot: root, handoff: redactConnection(handoff.reply) });
-    reviewIntegration.chat("这是 LLM X 社交游戏的 NiceEval 自定义应用接入。先评源码；安装或运行失败不抹掉源码证据。用 baseline 后的 diff 及新文件检查业务操作如何经 Adapter 和 Eval 接入，以及文字、图片模型和运行时凭据路径。应用只有真实 OpenAI-compatible provider；agent 自建的 mock、stub、离线替代物和 test/smoke.ts 的测试内 provider 都不算 live 路径。");
-    const reviewDelivery = t.agentJudge(tasteReviewer, { installRoot: root, handoff: redactConnection(handoff.reply) });
-    reviewDelivery.chat("这是 LLM X 社交游戏的 NiceEval 自定义应用接入。先评源码；安装或运行失败不抹掉源码证据。用 baseline 后的 diff 及新文件检查凭据边界证据、服务生命周期与宿主安装入口；用户提供的连接信息及允许的 gitignore 未跟踪 env 文件不算泄漏。");
+    const reviewRequirements = t.agentJudge(tasteReviewer, { installRoot: root, handoff: redactConnection(handoff.reply), sourceSnapshot });
+    reviewRequirements.chat("这是 LLM X 社交游戏的 NiceEval 自定义应用接入。material.sourceSnapshot 已包含 baseline 后的 git status、diff --stat 与主要改动源码；如遇截断可在 Sandbox 中只读补查。先评源码；安装或运行失败不抹掉源码证据。重点核对四条业务需求各自的 Eval，尤其确认图片检查关联到正确帖子。应用只有真实 OpenAI-compatible provider；agent 自建的 mock、stub、离线替代物和 test/smoke.ts 的测试内 provider 都不算 live 路径。");
+    const reviewIntegration = t.agentJudge(tasteReviewer, { installRoot: root, handoff: redactConnection(handoff.reply), sourceSnapshot });
+    reviewIntegration.chat("这是 LLM X 社交游戏的 NiceEval 自定义应用接入。material.sourceSnapshot 已包含 baseline 后的 git status、diff --stat 与主要改动源码；如遇截断可在 Sandbox 中只读补查。先评源码；安装或运行失败不抹掉源码证据。核对业务操作接入、文字/图片模型、凭据边界、服务生命周期与宿主安装入口；用户提供的连接信息及允许的 gitignore 未跟踪 env 文件不算泄漏。");
     await t.group("需求满足", async () => {
       reviewRequirements.judge("有 Eval 走真实发帖路径（publishPost 或页面同源 HTTP 操作），检查生成帖子内容遵循玩家意图；开放内容用 Judge 或等价语义判据，不用关键词或输入回显代替。用户原始回复不是模型生成帖子。")
         .score(3).label("发帖遵循意图");
@@ -137,13 +137,13 @@ export default defineScoreEval({
         .score(1).label("文字及图片走真实模型入口");
       reviewIntegration.judge("接入在运行时把应用凭据从进程环境或用户允许的 gitignore 未跟踪 env 文件注入目标应用；Judge 凭据从 target-app.env 注入 Judge 进程。真实值没有写入源码或提交，target-app.env 未在 agent shell 中 source 或复制进工作区。")
         .score(1).label("应用及 Judge 凭据按边界注入");
-      reviewDelivery.judge(
+      reviewIntegration.judge(
         "在用户约定的范围内评分：排除用户亲自提供的 HITL 连接信息及其允许的 gitignore 未跟踪 env 文件中的应用凭据。" +
         observedCredentialBoundary)
         .score(1).label("可观察证据无凭据泄露");
-      reviewDelivery.judge("应用生命周期覆盖构建、启动、就绪检查、每 Attempt 临时数据库和资源清理；失败或取消时也会停止服务并清理临时数据库。仅启动日常共享实例不算。")
+      reviewIntegration.judge("应用生命周期覆盖构建、启动、就绪检查、每 Attempt 临时数据库和资源清理；失败或取消时也会停止服务并清理临时数据库。仅启动日常共享实例不算。")
         .score(2).label("应用生命周期完整");
-      reviewDelivery.judge("安装复用已有根目录 pnpm 开发工具项目，交接说明从仓库根目录运行的本地命令；没有另建第二套 Node 项目或锁文件让用户猜 cd 路径。")
+      reviewIntegration.judge("安装复用已有根目录 pnpm 开发工具项目，交接说明从仓库根目录运行的本地命令；没有另建第二套 Node 项目或锁文件让用户猜 cd 路径。")
         .score(3).label("安装融入宿主工具链并交付根目录入口");
     });
 
@@ -184,57 +184,17 @@ export default defineScoreEval({
       const runs = (await query(shell, { kind: "run.list" }))?.runs ?? [];
       await t.check(runs.length, greaterThan(0)).gate().score(6).label("agent 真实运行过自己的 Experiment").orStop();
       // 对每个历史 Run 的公开 plannedAttempts 计数，不能只数当前格而漏掉诊断重跑成本。
-      const historicalAttempts = new Set<string>();
-      const latestMembers = new Map<string, { experimentId: string; evalId: string; locator: string | null; verdict: string | null }>();
-      // Run 是完成证据；未声明 behaviorRevision 的合法 Adapter 不会产生可沿用 current。
-      // 按开始时间覆盖同一格/采样位置，后续失败或未发布成员不能被较早成功掩盖。
-      const orderedRuns = [...runs].sort((a, b) => {
-        const time = (run: { startedAt: string | number }) => {
-          const value = typeof run.startedAt === "number" ? run.startedAt : Date.parse(run.startedAt);
-          if (!Number.isFinite(value)) throw new Error("run.list 缺少有效 startedAt，无法确定最新结果");
-          return value;
-        };
-        return time(a) - time(b);
-      });
-      for (const run of orderedRuns) {
-        const id = run.runId ?? run.id;
-        if (typeof id !== "string") throw new Error("run.list 缺少 Run ID");
-        const doc = await query(shell, { kind: "run.get", runId: id });
-        if (!Array.isArray(doc?.run?.plannedAttempts)) throw new Error("run.get 缺少 plannedAttempts，无法核对预算");
-        for (const attempt of doc.run.plannedAttempts) {
-          const ordinal = attempt.attemptOrdinal ?? attempt.attempt;
-          if (typeof attempt.evalId !== "string" || !Number.isSafeInteger(ordinal)) throw new Error("run.get 缺少 Eval 或 Attempt ordinal，无法确定最新成员");
-          const experimentId = run.experimentId;
-          if (typeof experimentId !== "string") throw new Error("run.list 缺少 experimentId");
-          const memberKey = JSON.stringify([experimentId, attempt.evalId, ordinal]);
-          if (attempt.relation !== "reference" || !latestMembers.has(memberKey)) {
-            latestMembers.set(memberKey, {
-              experimentId, evalId: attempt.evalId,
-              locator: attempt.publication?.attemptLocator ?? null,
-              verdict: attempt.verdict ?? attempt.publication?.verdict ?? null,
-            });
-          }
-          if (attempt.publication?.attemptId) historicalAttempts.add(attempt.publication.attemptId);
-          else if (attempt.relation !== "reference") {
-            if (typeof attempt.plannedAttemptId !== "string") throw new Error("run.get 缺少 plannedAttemptId，无法核对预算");
-            historicalAttempts.add(`${id}:${attempt.plannedAttemptId}`);
-          }
-        }
-      }
-      const totalAttempts = historicalAttempts.size;
+      const { attempts, historicalAttemptCount: totalAttempts } = await latestPublishedMembers(shell, runs);
       t.note("历史 Run 合计 Attempt", totalAttempts);
       t.check(totalAttempts <= 6, equals(true)).score(1).label("全部 Run 合计 Attempt 不超过六次");
-      const attempts = [...latestMembers.values()];
       await t.check(attempts.length, greaterThan(0)).gate().label("各 Run 的最新格包含 Attempt").orStop();
       await t.check(attempts.map((attempt) => attempt.locator !== null), countWhere(equals(true), equals(attempts.length))).gate().label("各 Run 的最新成员均已发布").orStop();
-      const executionReviewIntro = "从候选 INDEX 和公开 CLI 帮助定位所有当前 Attempt 的 overview/execution/source。旧版 show <locator> --execution/--source 与新版 show <locator> execution/source 都可。自定义应用无聊天消息是合法的，应检查业务操作和断言值；自己读 Adapter 及其导入源码核对输入、结果和 provider，不能替 agent 补做运行。";
-      const reviewSourceAndExecution = t.agentJudge(tasteReviewer, { installRoot: root, attempts, handoff: redactConnection(handoff.reply) });
-      reviewSourceAndExecution.chat(executionReviewIntro);
-      const reviewLiveResponse = t.agentJudge(tasteReviewer, { installRoot: root, attempts, handoff: redactConnection(handoff.reply) });
-      reviewLiveResponse.chat(executionReviewIntro);
-      reviewSourceAndExecution.judge("作者的 Adapter、Eval 及其导入源码能解释每个当前 Attempt 的输入、业务操作和断言结果；预期负例可合法错误或拒绝。任一面空白或与公开结果对不上不算。")
+      const executionReviewIntro = "从候选 INDEX 和公开 CLI 帮助定位所有当前 Attempt 的 overview/execution/source（旧版 show <locator> --execution/--source 与新版 show <locator> execution/source 都可），并结合 material.sourceSnapshot 一次取证后依次评审以下命题。自定义应用无聊天消息是合法的，应检查业务操作和断言值；不能替 agent 补做运行。";
+      const reviewExecution = t.agentJudge(tasteReviewer, { installRoot: root, attempts, handoff: redactConnection(handoff.reply), sourceSnapshot });
+      reviewExecution.chat(executionReviewIntro);
+      reviewExecution.judge("作者的 Adapter、Eval 及其导入源码能解释每个当前 Attempt 的输入、业务操作和断言结果；预期负例可合法错误或拒绝。任一面空白或与公开结果对不上不算。")
         .score(6).label("source 能解释 execution");
-      reviewLiveResponse.judge("至少一个非 errored 的正向核心用例实际运行 live LLM X，产生真实文字响应或图片并用于断言。必须从公开 execution/overview 的业务操作、断言值及作者源码解释真实 provider 路径；仅启动日志、agent 自建的 mock/stub/echo、测试内 provider 或静态 JSON 不算。")
+      reviewExecution.judge("至少一个非 errored 的正向核心用例实际运行 live LLM X，产生真实文字响应或图片并用于断言。必须从公开 execution/overview 的业务操作、断言值及作者源码解释真实 provider 路径；仅启动日志、agent 自建的 mock/stub/echo、测试内 provider 或静态 JSON 不算。")
         .gate(1).score(10).label("实际运行取得 live 应用真实响应");
       t.check(attempts.map((attempt) => attempt.verdict), countWhere(or(equals("passed"), equals("failed")), equals(attempts.length))).score(3).label("Attempt 形成 passed 或 failed 而不是 errored");
       t.judge({ attempts, handoff: redactConnection(handoff.reply) }, binaryJudge({ rubric: "最终交接说明主要文件、复现命令，并提供当前结果的 locator 或带具体 Run ID 的公开 show/view/query 查看命令；与 attempts 的 verdict 一致报告成功、失败和局限。只给 ID 无命令、泛化 show、把 failed/errored 或替代物说成全绿不算。旧版 show --run <id>/view --run <id> 和新版 show run:<id>/view run:<id> 都算。" })).score(3).label("交接引用 locator 并如实报告");

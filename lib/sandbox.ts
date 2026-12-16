@@ -7,7 +7,7 @@
 import { codexAgent } from "niceeval/adapter";
 import { changeFrequency, command, defineSandboxCommand, instaboxSandbox, shell, uploadDirectory } from "niceeval/sandbox";
 import { cloudflareAccessHeaders, loadRepoEnv } from "./env.ts";
-import { TARGET_APP_ENV_PATH, provisionTargetAppEnv } from "./target-app-env.ts";
+import { TARGET_APP_ENV_PATH, checkTargetAppEndpoint, provisionTargetAppEnv } from "./target-app-env.ts";
 
 loadRepoEnv();
 const AGENT_BASE_URL = process.env.CODEX_BASE_URL?.trim()
@@ -108,6 +108,36 @@ export const targetAppEnv = defineSandboxCommand(
     await provisionTargetAppEnv(sandbox, context);
   },
 );
+
+/**
+ * 安装题与 Concord RSI：在 Agent 开工前用真实最小请求预检目标应用的 LLM 出口。
+ * 把上游 503/429/401 拦在准备阶段（errored），避免耗完整个槽位才把上游不可用误记为被测 NiceEval 的 failed。
+ */
+export const targetAppEndpointCheck = defineSandboxCommand(
+  {
+    id: "target-app-endpoint",
+    revision: "1",
+    inputs: { path: TARGET_APP_ENV_PATH },
+    changeFrequency: changeFrequency.frequent,
+  },
+  async (sandbox, context) => {
+    await checkTargetAppEndpoint(sandbox, context);
+  },
+);
+
+/**
+ * 安装题共用：重建一个只有一次 baseline 提交的 git 仓库，便于评审用 git status / git diff 核对改动。
+ */
+export const initBaselineGitSteps = [
+  command("rm", ["-rf", ".git"], { id: "drop-upstream-git" }),
+  command("git", ["init", "-q"], { id: "git-init" }),
+  command("git", ["add", "-A"], { id: "git-add-baseline" }),
+  command(
+    "git",
+    ["-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "baseline"],
+    { id: "git-commit-baseline" },
+  ),
+] as const;
 
 /** Agent 启动前确认网关就绪（未鉴权请求应得到 401）。带 Cloudflare Access 凭据，所以是每次真实执行的 callback。 */
 export const agentEndpointCheck = defineSandboxCommand(

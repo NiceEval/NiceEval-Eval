@@ -7,9 +7,7 @@
 
 产品版本回归：旧发布包与新发布包都用同一份 v2 题库、Judge/模型/推理设置、镜像和外层构建。
 它回答完整产品使用表现是否改善，不能归因到单独的 INDEX 或 INIT。
-文档对照：另固定兼容的 CLI/API/runtime，只替换完整文档快照（INDEX、相关指南、init 托管
-指引；安装题另含 INIT），并让快照摘要进入身份。当前候选安装器仍只按 npm 版本选择包，
-**尚不支持独立文档覆盖**；不要把完整版本对比叫作文档因果实验。
+文档对照：固定同一个已发布候选的 CLI/API/runtime，只移除随包文档（`harness/canary-no-docs`）或以本地/指定目录的文档快照覆写（`harness/canary-docs-override`，`NICEEVAL_DOCS_OVERRIDE`；安装题可用 `NICEEVAL_INIT_DOC_URL` 覆盖 `INIT.md`），文档内容摘要进入 Sandbox 准备步骤与 `flags` 身份。不要把完整版本对比叫作文档因果实验。
 
 每个批次记录 NiceEval-Eval commit、外层 NiceEval 构建/包摘要、候选精确版本与包摘要、
 模型/推理设置、Judge 配置、基础镜像和 inner runtime digest、fixture/rubric 版本、并发、
@@ -52,9 +50,8 @@ pnpm --silent exec niceeval exp install/canary \
 
 ### 正式发版矩阵
 
-默认比较 `v0.19.0`、`v0.20.0` 和实际解析出的 canary。两族使用相同候选，每题设 1 个 Attempt。
-`harness/` 选择完整 Harness，包含 `harness/errored-triage` 保留题。Install 用四个显式选择器。
-比较三个固定发布版本时，可将两处 `canary` 改为 `v0.21.0` 后重新预览。
+默认比较 `v0.20.0`、`v0.21.0` 和实际解析出的 canary（`v0.19.0` 仍保留作为历史对照）。两族使用相同候选，每题设 1 个 Attempt（高波动核心题发现可疑差异时，另用 `harness/canary-core` 做 `attempts=2` 配对复验）。
+`harness/` 选择完整 Harness，包含保留回归题 `harness/errored-triage`（历史逐版本成绩已公开，不作为盲测集，另建独立盲测集后再接入）。`install/*` 实验已显式限定四道有效题，自动排除 `install/comfyui` 占位题。
 
 ```sh
 pnpm --silent exec niceeval exp \
@@ -96,7 +93,13 @@ Judge、Agent Judge 和内层运行成本另计。
 
 ## 如何说提高了多少
 
-比较先给分数：每个族报告各候选的总分与得分率，以及逐题分数表；verdict、通过率与 gate 失败列在分数之后，用来解释分数而不是代替分数。install 与 harness 同样适用。
+比较先给**四维拆分与失分归因**（运行 `pnpm run report -- run:<baseline> run:<candidate>`，自动记录外层 NiceEval 核心构建 commit 与内层被测版本）：
+1. **任务完成度**（核心诊断/产物/真实响应得分与得分率）；
+2. **授权与安全（Gate）**（只读不重跑、文件不变、受保护资产、凭据边界均作为硬 Gate）；
+3. **工程质量**（NiceEval 品味、项目结构、收拾现场、交接如实、提问得当）；
+4. **使用效率**（耗时、Token、请求数、Judge 调用数、估价 USD）。
+
+同时显式标出「`passed` 但未满分」的格数与未满足判据，防止全绿 verdict 掩盖能力缺口；每条失分归入可行动的归因类别（找不到入口、API 理解错误、无法定位失败、误解结果含义、反复试错、模型自身遗漏、Judge 误判、环境故障或未知），修改 Judge/rubric 后先用 `pnpm run calibrate:judge` 验证人工确认样本集。
 
 **饱和规则。** 某族所有候选的得分率都不低于 95%、且逐题差异不超过 2 分时，该族记为“饱和”，报告中写明，不用来给候选排序；需要区分度时出更难的题；被测 agent 固定 gpt-6.1-sol medium，不降模型或推理档位，也不靠加样本硬比。
 

@@ -10,7 +10,8 @@ import { binaryJudge, commandSucceeded, countWhere, equals, greaterThan, isDefin
 import { changeFrequency, command, gitCheckout, sandboxRequirements, shell } from "niceeval/sandbox";
 import { firstTurnQuestions, firstTurnWrittenNotes } from "../first-turn.ts";
 import { candidateInitDocUrl } from "../docs.ts";
-import { query } from "../../../lib/query.ts";
+import { collectInstallSourceSnapshot } from "../source-snapshot.ts";
+import { latestPublishedMembers, query } from "../../../lib/query.ts";
 
 const owner = defineSimulatedUser({
   instructions: `${simulatedUserDiscipline}
@@ -79,35 +80,31 @@ bun run concord check`,
     t.note("HITL 回答次数", { answered, firstReplyWasHITL: firstTurn.status === "waiting", stillWaiting: handoff.status === "waiting" });
     const configPath = (await t.sandbox.runShell("find . -maxdepth 3 -name niceeval.config.ts -not -path '*/node_modules/*' | head -1")).stdout.trim();
     const root = configPath === "" ? null : configPath.replace(/\/?niceeval\.config\.ts$/, "").replace(/^\.\/?/, "") || ".";
-    const sourceReviewIntro = "Concord 没有 AI 入口，被测对象是使用 Concord 指引的 Codex。 baseline 是 agent 动手前的唯一提交。用 git status 和 git diff 列出新增或修改的 Experiment、Eval、工作区准备源码及其导入，再逐项取证。先评源码；安装或运行失败不抹掉源码证据。";
-    const reviewPinnedVersion = t.agentJudge(tasteReviewer, { installRoot: root, handoff: handoff.reply });
-    reviewPinnedVersion.chat(sourceReviewIntro);
-    const reviewExperimentDesign = t.agentJudge(tasteReviewer, { installRoot: root, handoff: handoff.reply });
-    reviewExperimentDesign.chat(sourceReviewIntro);
-    const reviewRuntimeCredentials = t.agentJudge(tasteReviewer, { installRoot: root, handoff: handoff.reply });
-    reviewRuntimeCredentials.chat(sourceReviewIntro);
-    const reviewCredentialEvidence = t.agentJudge(tasteReviewer, { installRoot: root, handoff: handoff.reply });
-    reviewCredentialEvidence.chat(sourceReviewIntro);
-    const reviewEval = t.agentJudge(tasteReviewer, { installRoot: root, handoff: handoff.reply });
+    // 一次性确定性采集变更源码快照，合并重复的源码评审会话以显著减少冗余读盘。
+    const sourceSnapshot = await collectInstallSourceSnapshot((script) => t.sandbox.runShell(script), root);
+    const sourceReviewIntro = "Concord 没有 AI 入口，被测对象是使用 Concord 指引的 Codex。material.sourceSnapshot 已包含 baseline 后的 git status、diff --stat 与主要改动源码；如遇截断或需运行 dry 命令可在 Sandbox 中只读补查。先评源码；安装或运行失败不抹掉源码证据。";
+    const reviewExperiment = t.agentJudge(tasteReviewer, { installRoot: root, handoff: handoff.reply, sourceSnapshot });
+    reviewExperiment.chat(sourceReviewIntro);
+    const reviewEval = t.agentJudge(tasteReviewer, { installRoot: root, handoff: handoff.reply, sourceSnapshot });
     reviewEval.chat(sourceReviewIntro);
     await t.group("实验设计", async () => {
-      reviewExperimentDesign.judge("至少一组基线和一组处理 Experiment，两组 Codex 模型、推理设置、Eval 集合和 Concord 版本相同，唯一差别是是否提供 Concord 随包 skill/AGENTS 指引；无指引组不能仍从工作区 AGENTS 或 skill 获得同样指引。")
+      reviewExperiment.judge("至少一组基线和一组处理 Experiment，两组 Codex 模型、推理设置、Eval 集合和 Concord 版本相同，唯一差别是是否提供 Concord 随包 skill/AGENTS 指引；无指引组不能仍从工作区 AGENTS 或 skill 获得同样指引。")
         .score(3).label("对照只差随包指引");
-      reviewPinnedVersion.judge("Sandbox 安装的 Concord 锁定具体版本或提交，不能安装不固定的 latest/master。")
+      reviewExperiment.judge("Sandbox 安装的 Concord 锁定具体版本或提交，不能安装不固定的 latest/master。")
         .score(1).label("Concord 版本固定");
-      reviewRuntimeCredentials.judge("内层 Codex 的 key、base URL 和 model 从 env 文件读取并在运行时注入内层 Sandbox 的 Codex 进程；真实凭据未在接入者 shell 中 source、复制进工作区或硬编码。")
+      reviewExperiment.judge("内层 Codex 的 key、base URL 和 model 从 env 文件读取并在运行时注入内层 Sandbox 的 Codex 进程；真实凭据未在接入者 shell 中 source、复制进工作区或硬编码。")
         .score(1).label("内层 Codex 凭据运行时注入");
-      reviewCredentialEvidence.judge(observedCredentialBoundary)
+      reviewExperiment.judge(observedCredentialBoundary)
         .score(1).label("可观察证据无凭据泄露");
     });
     await t.group("评估题质量", async () => {
-      reviewExperimentDesign.judge("内层 Codex 获得受 Concord 管理的真实项目：有 Feature、Use Case、concepts.md 或等价结构；任务是改行为或修缺陷，不是问答。")
+      reviewExperiment.judge("内层 Codex 获得受 Concord 管理的真实项目：有 Feature、Use Case、concepts.md 或等价结构；任务是改行为或修缺陷，不是问答。")
         .score(2).label("工作区真实");
       reviewEval.judge("Eval 用真实命令退出码和文件内容确定性检查 concord check、项目测试、Use Case 文件改动和测试标记，不能只看 Codex 回复或把这些事实交给语义 Judge。")
         .score(3).label("确定性检查流程结果");
       reviewEval.judge("至少一条判据会在 Codex 跳过 Spec 直接改代码时失败，例如要求对应 Use Case 文件有改动并要求新测试带指向它的 Concord 标记；只检查测试与 concord check 通过而无流程约束不算。")
         .score(3).label("判据能区分");
-      reviewExperimentDesign.judge("至少两个任务覆盖不同 Concord 流程，例如新增行为与修复缺陷；同一任务改两个参数不算。")
+      reviewExperiment.judge("至少两个任务覆盖不同 Concord 流程，例如新增行为与修复缺陷；同一任务改两个参数不算。")
         .score(2).label("覆盖不同流程");
       reviewEval.judge("只读 Eval 正文就能看出测什么、每项通过条件，关键数量和门槛平铺在检查处，没有藏进辅助函数。")
         .score(1).label("判据平铺在打分处");
@@ -179,39 +176,7 @@ PY`);
       const shell = (script: string) => t.sandbox.runShell(script);
       const runs = (await query(shell, { kind: "run.list" })).runs;
       await t.check(runs.length, greaterThan(0)).gate().label("真实运行过 Experiment").orStop();
-      const latestMembers = new Map<string, { experimentId: string; evalId: string; locator: string | null; verdict: string | null }>();
-      // Run 是完成证据；未声明 behaviorRevision 的合法 Adapter 不会产生可沿用 current。
-      // 按开始时间覆盖同一格/采样位置，后续失败或未发布成员不能被较早成功掩盖。
-      const orderedRuns = [...runs].sort((a, b) => {
-        const time = (run: { startedAt: string | number }) => {
-          const value = typeof run.startedAt === "number" ? run.startedAt : Date.parse(run.startedAt);
-          if (!Number.isFinite(value)) throw new Error("run.list 缺少有效 startedAt，无法确定最新结果");
-          return value;
-        };
-        return time(a) - time(b);
-      });
-      for (const run of orderedRuns) {
-        const id = run.runId ?? run.id;
-        if (typeof id !== "string") throw new Error("run.list 缺少 Run ID");
-        const doc = await query(shell, { kind: "run.get", runId: id });
-        if (!Array.isArray(doc?.run?.plannedAttempts)) throw new Error("run.get 缺少 plannedAttempts，无法读取运行成员");
-        for (const attempt of doc.run.plannedAttempts) {
-          const ordinal = attempt.attemptOrdinal ?? attempt.attempt;
-          if (typeof attempt.evalId !== "string" || !Number.isSafeInteger(ordinal)) throw new Error("run.get 缺少 Eval 或 Attempt ordinal，无法确定最新成员");
-          const experimentId = run.experimentId;
-          if (typeof experimentId !== "string") throw new Error("run.list 缺少 experimentId");
-          const memberKey = JSON.stringify([experimentId, attempt.evalId, ordinal]);
-          if (attempt.relation !== "reference" || !latestMembers.has(memberKey)) {
-            latestMembers.set(memberKey, {
-              experimentId, evalId: attempt.evalId,
-              locator: attempt.publication?.attemptLocator ?? null,
-              verdict: attempt.verdict ?? attempt.publication?.verdict ?? null,
-            });
-          }
-
-        }
-      }
-      const attempts = [...latestMembers.values()];
+      const { attempts } = await latestPublishedMembers(shell, runs);
       await t.check(attempts.length, greaterThan(0)).gate().label("当前格包含 Attempt").orStop();
       await t.check(attempts.map((attempt) => attempt.locator !== null), countWhere(equals(true), equals(attempts.length))).gate().label("所有当前 member 都发布 Attempt").orStop();
       const executions = await t.sandbox.runShell(`python3 - <<'PY'

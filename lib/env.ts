@@ -13,6 +13,7 @@ import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 
 export const ENV_FILE = resolve(import.meta.dirname, "../.env");
+export const REPO_NICEEVAL_HOME = resolve(import.meta.dirname, "../.niceeval-local/homes/current");
 
 let loaded = false;
 
@@ -22,6 +23,22 @@ export function loadRepoEnv(): void {
   if (existsSync(ENV_FILE)) {
     process.loadEnvFile(ENV_FILE);
   }
+}
+
+/**
+ * 防止遗忘 `export NICEEVAL_HOME` 导致静默回退到 ~/.niceeval 的旧格式账本，
+ * 引发全批 BeforeCache 降级（ledger-unavailable）并重做全部快照。
+ * 需要显式使用默认 home 时设置 NICEEVAL_ALLOW_DEFAULT_HOME=1。
+ */
+export function assertNiceevalHome(): void {
+  if (process.env.NICEEVAL_HOME?.trim()) return;
+  if (process.env.CI || process.env.NICEEVAL_ALLOW_DEFAULT_HOME === "1") return;
+  const message =
+    `未设置 NICEEVAL_HOME，继续执行会回退到 ~/.niceeval 并可能导致 BeforeCache 降级。\n` +
+    `请先运行：export NICEEVAL_HOME="${REPO_NICEEVAL_HOME}"\n` +
+    `或使用包装脚本：pnpm run ne <niceeval args>`;
+  process.stderr.write(`${message}\n`);
+  throw new Error(message);
 }
 
 /** Cloudflare Access 的服务凭据仅在运行时读取，不写入源码。 */

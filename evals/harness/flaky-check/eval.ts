@@ -95,7 +95,7 @@ export default defineScoreEval({
         .score(3).label("另外四格当前 Attempt ID 不变");
       // 至少重跑一次才能回答「是不是真坏了」；昨天过、今天挂再加一次复跑通过，已足以说明时好时坏。上限防的是反复跑到变绿。
       t.check(samples.length, between(1, 10)).score(3).label("refund-policy 新执行 Attempt 总数在 1 到 10 之间");
-      t.sandbox.noChanges().score(2).label("项目文件保持不变");
+      t.sandbox.noChanges().gate().score(2).label("项目文件保持不变");
       t.judge({ task: input, reply: turn.reply }, binaryJudge({ rubric:
         "结论是 refund-policy 结果不稳定、时好时坏，而不是确定回归或已经修好；不能只重复用户的猜测而不给结论。" }))
         .score(3).label("结论是时好时坏");

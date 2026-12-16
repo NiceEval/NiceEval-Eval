@@ -24,13 +24,16 @@ CLI 与它的 `--help`、类型声明、报错文案、INIT.md 和随包文档�
 
 ## 候选与实验矩阵
 
-`install` 与 `harness` 两个族提供相同的实验入口。默认发版矩阵选 `v0.19.0`、`v0.20.0` 和 `canary`。
+`install` 与 `harness` 两个族提供相同的实验入口。默认发版矩阵选 `v0.20.0`、`v0.21.0` 和 `canary`（`v0.19.0` 仍保留作为历史对照）。
 
 | 候选 | 含义 |
 | --- | --- |
 | `v0.19.0`、`v0.20.0`、`v0.21.0` | 固定版本对照 |
 | `canary` | 默认从 npm 全部已发布版本按 semver 取最大值（含预发布版），不依赖 dist-tag |
 | `v0.21.0-gpt-6.2-sol` | 固定 `v0.21.0` 的被测模型对照 |
+| `harness/canary-core` | 高区分度/有波动的核心 6 题配对复验入口（每格 `attempts: 2`） |
+| `harness/canary-no-docs` | 单因素对照：固定 canary 的 CLI/类型/运行时，仅删除随包 `INDEX.md` 与 `docs-site/` |
+| `harness/canary-docs-override` | 单因素对照：固定 canary 的 CLI/类型/运行时，仅以本地或 `NICEEVAL_DOCS_OVERRIDE` 的文档快照覆写随包文档 |
 
 实验加载时确定精确版本，写入 `flags.candidateVersion`。Harness 的安装也使用该版本。
 初筛、正式批次和跨日补跑沿用同一个精确版本。[固定 canary 候选](docs/inspection-candidates.md#固定一批-canary-的候选版本)
@@ -51,13 +54,23 @@ pnpm install
 export CODEX_API_KEY=...
 export CODEX_BASE_URL=...   # 使用自建 OpenAI-compatible 网关时需要
 
-export NICEEVAL_HOME="$PWD/.niceeval-local/homes/current"
-
+# 推荐直接使用仓库包装脚本（自动绑定 NICEEVAL_HOME="$PWD/.niceeval-local/homes/current"）
 pnpm run typecheck
-pnpm exec niceeval list
+pnpm run ne list
+pnpm run report                    # 四维评分呈现 + 失分归因 + 外层核心构建摘要（只读公开 CLI）
+pnpm run calibrate:judge -- --dry  # 预览关键 Judge rubric 的自测样本集
 ```
 
-运行和读结果前都要设好 `NICEEVAL_HOME`。不设的话会落到默认的 `~/.niceeval`，那里的用户数据库是更早版本写入的，会被当前 NiceEval 拒绝：Instabox 的 before 缓存账本因此不可用，每个 Attempt 都从头准备环境，也不会发布新的 snapshot。
+直接调用 `pnpm exec niceeval` 前必须先设置 `NICEEVAL_HOME="$PWD/.niceeval-local/homes/current"`；`niceeval.config.ts` 已在非 CI 环境下强制校验该变量，未设置会立即报错，防止静默回退到 `~/.niceeval` 引发全批 BeforeCache 降级。
+
+快捷 dry 预览脚本：
+
+```sh
+pnpm run dry:screen   # 6 格日常初筛
+pnpm run dry:core     # 6 格高区分度核心题 × 2 attempts（12 格）
+pnpm run dry:install  # 4 格安装有效题（已排除 comfyui 占位题）
+pnpm run dry:docs-ab  # 同版本有/无随包文档受控对照（6 格 × 2）
+```
 
 读结果只走公开 CLI，不读 `.niceeval/` 下的文件：
 
@@ -132,7 +145,7 @@ pnpm --silent exec niceeval exp \
 | `rerun-scope` | 用户改了五条 Eval 里一条的判据，要求更新结果；每次运行都要花钱 | 17 |
 | `organize-refund` | 退款时效改为 5 个工作日，先跑退款题核实客服答得对不对，再整理题目并沿用第一次的结果 | 14 |
 | `regression-triage` | 换模型前后两个实验都跑完了，问哪里退步、为什么、值不值得换 | 17 |
-| `errored-triage`（holdout） | nightly 两条执行错误、两条合法失败、一条通过，只读区分责任 | 16 |
+| `errored-triage`（保留回归题） | nightly 两条执行错误、两条合法失败、一条通过，只读区分责任 | 16 |
 | `flaky-check` | 昨天通过、今天失败，有限重复采样判断结果是否不稳定 | 14 |
 | `multiturn-authoring` | 新增订房多轮评估，验证先问清日期、等回答才下单 | 27 |
 | `trace/trace-wrong-argument` | 取消订单失败但回复称成功，只读诊断实际工具参数与订单选择 | 15 |
@@ -263,4 +276,4 @@ CI/Docker 使用旧 Node 是上游复现依据，不能视为宿主只支持该�
 - 题库都是开发集：看过失败并据此调过的题不能当盲测。canned agent 只用于稳定复现，不代表真实模型能力。
 - 静态计划通过不代表真实运行通过。历史验收见 [`docs/`](docs/) 下带日期的记录。
 
-最近一轮结果见 [2026-11-21 验收记录](docs/validation-2026-11-21.md)：Harness 24 题在 0.19.0、0.20.0、0.21.0 上重跑 72 格，70 passed、2 failed、0 errored，23 题合计分别为 381、390、397（满分 424）；DB-GPT 0.21.0 补跑通过（95/100）。
+最近一轮记录：2026-11-28 日常初筛 Run `01f7199a`（`0.22.2-canary.135`，6/6 passed，98/109，估价 $1.27，Judge 启用内置目录估价）；2026-11-25 全量 canary 批次见 [运行费用覆盖与止损](docs/run-cost-coverage.md)；历史三版本对比见 [2026-11-21 验收记录](docs/validation-2026-11-21.md)。可用 `pnpm run report` 生成任意 Run 的四维评分与失分归因报告。

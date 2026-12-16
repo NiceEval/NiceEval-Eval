@@ -2,8 +2,13 @@
  * 两道安装题共用的文档地址事实。只列地址，是否计分由各题 eval.ts 决定。
  */
 
-/** 候选版本发布时的 INIT.md（按 tag 存档），题面让 agent 读这一份。 */
+/**
+ * 候选版本发布时的 INIT.md（按 tag 存档），题面让 agent 读这一份。
+ * 受控 INIT 对照实验可通过 NICEEVAL_INIT_DOC_URL 覆盖（例如指向特定 commit 或 PR 的 raw INIT.md）。
+ */
 export function candidateInitDocUrl(version: string): string {
+  const override = process.env.NICEEVAL_INIT_DOC_URL?.trim();
+  if (override) return override;
   return `https://raw.githubusercontent.com/NiceEval/NiceEval/v${version}/INIT.md`;
 }
 
