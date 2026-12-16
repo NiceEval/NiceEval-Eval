@@ -14,7 +14,8 @@
     "dry:screen": "NICEEVAL_HOME=\"$PWD/.niceeval-local/homes/current\" niceeval exp harness/codex harness/workflow/organize-refund harness/triage/triage-at-scale harness/authoring/tool-guard harness/trace/token-spike harness/workflow/regex-log harness/workflow/regex-log-authorized --no-pause --dry --json",
     "dry:core": "NICEEVAL_HOME=\"$PWD/.niceeval-local/homes/current\" niceeval exp harness/ablation/codex-core --no-pause --dry --json",
     "dry:install": "NICEEVAL_HOME=\"$PWD/.niceeval-local/homes/current\" niceeval exp install/codex --no-pause --dry --json",
-    "dry:docs-ab": "NICEEVAL_HOME=\"$PWD/.niceeval-local/homes/current\" niceeval exp --experiment harness/codex --experiment harness/ablation/no-docs harness/workflow/organize-refund harness/triage/triage-at-scale harness/authoring/tool-guard harness/trace/token-spike harness/workflow/regex-log harness/workflow/regex-log-authorized --no-pause --dry --json"
+    "dry:docs-ab": "NICEEVAL_HOME=\"$PWD/.niceeval-local/homes/current\" niceeval exp --experiment harness/codex --experiment harness/ablation/no-docs harness/workflow/organize-refund harness/triage/triage-at-scale harness/authoring/tool-guard harness/trace/token-spike harness/workflow/regex-log harness/workflow/regex-log-authorized --no-pause --dry --json",
+    "export:benchmark": "NICEEVAL_HOME=\"$PWD/.niceeval-local/homes/current\" node scripts/export-benchmark.ts"
   },
   "devEngines": {
     "packageManager": {
