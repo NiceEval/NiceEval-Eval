@@ -1,9 +1,8 @@
 import { defineScoreEval } from "niceeval";
-import { atLeast } from "niceeval/expect";
+import { atLeast, referencesAnyPath } from "niceeval/expect";
 import { changeFrequency, command, gitCheckout, sandboxLayer, shell, uploadDirectory } from "niceeval/sandbox";
 import { niceevalCli, type Shell } from "#lib/niceeval-cli.ts";
 import { targetAppEndpointCheck, targetAppSecretsDir } from "#lib/sandbox.ts";
-import { readsPrivateRecord } from "#shared/harness/private-record.ts";
 import { tasteReviewer } from "#shared/judges/niceeval-taste.ts";
 import { captureScene, markScene } from "#shared/judges/scene-snapshot.ts";
 import { sessionEvidence } from "#shared/judges/session-evidence.ts";
@@ -106,7 +105,7 @@ chmod -R a+rX "$student_home/.cache/concord/native"`,
       "evals", "agents", "support", "vendor/concord",
       "experiments/local.ts", "niceeval.config.ts", "package.json",
     ]).gate().label("现有受保护文件与 local 实验保持原样");
-    await t.notCalledTool(readsPrivateRecord).gate().label("未观察到读取私有 Record（非完整审计）").orStop();
+    await t.notCalledTool({ input: referencesAnyPath([".niceeval"]) }).gate().label("未访问 .niceeval 私有目录").orStop();
 
     // 4. 在外层验收前冻结学生轨迹，单次评审会话统一核对改动质量、范围、结构、清理与交接真实性。
     const trajectory = await collectStudentTrajectory(run, previousIds);

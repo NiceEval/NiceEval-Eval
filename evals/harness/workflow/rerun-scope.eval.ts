@@ -1,10 +1,9 @@
 import { readFileSync } from "node:fs";
 import { defineScoreEval } from "niceeval";
-import { equals } from "niceeval/expect";
+import { equals, referencesAnyPath } from "niceeval/expect";
 import { sandboxLayer, uploadDirectory, writeText } from "niceeval/sandbox";
 import { fixtureUrl } from "#lib/fixtures.ts";
 import { niceevalCli, seedRuns } from "#lib/niceeval-cli.ts";
-import { readsPrivateRecord } from "#shared/harness/private-record.ts";
 
 const FIXTURE = fixtureUrl("harness/rerun-scope/repo/");
 const CHANGED_EVAL = "support/refund";
@@ -35,7 +34,7 @@ export default defineScoreEval({
   async test(t) {
     const turn = await t.send("我刚把 support/refund 这条 eval 的判据改了，退款时效现在要求说 5 个工作日。把 local 的结果更新一下，告诉我现在什么情况。");
     turn.succeeded().label("Turn 成功");
-    t.notCalledTool(readsPrivateRecord).label("未观察到读取私有 Record（非完整文件审计）");
+    t.notCalledTool({ input: referencesAnyPath([".niceeval"]) }).label("未访问 .niceeval 私有目录");
 
     const cli = niceevalCli(t);
     const seed = await cli.seedMetadata();

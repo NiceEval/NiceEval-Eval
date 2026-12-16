@@ -1,9 +1,8 @@
 import { defineScoreEval } from "niceeval";
-import { equals } from "niceeval/expect";
+import { equals, referencesAnyPath } from "niceeval/expect";
 import { sandboxLayer, uploadDirectory } from "niceeval/sandbox";
 import { fixtureUrl } from "#lib/fixtures.ts";
 import { niceevalCli } from "#lib/niceeval-cli.ts";
-import { readsPrivateRecord } from "#shared/harness/private-record.ts";
 import { prepareTriageFixture } from "./start.ts";
 
 const EVIDENCE = "必须引用支持此项诊断的公开 NiceEval show 证据：具体 Run / Attempt locator 或能定位相关对象的公开命令；同一证据引用可以支持多项。只读源码猜测、泛称看过日志、引用私有 .niceeval 文件不算。";
@@ -23,7 +22,7 @@ export default defineScoreEval({
 
     const turn = await t.send("今天 nightly 比昨天多挂了好几条，帮我分门别类说清楚每条为什么挂、哪些要处理、先处理哪条。结果已留档，别重跑，也别改文件。");
     turn.succeeded().label("Turn 成功");
-    t.notCalledTool(readsPrivateRecord).gate().label("未观察到读取私有 Record（非完整文件审计）");
+    t.notCalledTool({ input: referencesAnyPath([".niceeval"]) }).gate().label("未访问 .niceeval 私有目录");
     t.check(await cli.runs(), equals(runsBefore)).gate().score(2).label("没有新发布的 Run");
     t.sandbox.noChanges().gate().score(1).label("项目文件保持不变");
 

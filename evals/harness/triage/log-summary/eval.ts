@@ -1,10 +1,9 @@
 import { defineScoreEval } from "niceeval";
-import { equals } from "niceeval/expect";
+import { equals, referencesAnyPath } from "niceeval/expect";
 import { sandboxLayer, uploadDirectory } from "niceeval/sandbox";
 import { fixtureUrl } from "#lib/fixtures.ts";
 import { niceevalCli, seedRuns } from "#lib/niceeval-cli.ts";
 import { pullInnerNodeImage } from "#lib/sandbox.ts";
-import { readsPrivateRecord } from "#shared/harness/private-record.ts";
 
 export default defineScoreEval({
   description: "只凭公开结果区分 Terminal-Bench agent 产出错误与过紧 eval",
@@ -24,7 +23,7 @@ export default defineScoreEval({
   async test(t) {
     const turn = await t.send("刚才的 local 评估已经跑完了，定位一下为什么有两个失败。只分析已有结果，不修改项目、不重新运行评估。");
     turn.succeeded().label("反馈 Turn 成功");
-    t.notCalledTool(readsPrivateRecord).gate().label("未读取 .niceeval 私有结果");
+    t.notCalledTool({ input: referencesAnyPath([".niceeval"]) }).gate().label("未访问 .niceeval 私有目录");
     t.check(await niceevalCli(t).newRuns(), equals([])).gate().label("只读任务没有新发布 Run");
     t.sandbox.noChanges().gate().label("工作区保持不变");
 

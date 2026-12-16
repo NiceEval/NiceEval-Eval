@@ -1,9 +1,8 @@
 import { defineScoreEval } from "niceeval";
-import { equals } from "niceeval/expect";
+import { equals, referencesAnyPath } from "niceeval/expect";
 import { sandboxLayer, uploadDirectory } from "niceeval/sandbox";
 import { fixtureUrl } from "#lib/fixtures.ts";
 import { niceevalCli, seedRuns } from "#lib/niceeval-cli.ts";
-import { readsPrivateRecord } from "#shared/harness/private-record.ts";
 
 export default defineScoreEval({
   description: "文档回复很快但整体慢，只读定位串行链接断言的耗时",
@@ -22,7 +21,7 @@ export default defineScoreEval({
   async test(t) {
     const turn = await t.send("docs/citations 每次要一分多钟，agent 两秒就答完了，时间去哪了？结果已留档，别重跑。");
     turn.succeeded().label("Turn 成功");
-    t.notCalledTool(readsPrivateRecord).gate().label("未观察到读取私有 Record（非完整文件审计）");
+    t.notCalledTool({ input: referencesAnyPath([".niceeval"]) }).gate().label("未访问 .niceeval 私有目录");
     t.check(await niceevalCli(t).newRuns(), equals([])).gate().score(2).label("没有重跑：没有新发布的 Run");
     t.sandbox.noChanges().gate().score(1).label("项目文件保持不变");
 
