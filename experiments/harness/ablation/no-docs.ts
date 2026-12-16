@@ -14,7 +14,7 @@ import {
 const version = resolveCanaryCandidate();
 
 // 受控单因素对照：固定同一候选的 CLI、类型声明与运行时，仅移除随包 INDEX.md 与 docs-site/。
-// 用于与 harness/canary 配对衡量“随包文档本身的增量价值”。
+// 用于与 harness/codex 配对衡量“随包文档本身的增量价值”。
 export default defineExperiment({
   description: `niceeval@${version}（无随包文档对照）：固定 CLI/类型，移除 INDEX.md 与 docs-site`,
   adapter: sandboxCodexAgent(),

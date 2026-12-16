@@ -49,10 +49,10 @@ const instaboxBase = instaboxSandbox({
 export const instabox = instaboxBase.before(shell({
   // 预装内置 Codex Agent 锁定的 CLI，让 agent.install 的探测直接命中；装在 before 里才进 snapshot，被所有 Attempt 共享。
   // 不预装时每个 Attempt 都要从宿主上传约 320 MB 的原生二进制（约 10 分钟）。NiceEval 改了锁定版本时探测未命中，回退到它自己的安装，只是变慢。
-  id: "codex-cli-0.171.0",
+  id: "codex-cli-0.178.0",
   user: "root",
   changeFrequency: changeFrequency.rare,
-  command: "set -eu; d=$(mktemp -d); curl -fsSL https://registry.npmjs.org/@openai/codex/-/codex-0.171.0-linux-x64.tgz -o \"$d/codex.tgz\"; echo \"357cfa00192ae5138edba7dc89ad9ec842fd2945  $d/codex.tgz\" | sha1sum -c -; rm -rf /usr/local/lib/codex; mkdir -p /usr/local/lib/codex; tar -xzf \"$d/codex.tgz\" -C /usr/local/lib/codex --strip-components=1; rm -rf \"$d\"; bin=/usr/local/lib/codex/vendor/x86_64-unknown-linux-musl/bin/codex; chmod +x \"$bin\"; ln -sfn \"$bin\" /usr/local/bin/codex; ln -sfn \"$bin\" /usr/local/bin/apply_patch; codex --version",
+  command: "set -eu; d=$(mktemp -d); curl -fsSL https://registry.npmjs.org/@openai/codex/-/codex-0.178.0-linux-x64.tgz -o \"$d/codex.tgz\"; echo \"ffc85ecfa99925ddfb8b5c35b15ea407ad3b0e6b  $d/codex.tgz\" | sha1sum -c -; rm -rf /usr/local/lib/codex; mkdir -p /usr/local/lib/codex; tar -xzf \"$d/codex.tgz\" -C /usr/local/lib/codex --strip-components=1; rm -rf \"$d\"; bin=/usr/local/lib/codex/vendor/x86_64-unknown-linux-musl/bin/codex; chmod +x \"$bin\"; ln -sfn \"$bin\" /usr/local/bin/codex; ln -sfn \"$bin\" /usr/local/bin/apply_patch; codex --version",
 }));
 
 /** Amp 实验专用 Instabox 基线：复用 minimal-system-tools / node-24 / pnpm 快照，预装锁定版本的原生 Amp CLI。 */

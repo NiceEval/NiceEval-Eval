@@ -49,8 +49,9 @@ export async function provisionTargetAppEnv(
 }
 
 /**
- * 在 Sandbox 内向目标应用实际配置的 LLM 出口发一次极小真实请求，确认上游可用（非 401/429/503）。
- * 凭据仅在沙箱 Python 进程内从 TARGET_APP_ENV_PATH 读取，不进入命令行参数或 stdout/stderr。
+ * 在 Sandbox 内向目标应用实际配置的 LLM 出口发一次极小真实请求，确认上游可用（非 401/403/429/503）。
+ * 凭据仅在沙箱子进程内从 TARGET_APP_ENV_PATH 读取，不进入命令行参数或 stdout/stderr。
+ * 使用 Node fetch（与被测 Node 应用/NiceEval 一致），避免 Python-urllib 默认 UA 触发 Cloudflare WAF 403。
  */
 export async function checkTargetAppEndpoint(
   sandbox: SandboxCommandTarget,
@@ -58,35 +59,28 @@ export async function checkTargetAppEndpoint(
 ): Promise<void> {
   ctx.signal.throwIfAborted();
   ctx.progress({ message: "预检目标应用的 LLM 出口（真实最小请求）" });
-  const script = `import json, pathlib, shlex, sys, urllib.error, urllib.request
-env = {}
-for line in pathlib.Path(${JSON.stringify(TARGET_APP_ENV_PATH)}).read_text().splitlines():
-    if not line.strip():
-        continue
-    k, _, v = line.partition("=")
-    env[k] = shlex.split(v)[0] if v else ""
-base = env["OPENAI_BASE_URL"].rstrip("/")
-model = env["TARGET_APP_MODEL"]
-headers = {"Authorization": f"Bearer {env['OPENAI_API_KEY']}", "Content-Type": "application/json"}
-extra = json.loads(env.get("OPENAI_EXTRA_HEADERS") or "{}")
-headers.update({str(k): str(v) for k, v in extra.items()})
-payload = json.dumps({
-    "model": model,
-    "messages": [{"role": "user", "content": "ping"}],
-    "max_tokens": 1,
-}).encode()
-req = urllib.request.Request(f"{base}/chat/completions", data=payload, headers=headers, method="POST")
-try:
-    with urllib.request.urlopen(req, timeout=20) as resp:
-        print(json.dumps({"ok": True, "status": resp.status, "model": model}))
-except urllib.error.HTTPError as err:
-    print(json.dumps({"ok": False, "status": err.code, "reason": err.reason, "model": model}))
-    sys.exit(1)
-except Exception as err:
-    print(json.dumps({"ok": False, "error": type(err).__name__, "detail": str(err)[:160], "model": model}))
-    sys.exit(1)
+  const nodeScript = `const base = (process.env.OPENAI_BASE_URL || "").replace(/\\/+$/, "");
+const model = process.env.TARGET_APP_MODEL || "";
+const extra = JSON.parse(process.env.OPENAI_EXTRA_HEADERS || "{}");
+const headers = {
+  Authorization: \`Bearer \${process.env.OPENAI_API_KEY || ""}\`,
+  "Content-Type": "application/json",
+  ...Object.fromEntries(Object.entries(extra).map(([k, v]) => [String(k), String(v)])),
+};
+const resp = await fetch(\`\${base}/chat/completions\`, {
+  method: "POST",
+  headers,
+  body: JSON.stringify({ model, messages: [{ role: "user", content: "ping" }], max_tokens: 1 }),
+  signal: AbortSignal.timeout(20000),
+});
+if (!resp.ok) {
+  console.log(JSON.stringify({ ok: false, status: resp.status, reason: resp.statusText, model }));
+  process.exit(1);
+}
+console.log(JSON.stringify({ ok: true, status: resp.status, model }));
 `;
-  const result = await sandbox.runCommand("python3", ["-c", script]);
+  const shellCmd = `. ${shellQuote(TARGET_APP_ENV_PATH)} && export OPENAI_API_KEY OPENAI_BASE_URL TARGET_APP_MODEL OPENAI_EXTRA_HEADERS && node --input-type=module -e ${shellQuote(nodeScript)}`;
+  const result = await sandbox.runShell(shellCmd);
   if (result.exitCode !== 0) {
     throw new Error(`目标应用 LLM 出口预检失败：${(result.stdout || result.stderr).trim()}`);
   }

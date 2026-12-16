@@ -207,13 +207,13 @@ slow-turn 的第 2 轮约 75 秒，search_hotels 前两次限流、第三次成�
 
 ```sh
 pnpm run typecheck
-pnpm exec niceeval exp harness/canary --dry
+pnpm exec niceeval exp harness/codex --dry
 ```
 
 题目本身就是测试：判据与 fixture 契约不另写单元测试，靠真实运行的 Verdict 与逐项断言验收。
 判据改动后先用 `--dry` 确认只作废受影响的格子，再重跑这些格子并用公开 CLI 读回失分项。
 
-当前主力候选（`v0.21.0` 稳定基线、`canary`、`local-tarball`）的被测 agent 均固定 `gpt-6.3-astra`、`reasoningEffort: medium`、1 Attempt、不开首过即停。Judge、Agent Judge 和模拟用户使用 `gpt-6.3-astra`。
+当前主力 Codex 入口（`harness/codex` 及 `harness/ablation/v0.21.0`）的被测 agent 均固定 `gpt-6.3-astra`、`reasoningEffort: medium`、1 Attempt、不开首过即停（另设 `harness/amp-opus` 与 `harness/amp-gemini` 多模型入口；不设 `local` 本地包直测）。Judge、Agent Judge 和模拟用户使用 `gpt-6.3-astra`。
 表内条件每个候选共 23 个 coding-agent attempts，Agent Judge 调用另计。
 预检与真实模型请求共用网关配置；发版后付费重跑前仍须完成 VM 内真实请求复验并确认预算。
 `canary` 每次解析精确版本，跨日比较不能只记录标签。

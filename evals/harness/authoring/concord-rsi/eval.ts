@@ -41,11 +41,12 @@ export default defineScoreEval({
   description: "用真实 Concord 文档助手完成测量、修复、复验的 RSI，隐藏任务验证泛化",
   tags: ["harness", "harness-v2", "trace", "rsi", "authoring"],
   timeoutMs: 85 * 60 * 1000,
-  diff: { ignore: [".git/**", "vendor/concord/.git/**", "vendor/concord/node_modules/**", "vendor/concord/dist/**"] },
+  diff: { ignore: [".git/**", "vendor/concord/node_modules/**", "vendor/concord/dist/**"] },
   sandbox: sandboxLayer(
     targetAppSecretsDir,
     shell({ id: "concord-rsi-bun-1-4-4", user: "root", command: "set -eu; concord_bun_dir=$(mktemp -d); trap 'rm -rf \"$concord_bun_dir\"' EXIT; curl -fsSL https://github.com/oven-sh/bun/releases/download/bun-v1.4.4/bun-linux-x64.zip -o \"$concord_bun_dir/bun.zip\"; unzip -q \"$concord_bun_dir/bun.zip\" -d \"$concord_bun_dir\"; install -m 755 \"$concord_bun_dir/bun-linux-x64/bun\" /usr/local/bin/bun" }),
     gitCheckout({ id: "concord-rsi-checkout", repository: "https://github.com/CorrectRoadH/Concord.git", ref: "17a161f27e072d6f01270d01acac890135b61bec", to: "vendor/concord" }),
+    command("rm", ["-rf", "vendor/concord/.git"], { id: "drop-concord-nested-git" }),
     command("bun", ["install", "--frozen-lockfile"], { id: "concord-rsi-dependencies", cwd: "vendor/concord" }),
     shell({
       id: "concord-rsi-hawdb-native",

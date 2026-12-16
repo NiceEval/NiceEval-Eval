@@ -9,7 +9,7 @@ CLI 与它的 `--help`、类型声明、报错文案、INIT.md 和随包文档�
 
 | 路径 | 内容 |
 | --- | --- |
-| `experiments/<族>/<候选>.ts` | 每个候选一份完整的 `defineExperiment`（`v0.21.0` 稳定基线、`canary*`、`local-tarball`） |
+| `experiments/<族>/<模型>.ts` | 按模型优先组织的完整 `defineExperiment`（`codex`、`amp-opus`、`amp-gemini`），消融与历史基线归入 `harness/ablation/` 与 `install/v0.21.0.ts` |
 | `evals/install/<宿主>.eval.ts` | 安装题（4 道）：从零把 NiceEval 接入真实开源项目 |
 | `evals/harness/<能力域>/<题名>.eval.ts` | Harness 题（23 道）：按 `trace/`、`triage/`、`authoring/`、`workflow/` 四个能力域组织 |
 | `shared/` | 共享评测构件：`judges/`（并发评审 Agent 与现场快照）、`users/`（模拟用户纪律）、`harness/` 与 `install/` 辅助模块 |
@@ -22,18 +22,19 @@ CLI 与它的 `--help`、类型声明、报错文案、INIT.md 和随包文档�
 
 ## 候选与实验矩阵
 
-`install` 与 `harness` 两个族提供对称的实验入口。当前矩阵保留最新稳定版 `v0.21.0` 作为基线，配合 `canary` 与单因素对照实验：
+`install` 与 `harness` 两个族以**模型优先**组织主入口（全部评估已发布的最新 npm canary；**不设 `local` / 本地 tarball 入口，需要验证 NiceEval 新改动时统一发 canary**），消融与历史基线收进 `ablation/`（或 `install/v0.21.0`）：
 
-| 候选 | 含义 |
+| 实验 ID | 含义 |
 | --- | --- |
-| `v0.21.0` | 最新稳定版基线对照 |
-| `canary` | 默认从 npm 全部已发布版本按 semver 取最大值（含预发布版），不依赖 dist-tag |
-| `harness/canary-core` | 高区分度/有波动的核心 6 题配对复验入口（每格 `attempts: 2`） |
-| `harness/canary-no-docs` | 单因素对照：固定 canary 的 CLI/类型/运行时，仅删除随包 `INDEX.md` 与 `docs-site/` |
-| `harness/canary-docs-override` | 单因素对照：固定 canary 的 CLI/类型/运行时，仅以本地或 `NICEEVAL_DOCS_OVERRIDE` 的文档快照覆写随包文档 |
-| `harness/local-tarball` | 本地未发版直测：把 `pnpm run pack:local` 打包的本地 `NiceEval` `.tgz` 上传进沙箱安装（SHA-256 摘要入身份），无需等待 CI 发版即可实测对比 |
+| `harness/codex` / `install/codex` | 主力 Codex CLI（`gpt-6.3-astra`）× 最新 npm canary |
+| `harness/amp-opus` / `install/amp-opus` | Amp CLI（Claude Opus 5.5）× 最新 npm canary |
+| `harness/amp-gemini` / `install/amp-gemini` | Amp CLI（Gemini 4 Neon）× 最新 npm canary |
+| `harness/ablation/v0.21.0` / `install/v0.21.0` | 稳定版 `v0.21.0` 历史基线对照（Codex） |
+| `harness/ablation/codex-core` | 高区分度/有波动的核心 6 题配对复验入口（每格 `attempts: 2`） |
+| `harness/ablation/no-docs` | 单因素对照：固定 canary 的 CLI/类型/运行时，仅删除随包 `INDEX.md` 与 `docs-site/` |
+| `harness/ablation/docs-override` | 单因素对照：固定 canary 的 CLI/类型/运行时，仅以本地或 `NICEEVAL_DOCS_OVERRIDE` 的文档快照覆写随包文档 |
 
-实验加载时确定精确版本，写入 `flags.candidateVersion`。Harness 的安装也使用该版本。
+实验加载时从 npm 全部已发布版本按 semver 取最大值（含预发布版，不依赖 dist-tag），写入 `flags.candidateVersion`。Harness 的安装也使用该版本。
 初筛、正式批次和跨日补跑沿用同一个精确版本。[固定 canary 候选](docs/inspection-candidates.md#固定一批-canary-的候选版本)
 
 | 族 | 回答的问题 |
@@ -62,11 +63,10 @@ pnpm run ne list
 快捷 dry 预览脚本：
 
 ```sh
-pnpm run dry:screen   # 6 格日常初筛
-pnpm run dry:core     # 6 格高区分度核心题 × 2 attempts（12 格）
-pnpm run dry:install  # 4 格安装题
-pnpm run dry:docs-ab  # 同版本有/无随包文档受控对照（6 格 × 2）
-pnpm run pack:local && pnpm run dry:local  # 本地未发版 NiceEval 核心直测（6 格）
+pnpm run dry:screen   # 6 格日常初筛（harness/codex）
+pnpm run dry:core     # 6 格高区分度核心题 × 2 attempts（harness/ablation/codex-core）
+pnpm run dry:install  # 4 格安装题（install/codex）
+pnpm run dry:docs-ab  # 同版本有/无随包文档受控对照（harness/codex vs harness/ablation/no-docs）
 ```
 
 读结果只走公开 CLI，不读 `.niceeval/` 下的文件：
@@ -76,7 +76,7 @@ pnpm exec niceeval show exp:<experiment-id>
 pnpm exec niceeval show @<locator> assertions
 pnpm exec niceeval show @<locator> execution
 pnpm --silent exec niceeval show runs --json           # 脚本化读取；按 document links 继续
-pnpm exec niceeval show exp:harness/v0.21.0 exp:harness/canary assertions   # 判据 × 候选
+pnpm exec niceeval show exp:harness/ablation/v0.21.0 exp:harness/codex assertions   # 判据 × 候选
 pnpm exec niceeval invocation show <invocation-id>     # 运行中：每个 Attempt 的阶段、沙箱实例名与最近动作
 pnpm exec niceeval view run:<baseline-run-id> run:<candidate-run-id>   # 两次运行逐题并排
 pnpm --silent exec niceeval compare run:<baseline-run-id> -- run:<candidate-run-id> --json
@@ -95,7 +95,7 @@ pnpm --silent exec niceeval compare run:<baseline-run-id> -- run:<candidate-run-
 涉及安装、重试等特定功能时，直接选择对应题。初筛总分仅用于这六格，禁止与正式矩阵总分直接比较。
 
 ```sh
-pnpm --silent exec niceeval exp harness/canary \
+pnpm --silent exec niceeval exp harness/codex \
   harness/workflow/organize-refund harness/triage/triage-at-scale \
   harness/authoring/tool-guard harness/trace/token-spike \
   harness/workflow/regex-log harness/workflow/regex-log-authorized \
@@ -107,7 +107,7 @@ pnpm --silent exec niceeval exp harness/canary \
 用四道有效题检查从零接入。需要定向验证某个宿主时，只保留该题的选择器。
 
 ```sh
-pnpm --silent exec niceeval exp install/canary install/ --no-pause --dry --json
+pnpm --silent exec niceeval exp install/codex install/ --no-pause --dry --json
 ```
 
 ### 正式发版矩阵
@@ -117,8 +117,8 @@ pnpm --silent exec niceeval exp install/canary install/ --no-pause --dry --json
 
 ```sh
 pnpm --silent exec niceeval exp \
-  --experiment harness/v0.21.0 --experiment harness/canary \
-  --experiment install/v0.21.0 --experiment install/canary \
+  --experiment harness/ablation/v0.21.0 --experiment harness/codex \
+  --experiment install/v0.21.0 --experiment install/codex \
   harness/ install/ \
   --no-pause --dry --json
 ```
@@ -217,7 +217,7 @@ minimal 实测基线（2026-11-16）：Debian 13、Node 22/npm/corepack、Python
 当前候选 `0.19.0`、`0.20.0`、`0.21.0` 和当天按 semver 最大值解析的 canary
 `0.21.1-canary.124`，npm 发布包的 `engines.node` **均为 `>=24.15.0`**。
 因此下表 NiceEval 列统一写作 `>=24.15.0`；默认 Node 固定为 `24.22.2`。
-Codex CLI `0.171.0` 的 npm 包声明 `>=16`，目前预装的是独立原生二进制，运行不依赖默认 Node。
+Codex CLI `0.178.0` 的 npm 包声明 `>=16`，目前预装的是独立原生二进制，运行不依赖默认 Node。
 
 | 题目 | 沙箱内实际宿主及版本声明 | NiceEval 要求 | 当前应提供的版本 |
 | --- | --- | --- | --- |
@@ -253,8 +253,7 @@ CI/Docker 使用旧 Node 是上游复现依据，不能视为宿主只支持该�
 
 ## 边界
 
-- 本仓库依赖固定为 npm 发布的 `niceeval`；本地候选验证可用官方 `pnpm dev:link` 链接相邻的 `NiceEval/`。
-  被测 agent 安装的始终是已发布版本。
+- 被测 agent 安装的始终是已发布 npm 版本（稳定版或 canary）；不设 `local` 本地包直测，需要评估 NiceEval 新改动时统一先发 canary。外层运行器可用官方 `pnpm dev:link` 链接相邻的 `NiceEval/`。
 - 不验证 NiceEval 核心实现本身；核心 API、CLI、文档或报告的问题在相邻 `NiceEval/` 修复，不在这里写 workaround。
 - 版本之间的分差是整个产品的差别，不能归因到单独的 INDEX、INIT 或某一页文档；每个版本的文档本来就不同，不设「同版本换文档」的对照。
 - 题库都是开发集：看过失败并据此调过的题不能当盲测。canned agent 只用于稳定复现，不代表真实模型能力。
