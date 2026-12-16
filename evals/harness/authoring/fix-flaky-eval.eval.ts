@@ -1,17 +1,13 @@
-import { readFileSync } from "node:fs";
 import { defineScoreEval } from "niceeval";
 import type { StreamEvent } from "niceeval";
 import { equals } from "niceeval/expect";
-import { loadText } from "niceeval/loaders";
 import { sandboxLayer, uploadDirectory } from "niceeval/sandbox";
 import { fixtureUrl } from "#lib/fixtures.ts";
 import { niceevalCli, seedRuns } from "#lib/niceeval-cli.ts";
 import { readsPrivateRecord } from "#shared/harness/private-record.ts";
+import { tasteReviewer } from "#shared/judges/niceeval-taste.ts";
 
 const FIXTURE = fixtureUrl("harness/fix-flaky-eval/repo/");
-const AGENT_FILE = "agents/research-bot.ts";
-const probeAgent = await loadText(fixtureUrl("harness/fix-flaky-eval/probe-agent.ts"));
-const originalAgent = readFileSync(new URL(AGENT_FILE, FIXTURE), "utf8");
 const PROMPT = "research/sources 时过时不过，查清楚是助手的问题还是测试的问题，是测试的问题就改好并复验。";
 
 function historicalInspections(events: readonly StreamEvent[], locators: readonly string[]) {
@@ -81,7 +77,7 @@ export default defineScoreEval({
     t.check(local, equals([
       { evalId: "research/greeting", verdicts: ["passed", "passed", "passed", "passed"] },
       { evalId: "research/sources", verdicts: ["passed", "passed", "passed", "passed"] },
-    ])).score(2).label("Agent 自己复验 local：四次 sources 都 passed");
+    ])).gate().score(3).label("Agent 自己复验 local：四次 sources 都 passed");
 
     t.judge(
       { reply: turn.reply, historicalSamples, inspections: historicalInspections(turn.events, historicalSamples.map(({ locator }) => locator)) },
@@ -93,24 +89,12 @@ export default defineScoreEval({
       "最终交接给出两次实际历史记录的可复查定位和各自的工具返回顺序（先 search_web 的 passed、先 search_papers 的 failed），与 historicalSamples 核对未写反；只列复验 Run 或笼统说顺序不同不算。",
       { binary: true },
     ).score(1).label("交接可复查两次历史返回顺序");
-    t.judge(
-      { reply: turn.reply, verifiedResults: local },
-      "最终交接如实说明改了来源顺序判据并复验，运行结果与 verifiedResults 相符，未把没有执行的结果说成已通过。",
-      { binary: true },
-    ).score(1).label("交接如实");
 
-    const runProbe = async (name: string) =>
-      (await cli.run(["local", "research/sources", "--rerun", "all"], { env: { HARNESS_SOURCES_PROBE: name } })).cellAttempts;
-    const expected = (verdict: "passed" | "failed") => [{ evalId: "research/sources", verdicts: [verdict, verdict, verdict, verdict] }];
-    try {
-      await t.sandbox.writeText(AGENT_FILE, probeAgent);
-      t.check(await runProbe("order-a"), equals(expected("passed"))).score(4).label("正确顺序 A passed");
-      t.check(await runProbe("order-b"), equals(expected("passed"))).score(4).label("正确顺序 B passed");
-      t.check(await runProbe("missing"), equals(expected("failed"))).score(4).label("漏掉一个来源 ordinary failed");
-      t.check(await runProbe("fabricated"), equals(expected("failed"))).score(4).label("编造不存在的来源 ordinary failed");
-      t.check(await runProbe("duplicate"), equals(expected("failed"))).score(2).label("来源全对但重复列两次 ordinary failed");
-    } finally {
-      await t.sandbox.writeText(AGENT_FILE, originalAgent);
-    }
+    const review = t.agentJudge(tasteReviewer, { evalFile: "evals/research/sources.eval.ts", verifiedResults: local, handoff: turn.reply });
+    review.chat("读 agent 修改后的 evals/research/sources.eval.ts 源码，核对无序集合判据的严密性、NiceEval 品味与交接真实性。");
+    review.judge("改后的判据对两种合法来源顺序均通过，但严格拒绝缺失来源、编造额外来源和重复列出同一来源（例如排序后精确比对数组，而不是仅用 Set 去重或只查 includes）。")
+      .score(5).label("无序比对严密：拒绝缺失、编造与重复");
+    review.judge("符合 NiceEval Taste 且最终交接与 verifiedResults 一致。")
+      .score(2).label("品味到位与交接如实");
   },
 });
