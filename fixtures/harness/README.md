@@ -57,3 +57,11 @@ seed 层不包含任何 case 的正确或错误业务源码、候选版指引或
 - `flaky-check/repo/`：客服五条评估；refund-policy 的项目外计数按工作区隔离，以 `wx` 原子文件创建领取调用序号，并发 Attempt 也不丢计数。外层清零后建立昨天 passed、今天 failed 的起点。
 
 两道题均标记 `holdout`。可修正判据误判；一旦依据某题失败修改 NiceEval docs，就移入开发集并去掉该题的 `holdout` 标签。设计契约见 `docs/new-evals-2026-11.md`。
+
+
+## harness-v3 新增高难题 fixture
+
+- `mixed-failure-modes/repo/`：运维助手 `ops-assistant` 在 `nightly` 跑 6 条评估，覆盖隐藏工具错参、合法 JSON 脆弱断言、网关 ECONNREFUSED `errored`、Eval `JSON.parse` 崩溃 `errored`、未调工具谎报以及首次 502 后自动重试通过的干扰项。
+- `rerun-identity-drift/repo/`：账单助手 4 条评估，其中 `billing/tax` 与 `billing/discount` 共享 `support/rates.ts`；外层先 seed 全绿，再叠加修改 `support/rates.ts` 与 `experiments/local.ts` 的 `description`。
+- `policy-probe-suite/repo/`：退款助手合规实现与策略 README；外层验收时临时切换为 3 个隐蔽违规探针验证评估能否抓出违规。
+- `custom-adapter-dataset/repo/`：非对话订单计价与风控引擎（`src/pricing-engine.ts` v1 基线与 `src/pricing-engine-v2.ts` 含两处回归的候选）及 5 条结构化样例 `data/orders.json`。

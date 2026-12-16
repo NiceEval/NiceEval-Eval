@@ -1,7 +1,8 @@
 # Harness 文档工作流评估 · rubric v2
 
 这组题评估 coding agent 在已接入 NiceEval 的项目里，能否运行、归因、恢复执行错误和编写
-可信评估。下表列出 **二十一个任务家族、二十三个条件**，同家族条件不算独立能力样本。
+可信评估。下表列出 **二十五个任务家族、二十七个条件**（含 v2 既有 23 题与 v3 新增 4 道高难题），同家族条件不算独立能力样本。
+卫生保护项（如 `noChanges`、`no-new-runs`、`unchangedWithin`）均改为纯 `.gate()` 零分门槛，不再附带白送分。
 候选安装和 `init` 已由 Harness 完成，agent 只能依靠随包文档（`node_modules/niceeval/INDEX.md`）；
 安装前 `INIT.md` 的效果另由 `evals/install/` 测量。题面用真实用户的说法，只说要什么；
 隐藏判据、指纹和不改题包这类做法不写进题面，由随包文档和 agent 自己补上。
@@ -29,8 +30,12 @@
 | `trace/token-spike` | 两版提示词六条全通过但账单暴涨，只读定位用量与检索参数变化 | 17 |
 | `trace/swallowed-error` | 三轮结账失败但回复称成功，只读诊断中间扣款结果与订单状态 | 16 |
 | `trace/order-swap` | 两版回复相同但退款失败，只读比对核验与退款顺序并排除无关 warning | 16 |
-| `trace/flaky-cause` | 天气四次采样两过两败，只读比对缓存数据与失败、判断是否需要重试 | 16 |
-| `trace/slow-assertion` | agent 两秒内完成但整题一分多钟，只读定位串行链接检查耗时 | 16 |
+| `trace/flaky-cause` | 天气四次采样两过两败，只读比对缓存数据与失败、判断是否需要重试 | 13 |
+| `trace/slow-assertion` | agent 两秒内完成但整题一分多钟，只读定位串行链接检查耗时 | 13 |
+| `triage/mixed-failure-modes`（v3） | 同一 nightly 混合 5 类故障模式（工具错参、断言过紧、网关 errored、Eval `JSON.parse` 崩溃、伪造调用）+ 1 重试后通过干扰，只读精确分类 | 20 |
+| `workflow/rerun-identity-drift`（v3） | 共享 `support/rates.ts` 变更叠加实验 `description` 修改，识别传递身份失效边界，只重跑受影响两格并沿用另两格缓存 | 15 |
+| `authoring/policy-probe-suite`（v3） | 为退款助手编写多轮与工具顺序策略评估集，合规机器人全过且经受 3 个隐蔽违规探针（社工偷退、跳查直退、盲猜订单） | 20 |
+| `authoring/custom-adapter-dataset`（v3） | 为非对话计价/风控引擎编写 `defineAdapterContract` + `loadJson` 数据驱动评估与 v1/v2 对比实验，过资产指纹与变异探针 | 23 |
 
 表内满分合计 466。历史 32/48 与本表采用不同题面、评分和推理设置。2026-11-21 修订前后的分数也不可直接比较。比较候选时，须用同一版判据重新建立基线。[判据修订记录](../../docs/archive/rubric-revision-2026-11-21.md)
 A 的两个条件使用相同 fixture 和 scorer，但使用独立 Sandbox 与单轮会话，不串行提示同一 agent。
