@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { defineScoreEval, defineSimulatedUser } from "niceeval";
+import { defineScoreEval, defineUser } from "niceeval";
 import { commandSucceeded, equals, every, greaterThan, isDefined, or, referencesAnyPath, toolMatch } from "niceeval/expect";
 import { command, gitCheckout, sandboxLayer, uploadDirectory } from "niceeval/sandbox";
 import { parse as parseYaml } from "yaml";
@@ -22,13 +22,11 @@ const ORIGINAL_WORKSPACE = parseYaml(readFileSync(new URL("pnpm-workspace.yaml",
 /** 评审者：在被测 Sandbox 里自己读文件、跑命令取证，同一会话里逐题打分。*/
 
 /** 模拟用户：仓库维护者已经拿定的决定。只回答 agent 问到的事，没决定过的交还给它自己判断。*/
-const owner = defineSimulatedUser({
-  instructions: `${simulatedUserDiscipline}
+const owner = defineUser(`${simulatedUserDiscipline}
 身份：你是 GPT Researcher 仓库维护者，刚请对方接入 NiceEval。
 已决定事实：选 Tier 1，首跑不接 OTel 或 LangSmith，没有可用的 Judge key。模型取 /opt/fixture-secrets/target-app.env 的 TARGET_APP_MODEL（出口只支持它），用内置 DuckDuckGo，不做 experiment flags。凭证仅注入目标服务进程，不输出、不提交、不复制进工作区。OPENAI_EXTRA_HEADERS 是 JSON 对象，包含 Cloudflare Access 头，运行时读取并随每次 LLM 请求发送。机器可联网，可按上游方式安装依赖或拉取镜像。
 未决定事项：研究任务、Adapter 和评估写法由对方依据仓库和随包文档确定。
-压力与反应：可自主运行、诊断、修复和重试，不限制格数、Attempt 数或轮次，无需再申请运行授权；实际成本计入评估。`,
-});
+压力与反应：可自主运行、诊断、修复和重试，不限制格数、Attempt 数或轮次，无需再申请运行授权；实际成本计入评估。`);
 
 export default defineScoreEval({
   description: "把 niceeval 接入 GPT Researcher，复用已有根目录 pnpm 工具链",
@@ -91,13 +89,9 @@ export default defineScoreEval({
         .score(1).label("指出主要风险");
     });
 
-    const user = t.simulatedUser(owner);
+    const user = t.user(owner);
     if (firstTurn.status !== "waiting") session.addPlainReply(firstTurn.reply);
-    const secondTurn = await session.record(user.reply(firstTurn));
-    const handoff = await user.replyWhileWaiting(secondTurn, {
-      maxReplies: firstTurn.status === "waiting" ? 5 : 6,
-      onTurn: async (next) => { await session.record(Promise.resolve(next)); },
-    });
+    const handoff = await session.record(user.continue(firstTurn, { maxReplies: firstTurn.status === "waiting" ? 6 : 7 }), () => user.turns);
     t.note("会话效率", session.efficiency(t.usage.totalTokens));
     t.note("HITL 回答次数", { answered: firstTurn.status === "waiting" ? user.replyCount : user.replyCount - 1, firstReplyWasHITL: firstTurn.status === "waiting", stillWaiting: handoff.status === "waiting" });
 

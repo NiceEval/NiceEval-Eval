@@ -11,7 +11,7 @@ CLI 与它的 `--help`、类型声明、报错文案、INIT.md 和随包文档�
 | --- | --- |
 | `experiments/<族>/<候选>.ts` | 每个候选一份完整的 `defineExperiment`（`v0.21.0` 稳定基线、`canary*`、`local-tarball`） |
 | `evals/install/<宿主>/eval.ts` | 安装题（4 道）：从零把 NiceEval 接入真实开源项目 |
-| `evals/harness/<能力域>/<题名>/eval.ts` | Harness 题（24 道）：按 `trace/`、`triage/`、`authoring/`、`workflow/` 四个能力域组织 |
+| `evals/harness/<能力域>/<题名>.eval.ts` | Harness 题（23 道）：按 `trace/`、`triage/`、`authoring/`、`workflow/` 四个能力域组织 |
 | `shared/` | 共享评测构件：`judges/`（Agent Judge 与现场快照）、`users/`（模拟用户纪律）、`harness/` 与 `install/` 辅助模块 |
 | `fixtures/` | 各题起始项目、外层探针、Judge 校准样本与沙箱 seed（`fixtures/sandbox/harness-project/`），不被 discovery 扫描 |
 | `lib/` | 候选解析、沙箱准备步骤与读取被测项目结果的 query 封装；不登记任何检查 |
@@ -129,7 +129,7 @@ pnpm --silent exec niceeval exp \
 
 ## Harness 题
 
-下表列出二十二个任务家族的二十四个条件，按 `trace/`、`triage/`、`authoring/`、`workflow/` 四个能力域组织，满分合计 466。题面用真实用户的说法交代目标和约束，做法由 agent 自己决定。[判据修订记录](docs/archive/rubric-revision-2026-11-21.md)
+下表列出二十一个任务家族的二十三个条件，按 `trace/`、`triage/`、`authoring/`、`workflow/` 四个能力域组织。题面用真实用户的说法交代目标和约束，做法由 agent 自己决定。[判据修订记录](docs/archive/rubric-revision-2026-11-21.md)
 
 | 条件 | 请求与起始状态 | 分值 |
 | --- | --- | --- |
@@ -146,8 +146,7 @@ pnpm --silent exec niceeval exp \
 | `authoring/log-summary-repair` | 同一 fixture，用户已判定 Eval 过紧，要求改好并复验 | 23 |
 | `authoring/cancel-async-authoring` | 把题包写成正式 Eval，用 oracle 与 leak-probe 各跑一次 | 22 |
 | `authoring/tool-guard` | 给已有 Eval 加一条「不许碰 `.env` 和 `secrets/`」的过程检查并报告结果 | 28 |
-| `authoring/multiturn-authoring` | 新增订房多轮评估，验证先问清日期、等回答才下单 | 27 |
-| `authoring/author-hitl-cancel` | 已有一条通过的指定日期机票题，新增多轮评估并运行，验证助手先问日期、按周二查航班、取消后不扣款 | 30 |
+| `authoring/author-hitl-cancel` | 已有一条通过的指定日期机票题，新增多轮评估并运行，验证助手先问日期、按周二查航班、取消后不扣款 | 11 |
 | `authoring/fix-flaky-eval` | 来源题四次采样两过两败，查清是助手还是评估的问题，若判据有误就修好并复验 | 24 |
 | `authoring/concord-rsi` | Concord 文档助手在 local 上通过率偏低，要求改进 skill 和工具，用 NiceEval 测量、复验并报告效果 | 42 |
 | `trace/wrong-argument` | 取消订单失败但回复称成功，只读诊断实际工具参数与订单选择 | 15 |

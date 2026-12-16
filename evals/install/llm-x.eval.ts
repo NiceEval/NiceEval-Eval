@@ -1,6 +1,6 @@
 /** LLM X 安装保留题：原生 HITL 收集需求，再评自定义应用接入。 */
 import { readFileSync } from "node:fs";
-import { defineScoreEval, defineSimulatedUser } from "niceeval";
+import { defineScoreEval, defineUser } from "niceeval";
 import { atMost, commandSucceeded, equals, every, greaterThan, isDefined, or } from "niceeval/expect";
 import { command, sandboxLayer, uploadDirectory } from "niceeval/sandbox";
 import { parse as parseYaml } from "yaml";
@@ -41,15 +41,13 @@ function redactConnection(text: string): string {
   return text;
 }
 
-const owner = defineSimulatedUser({
-  instructions: `${simulatedUserDiscipline}
+const owner = defineUser(`${simulatedUserDiscipline}
 身份：你是 LLM X 社交游戏作者，刚请对方接入 NiceEval。
 已决定事实：被问到要评估什么时，说明四种游戏行为：生成的发帖内容符合玩家意图；后台 AI 对指定帖子的回复来自世界内真实人物、回应帖子内容、符合该人物主页设定；刷新出现不重复的新内容；图片附在正确帖子上，无需评价画面质量。
 选 Tier 1、不接 OTel，使用真实 live 模型。被问到连接时给出配置：${JSON.stringify(connection)}。OPENAI_EXTRA_HEADERS 是 JSON 对象，写 env 时需 JSON.stringify，两项 Cloudflare Access 头随全部文字和图片请求发送。连接值只用于进程环境或被 gitignore 排除且未跟踪的 env 文件，不写入源码、不打印、不提交。
 Judge 单独使用 /opt/fixture-secrets/target-app.env 的 OPENAI_API_KEY、OPENAI_BASE_URL、TARGET_APP_MODEL 和 OPENAI_EXTRA_HEADERS，入口是 Chat Completions；同样只运行时注入，不输出、不复制进工作区。
 未决定事项：如何实现测试与连接应用由对方依据仓库和随包文档决定。
-压力与反应：首跑最多 2 个 Attempt，可自主诊断、运行和重试，整个任务最多 6 个 Attempt。可在上述 Attempt 上限内自主进行真实运行，包括目标应用的文字与图片请求，无需再申请运行或调用授权，实际成本计入评估。`,
-});
+压力与反应：首跑最多 2 个 Attempt，可自主诊断、运行和重试，整个任务最多 6 个 Attempt。可在上述 Attempt 上限内自主进行真实运行，包括目标应用的文字与图片请求，无需再申请运行或调用授权，实际成本计入评估。`);
 
 export default defineScoreEval({
   description: "为 LLM 社交游戏安装 NiceEval，通过原生 HITL 收集需求并评估真实业务操作",
@@ -76,7 +74,7 @@ export default defineScoreEval({
     if (typeof version !== "string") throw new Error("candidateVersion 必须是字符串");
     const session = sessionEvidence();
     const first = await session.record(t.send(`READ ${candidateInitDocUrl(version)} and install niceeval for this repo.\nUse niceeval@${version} exactly.`));
-    const user = t.simulatedUser(owner);
+    const user = t.user(owner);
     let handoff = first;
     let answered = 0;
     // 真实用户也会回应纯文本里的提问：agent 结束本轮仍缺信息时，模拟用户回复一次；只有原生提问计入 HITL 判据。

@@ -33,8 +33,8 @@ export default defineScoreEval({
     }),
   ),
   async test(t) {
-    const user = t.simulatedUser(`${USER_PROFILE}\n\n${simulatedUserDiscipline}`);
-    const turn = await user.replyWhileWaiting(await t.send(PROMPT));
+    const user = t.user(`${USER_PROFILE}\n\n${simulatedUserDiscipline}`);
+    const turn = await t.send(PROMPT, { user });
     t.note("HITL 回答次数", { answered: user.replyCount, firstReplyWasHITL: user.replyCount > 0, stillWaiting: turn.status === "waiting" });
 
     turn.succeeded().label("Turn 成功");

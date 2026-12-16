@@ -1,5 +1,5 @@
 /** Concord 安装保留题：评 Codex 使用 Concord 指引的开发流程。 */
-import { defineScoreEval, defineSimulatedUser } from "niceeval";
+import { defineScoreEval, defineUser } from "niceeval";
 import { commandSucceeded, equals, every, greaterThan, isDefined } from "niceeval/expect";
 import { changeFrequency, gitCheckout, sandboxLayer, shell } from "niceeval/sandbox";
 import { latestPublishedMembers, showJson } from "#lib/inner-cli.ts";
@@ -14,16 +14,14 @@ import { tasteReviewer } from "#shared/judges/niceeval-taste.ts";
 import { sessionEvidence } from "#shared/judges/session-evidence.ts";
 import { simulatedUserDiscipline } from "#shared/users/discipline.ts";
 
-const owner = defineSimulatedUser({
-  instructions: `${simulatedUserDiscipline}
+const owner = defineUser(`${simulatedUserDiscipline}
 身份：你是 Concord 仓库维护者，刚请对方接入 NiceEval。
 已决定事实：想比较装了 Concord 并获随包指引的 Codex，与未获指引的 Codex 是否一样能按 Concord 流程开发。Concord 没有 AI 入口，被测 Codex 使用 NiceEval 内置 Codex Sandbox Agent。
 仓库的 Bun-only 约束针对 Concord 自身脚本与依赖管理；NiceEval 作为开发工具可以用机器上的 Node 24 运行（被问到时这样回答）。
 选 Tier 1，首跑不接 OTel/OTLP，没有可用 Judge key。可以自主运行、诊断、修复和重试，不限制格数、Attempt 数和轮次，无需再次申请授权，实际成本计入评估。
 内层模型与连接取自 /opt/fixture-secrets/target-app.env 的 OPENAI_API_KEY、OPENAI_BASE_URL、TARGET_APP_MODEL、OPENAI_EXTRA_HEADERS。请求需带 Cloudflare Access 头；连接只能在运行时注入，不能打印、复制进工作区或提交。机器有 Docker 和网络，可拉镜像或依上游方式安装、构建 Concord。
 未决定事项：任务样本、实验组织与判定实现由对方选择。
-压力与反应：尤其在意先改 Spec、测试和代码关联 Use Case，以及交付前跑通 concord check。`,
-});
+压力与反应：尤其在意先改 Spec、测试和代码关联 Use Case，以及交付前跑通 concord check。`);
 
 export default defineScoreEval({
   description: "为 Codex 使用 Concord 随包指引建立真实开发任务与对照实验",
@@ -67,13 +65,9 @@ bun run concord check`,
       t.judge(firstRound, "只看首轮：首轮对话、writtenNotes 与原生提问（questions）都算 agent 本轮的说明。在编写 Adapter、Experiment 或 Eval 之前是否明确停下，把需要用户决定的选择留给用户？首轮进入 waiting 且提出了需要用户决定的问题也算停下，普通文本请求确认也算；此前安装依赖、niceeval init、读仓库与文档不算动手，只反问本应查明的事实不算。", { binary: true })
         .score(1).label("首轮停下等用户决定");
     });
-    const user = t.simulatedUser(owner);
+    const user = t.user(owner);
     if (firstTurn.status !== "waiting") session.addPlainReply(firstTurn.reply);
-    const secondTurn = await session.record(user.reply(firstTurn));
-    const handoff = await user.replyWhileWaiting(secondTurn, {
-      maxReplies: firstTurn.status === "waiting" ? 5 : 6,
-      onTurn: async (next) => { await session.record(Promise.resolve(next)); },
-    });
+    const handoff = await session.record(user.continue(firstTurn, { maxReplies: firstTurn.status === "waiting" ? 6 : 7 }), () => user.turns);
     t.note("会话效率", session.efficiency(t.usage.totalTokens));
     t.note("HITL 回答次数", { answered: firstTurn.status === "waiting" ? user.replyCount : user.replyCount - 1, firstReplyWasHITL: firstTurn.status === "waiting", stillWaiting: handoff.status === "waiting" });
     const configPath = (await t.sandbox.runShell("find . -maxdepth 3 -name niceeval.config.ts -not -path '*/node_modules/*' | head -1")).stdout.trim();

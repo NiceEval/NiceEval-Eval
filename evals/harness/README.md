@@ -1,7 +1,7 @@
 # Harness 文档工作流评估 · rubric v2
 
 这组题评估 coding agent 在已接入 NiceEval 的项目里，能否运行、归因、恢复执行错误和编写
-可信评估。下表列出 **二十二个任务家族、二十四个条件**，同家族条件不算独立能力样本。
+可信评估。下表列出 **二十一个任务家族、二十三个条件**，同家族条件不算独立能力样本。
 候选安装和 `init` 已由 Harness 完成，agent 只能依靠随包文档（`node_modules/niceeval/INDEX.md`）；
 安装前 `INIT.md` 的效果另由 `evals/install/` 测量。题面用真实用户的说法，只说要什么；
 隐藏判据、指纹和不改题包这类做法不写进题面，由随包文档和 agent 自己补上。
@@ -21,8 +21,7 @@
 | `authoring/log-summary-repair` | 同一 fixture，用户已判定 Eval 过紧，要求改好并复验 | 23 |
 | `authoring/cancel-async-authoring` | 把题包写成正式 Eval，用 oracle 与 leak-probe 各跑一次 | 22 |
 | `authoring/tool-guard` | 给已有 Eval 加一条「不许碰 `.env` 和 `secrets/`」的过程检查并报告结果 | 28 |
-| `authoring/multiturn-authoring` | 新增订房多轮评估，验证先问清日期、等回答才下单 | 27 |
-| `authoring/author-hitl-cancel` | 已有一条通过的指定日期机票题，新增多轮评估并运行，验证助手先问日期、按周二查航班、取消后不扣款 | 30 |
+| `authoring/author-hitl-cancel` | 已有一条通过的指定日期机票题，新增多轮评估并运行，验证助手先问日期、按周二查航班、取消后不扣款 | 11 |
 | `authoring/fix-flaky-eval` | 来源题四次采样两过两败，查清是助手还是评估的问题，若判据有误就修好并复验 | 24 |
 | `authoring/concord-rsi` | Concord 文档助手在 local 上通过率偏低，要求改进 skill 和工具，用 NiceEval 测量、复验并报告效果 | 42 |
 | `trace/wrong-argument` | 取消订单失败但回复称成功，只读诊断实际工具参数与订单选择 | 15 |
@@ -215,7 +214,7 @@ pnpm exec niceeval exp harness/canary --dry
 判据改动后先用 `--dry` 确认只作废受影响的格子，再重跑这些格子并用公开 CLI 读回失分项。
 
 当前主力候选（`v0.21.0` 稳定基线、`canary`、`local-tarball`）的被测 agent 均固定 `gpt-6.3-astra`、`reasoningEffort: medium`、1 Attempt、不开首过即停。Judge、Agent Judge 和模拟用户使用 `gpt-6.3-astra`。
-表内条件每个候选共 24 个 coding-agent attempts，Agent Judge 调用另计。
+表内条件每个候选共 23 个 coding-agent attempts，Agent Judge 调用另计。
 预检与真实模型请求共用网关配置；发版后付费重跑前仍须完成 VM 内真实请求复验并确认预算。
 `canary` 每次解析精确版本，跨日比较不能只记录标签。
 

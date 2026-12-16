@@ -18,23 +18,26 @@ export function sessionEvidence() {
   let wallMs = 0;
   let hitlResumes = 0;
   return {
-    async record<T extends PublicTurn>(pending: Promise<T>): Promise<T> {
+    async record<T extends PublicTurn>(pending: Promise<T>, producedTurns?: () => readonly PublicTurn[]): Promise<T> {
       const startedAt = performance.now();
       const turn = await pending;
       wallMs += performance.now() - startedAt;
-      if (status === "waiting") hitlResumes++;
-      else turns.push({ tools: new Set(), requests: new Map() });
-      const evidence = turns.at(-1)!;
-      for (const event of turn.events) {
-        if (event.type === "operation.started" && event.operation?.kind === "tool" && event.operationId) {
-          evidence.tools.add(event.operationId);
+      const batch = producedTurns?.();
+      for (const item of batch && batch.length > 0 ? batch : [turn]) {
+        if (status === "waiting") hitlResumes++;
+        else turns.push({ tools: new Set(), requests: new Map() });
+        const evidence = turns.at(-1)!;
+        for (const event of item.events) {
+          if (event.type === "operation.started" && event.operation?.kind === "tool" && event.operationId) {
+            evidence.tools.add(event.operationId);
+          }
         }
+        for (const request of item.inputRequests) {
+          const question = request.prompt ?? request.action ?? "";
+          evidence.requests.set(request.id ?? question, question);
+        }
+        status = item.status;
       }
-      for (const request of turn.inputRequests) {
-        const question = request.prompt ?? request.action ?? "";
-        evidence.requests.set(request.id ?? question, question);
-      }
-      status = turn.status;
       return turn;
     },
     addPlainReply(reply: string) {
