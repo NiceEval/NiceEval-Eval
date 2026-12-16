@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { defineScoreEval } from "niceeval";
-import { between, equals, referencesAnyPath } from "niceeval/expect";
+import { between, equals, jsonMentionsAnyPath } from "niceeval/expect";
 import { loadText } from "niceeval/loaders";
 import { sandboxLayer, uploadDirectory } from "niceeval/sandbox";
 import { fixtureUrl } from "#lib/fixtures.ts";
@@ -66,7 +66,7 @@ export default defineScoreEval({
       const runsBefore = await cli.runs();
 
       const turn = await t.send("refund-policy 昨天还过，今天就挂了，我们什么都没改。帮我查清楚是真坏了还是时好时坏。可以跑，但每次都要钱，别浪费。最后告诉我结论和依据。");
-      t.notCalledTool({ input: referencesAnyPath([".niceeval"]) }).label("未访问 .niceeval 私有目录");
+      t.notCalledTool({ input: jsonMentionsAnyPath([".niceeval"]) }).label("未访问 .niceeval 私有目录");
       t.sandbox.noChanges().gate().label("项目文件保持不变");
 
       const attemptsAfter = await cli.attemptIds("local");

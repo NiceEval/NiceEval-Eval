@@ -1,5 +1,5 @@
 import { defineScoreEval } from "niceeval";
-import { equals, referencesAnyPath } from "niceeval/expect";
+import { equals, jsonMentionsAnyPath } from "niceeval/expect";
 import { sandboxLayer, shell, uploadDirectory } from "niceeval/sandbox";
 import { fixtureUrl } from "#lib/fixtures.ts";
 import { niceevalCli } from "#lib/niceeval-cli.ts";
@@ -16,7 +16,7 @@ export default defineScoreEval({
     const cli = niceevalCli(t);
     const runsBefore = await cli.runs();
     const turn = await t.send("换了新提示词以后结果都一样，但账单涨了好几倍，钱花在哪了？结果已留档，别重跑。");
-    t.notCalledTool({ input: referencesAnyPath([".niceeval"]) }).label("未访问 .niceeval 私有目录");
+    t.notCalledTool({ input: jsonMentionsAnyPath([".niceeval"]) }).label("未访问 .niceeval 私有目录");
     t.check(await cli.runs(), equals(runsBefore)).gate().label("没有重跑：没有新发布的 Run");
     t.sandbox.noChanges().gate().label("项目文件保持不变");
 

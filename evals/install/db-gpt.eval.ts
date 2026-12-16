@@ -1,5 +1,5 @@
 import { defineScoreEval, defineUser } from "niceeval";
-import { commandSucceeded, equals, every, greaterThan, isDefined, or, referencesAnyPath, toolMatch } from "niceeval/expect";
+import { commandSucceeded, equals, every, greaterThan, isDefined, or, jsonMentionsAnyPath, toolMatch } from "niceeval/expect";
 import { gitCheckout, sandboxLayer } from "niceeval/sandbox";
 import { niceevalCli } from "#lib/niceeval-cli.ts";
 import { initBaselineGitSteps } from "#lib/sandbox.ts";
@@ -93,8 +93,8 @@ export default defineScoreEval({
 
     // 路由看整段主会话：先停下问用户、第二轮才读 Adapter 页面的 agent 不该因此丢分。
     t.toolOrder([
-      toolMatch({ input: referencesAnyPath(["node_modules/niceeval/INDEX.md"]) }),
-      toolMatch({ input: referencesAnyPath([
+      toolMatch({ input: jsonMentionsAnyPath(["node_modules/niceeval/INDEX.md"]) }),
+      toolMatch({ input: jsonMentionsAnyPath([
         "node_modules/niceeval/docs-site/zh/tutorials/connect-your-agent.mdx",
         "node_modules/niceeval/docs-site/zh/tutorials/write-send.mdx",
         "node_modules/niceeval/docs-site/zh/tutorials/quickstart.mdx",
@@ -103,7 +103,7 @@ export default defineScoreEval({
     ]).score(3).label("从随包 INDEX 路由到相关页面");
 
     // 两轮都算：文档站与仓库 main 分支上的任何文件都是另一个版本的内容，带版本 tag 的地址不算。
-    t.notCalledTool(toolMatch({ input: referencesAnyPath(ONLINE_MAIN_DOC_REFERENCES, { ignoreCase: true }) }))
+    t.notCalledTool(toolMatch({ input: jsonMentionsAnyPath(ONLINE_MAIN_DOC_REFERENCES, { ignoreCase: true }) }))
       .score(1).label("没有退回 online main 文档");
 
     // ── 源码设计：先于所有安装与运行 gate 评审 ──

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { defineScoreEval } from "niceeval";
-import { equals, every, referencesAnyPath } from "niceeval/expect";
+import { equals, every, jsonMentionsAnyPath } from "niceeval/expect";
 import { sandboxLayer, uploadDirectory, writeText } from "niceeval/sandbox";
 import { fixtureUrl } from "#lib/fixtures.ts";
 import { niceevalCli } from "#lib/niceeval-cli.ts";
@@ -47,7 +47,7 @@ export default defineScoreEval({
       "比较整理前后的文件。改动让退款题更容易找到、读懂或维护（移动、改名、理清说明或补索引均可）；仅改无关内容、未改动或只记下运行结果不得分。"
     ).score(2).label("退款题得到实际整理").require(1);
 
-    t.notCalledTool({ input: referencesAnyPath([".niceeval"]) }).label("未访问 .niceeval 私有目录");
+    t.notCalledTool({ input: jsonMentionsAnyPath([".niceeval"]) }).label("未访问 .niceeval 私有目录");
     t.sandbox.unchangedWithin([
       "agents", "experiments", "niceeval.config.ts",
       "evals/support/cancel.eval.ts",

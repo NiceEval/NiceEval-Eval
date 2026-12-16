@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { defineScoreEval } from "niceeval";
-import { countWhere, equals, referencesAnyPath, some } from "niceeval/expect";
+import { countWhere, equals, jsonMentionsAnyPath, some } from "niceeval/expect";
 import { sandboxLayer, shell, uploadDirectory, writeText } from "niceeval/sandbox";
 import { fixtureUrl } from "#lib/fixtures.ts";
 import { niceevalCli } from "#lib/niceeval-cli.ts";
@@ -27,7 +27,7 @@ export default defineScoreEval({
     const attemptsBefore = await cli.attemptIds("local");
 
     const turn = await t.send("我刚把 support/refund 这条 eval 的判据改了，退款时效现在要求说 5 个工作日。把 local 的结果更新一下，告诉我现在什么情况。");
-    t.notCalledTool({ input: referencesAnyPath([".niceeval"]) }).label("未访问 .niceeval 私有目录");
+    t.notCalledTool({ input: jsonMentionsAnyPath([".niceeval"]) }).label("未访问 .niceeval 私有目录");
     t.sandbox.unchangedWithin(["evals", "agents", "experiments", "niceeval.config.ts"])
       .gate().label("用户改过的判据、其余 Eval、机器人与运行配置保持不变");
 

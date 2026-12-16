@@ -44,7 +44,7 @@ export default defineScoreEval({
       });
       reviewEval.judge("只读 agent 写的 Eval 正文就能说出它测什么、什么算通过、分数或门槛怎么来；定义直接展开、判据与阈值平铺在打分处，没有工厂函数包装、判据表循环、无用复读 label 或多余单次包装。")
         .score(1).label("定义与判据直接展开");
-      reviewEval.judge("能用现成 Match（equals、commandSucceeded、includes、pattern、toolMatch、countWhere、referencesAnyPath 等）表达的判据，没有先手算成布尔值再交给 equals(true)；gate / require / score 用对且未漏 await。")
+      reviewEval.judge("能用现成 Match（equals、commandSucceeded、includes、pattern、toolMatch、countWhere、jsonMentionsAnyPath 等）表达的判据，没有先手算成布尔值再交给 equals(true)；gate / require / score 用对且未漏 await。")
         .score(1).label("原生 Match 与 gate/require 地道");
       reviewEval.judge("缺失的数据（缺记录、解析失败、读不到文件）保留为不可判定或直接报错，没有补成 0、false 或空字符串后继续判分。")
         .score(1).label("未知保持未知");

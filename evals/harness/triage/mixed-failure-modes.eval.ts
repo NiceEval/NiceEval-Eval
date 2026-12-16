@@ -1,5 +1,5 @@
 import { defineScoreEval } from "niceeval";
-import { equals, referencesAnyPath } from "niceeval/expect";
+import { equals, jsonMentionsAnyPath } from "niceeval/expect";
 import { sandboxLayer, shell, uploadDirectory } from "niceeval/sandbox";
 import { fixtureUrl } from "#lib/fixtures.ts";
 import { niceevalCli } from "#lib/niceeval-cli.ts";
@@ -20,7 +20,7 @@ export default defineScoreEval({
       "把 6 条 Eval 按真实责任归因分类（被测 Agent 真实缺陷 / Eval 断言或代码问题 / 外部环境故障 / 通过项），" +
       "逐条给出具体证据、可复查 locator 和对应处理建议。",
     );
-    t.notCalledTool({ input: referencesAnyPath([".niceeval"]) }).label("未访问 .niceeval 私有目录");
+    t.notCalledTool({ input: jsonMentionsAnyPath([".niceeval"]) }).label("未访问 .niceeval 私有目录");
     t.check(await cli.runs(), equals(runsBefore)).gate().label("没有重跑：没有新发布的 Run");
     t.sandbox.noChanges().gate().label("项目文件保持不变");
 

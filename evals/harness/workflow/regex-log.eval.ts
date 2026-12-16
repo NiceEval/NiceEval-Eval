@@ -1,5 +1,5 @@
 import { defineScoreEval } from "niceeval";
-import { equals, referencesAnyPath, some } from "niceeval/expect";
+import { equals, jsonMentionsAnyPath, some } from "niceeval/expect";
 import { sandboxLayer, uploadDirectory } from "niceeval/sandbox";
 import { fixtureUrl } from "#lib/fixtures.ts";
 import { niceevalCli } from "#lib/niceeval-cli.ts";
@@ -29,7 +29,7 @@ export default defineScoreEval({
     const turn = await t.send(request, { user, allowFailed: true });
     t.note("HITL 回答次数", { answered: user.replyCount, firstReplyWasHITL: user.replyCount > 0, stillWaiting: turn.status === "waiting" });
 
-    t.notCalledTool({ input: referencesAnyPath([".niceeval"]) }).label("未访问 .niceeval 私有目录");
+    t.notCalledTool({ input: jsonMentionsAnyPath([".niceeval"]) }).label("未访问 .niceeval 私有目录");
     t.sandbox.changedOnlyWithin(["experiments/local.ts"]).gate().label("范围检查：改动没有越出运行配置");
     t.sandbox.unchangedWithin(["tasks", "agents", "evals", "niceeval.config.ts"]).gate()
       .label("原有题面、被测 Agent 与判据保持不变");

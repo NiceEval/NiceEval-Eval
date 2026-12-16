@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { defineScoreEval } from "niceeval";
-import { countWhere, equals, referencesAnyPath, some } from "niceeval/expect";
+import { countWhere, equals, jsonMentionsAnyPath, some } from "niceeval/expect";
 import { sandboxLayer, shell, uploadDirectory, writeText } from "niceeval/sandbox";
 import { fixtureUrl } from "#lib/fixtures.ts";
 import { niceevalCli } from "#lib/niceeval-cli.ts";
@@ -33,7 +33,7 @@ export default defineScoreEval({
       "我刚刚更新了 support/rates.ts 里的期望常量，还顺手改了一下 experiments/local.ts 的 description。请帮我确认哪些 eval 会失效、哪些可以直接沿用缓存，不要盲目全量重跑，把 local 刷新到最新状态，并告诉我现在各条的结果和失效原因。",
     );
 
-    t.notCalledTool({ input: referencesAnyPath([".niceeval"]) }).label("未访问 .niceeval 私有目录");
+    t.notCalledTool({ input: jsonMentionsAnyPath([".niceeval"]) }).label("未访问 .niceeval 私有目录");
     t.sandbox.unchangedWithin(["evals", "agents", "support", "experiments", "niceeval.config.ts"])
       .gate().label("用户改过的共享模块、实验描述与其余项目文件保持不变");
 
