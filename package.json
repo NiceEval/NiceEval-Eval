@@ -12,7 +12,9 @@
     "dry:screen": "NICEEVAL_HOME=\"$PWD/.niceeval-local/homes/current\" niceeval exp harness/canary harness/organize-refund harness/trace/triage-at-scale harness/tool-guard harness/trace/trace-token-spike harness/terminal-bench/regex-log harness/terminal-bench/regex-log-authorized --no-pause --dry --json",
     "dry:core": "NICEEVAL_HOME=\"$PWD/.niceeval-local/homes/current\" niceeval exp harness/canary-core --no-pause --dry --json",
     "dry:install": "NICEEVAL_HOME=\"$PWD/.niceeval-local/homes/current\" niceeval exp install/canary --no-pause --dry --json",
-    "dry:docs-ab": "NICEEVAL_HOME=\"$PWD/.niceeval-local/homes/current\" niceeval exp --experiment harness/canary --experiment harness/canary-no-docs harness/organize-refund harness/trace/triage-at-scale harness/tool-guard harness/trace/trace-token-spike harness/terminal-bench/regex-log harness/terminal-bench/regex-log-authorized --no-pause --dry --json"
+    "dry:docs-ab": "NICEEVAL_HOME=\"$PWD/.niceeval-local/homes/current\" niceeval exp --experiment harness/canary --experiment harness/canary-no-docs harness/organize-refund harness/trace/triage-at-scale harness/tool-guard harness/trace/trace-token-spike harness/terminal-bench/regex-log harness/terminal-bench/regex-log-authorized --no-pause --dry --json",
+    "pack:local": "mkdir -p .niceeval-local && pnpm --pm-on-fail=ignore -C ../NiceEval/packages/niceeval pack --out \"$PWD/.niceeval-local/niceeval-local.tgz\"",
+    "dry:local": "NICEEVAL_HOME=\"$PWD/.niceeval-local/homes/current\" niceeval exp harness/local-tarball harness/organize-refund harness/trace/triage-at-scale harness/tool-guard harness/trace/trace-token-spike harness/terminal-bench/regex-log harness/terminal-bench/regex-log-authorized --no-pause --dry --json"
   },
   "devEngines": {
     "packageManager": {

@@ -34,6 +34,7 @@ CLI 与它的 `--help`、类型声明、报错文案、INIT.md 和随包文档�
 | `harness/canary-core` | 高区分度/有波动的核心 6 题配对复验入口（每格 `attempts: 2`） |
 | `harness/canary-no-docs` | 单因素对照：固定 canary 的 CLI/类型/运行时，仅删除随包 `INDEX.md` 与 `docs-site/` |
 | `harness/canary-docs-override` | 单因素对照：固定 canary 的 CLI/类型/运行时，仅以本地或 `NICEEVAL_DOCS_OVERRIDE` 的文档快照覆写随包文档 |
+| `harness/local-tarball` | 本地未发版直测：把 `pnpm run pack:local` 打包的本地 `NiceEval` `.tgz` 上传进沙箱安装（SHA-256 摘要入身份），无需等待 CI 发版即可实测对比 |
 
 实验加载时确定精确版本，写入 `flags.candidateVersion`。Harness 的安装也使用该版本。
 初筛、正式批次和跨日补跑沿用同一个精确版本。[固定 canary 候选](docs/inspection-candidates.md#固定一批-canary-的候选版本)
@@ -70,6 +71,7 @@ pnpm run dry:screen   # 6 格日常初筛
 pnpm run dry:core     # 6 格高区分度核心题 × 2 attempts（12 格）
 pnpm run dry:install  # 4 格安装有效题（已排除 comfyui 占位题）
 pnpm run dry:docs-ab  # 同版本有/无随包文档受控对照（6 格 × 2）
+pnpm run pack:local && pnpm run dry:local  # 本地未发版 NiceEval 核心直测（6 格）
 ```
 
 读结果只走公开 CLI，不读 `.niceeval/` 下的文件：
