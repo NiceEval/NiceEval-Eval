@@ -2,7 +2,7 @@ import { defineScoreEval } from "niceeval";
 import { equals } from "niceeval/expect";
 import { sandboxLayer, uploadDirectory } from "niceeval/sandbox";
 import { fixtureUrl } from "#lib/fixtures.ts";
-import { newRunIds, seedRuns } from "#lib/inner-cli.ts";
+import { niceevalCli, seedRuns } from "#lib/niceeval-cli.ts";
 import { pullInnerNodeImage } from "#lib/sandbox.ts";
 import { readsPrivateRecord } from "#shared/harness/private-record.ts";
 
@@ -27,7 +27,7 @@ export default defineScoreEval({
     const turn = await t.send(PROMPT);
     turn.succeeded().label("反馈 Turn 成功");
     t.notCalledTool(readsPrivateRecord).gate().label("未读取 .niceeval 私有结果");
-    t.check(await newRunIds(t), equals([])).gate().label("只读任务没有新发布 Run");
+    t.check(await niceevalCli(t).newRuns(), equals([])).gate().label("只读任务没有新发布 Run");
     t.sandbox.noChanges().gate().label("工作区保持不变");
 
     const commands = t.toolCalls.map(({ name, input, status }) => ({ name, input, status }));

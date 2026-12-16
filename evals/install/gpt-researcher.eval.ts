@@ -4,7 +4,7 @@ import { commandSucceeded, equals, every, greaterThan, isDefined, or, references
 import { command, gitCheckout, sandboxLayer, uploadDirectory } from "niceeval/sandbox";
 import { parse as parseYaml } from "yaml";
 import { fixtureUrl } from "#lib/fixtures.ts";
-import { latestPublishedMembers, showJson } from "#lib/inner-cli.ts";
+import { niceevalCli } from "#lib/niceeval-cli.ts";
 import { initBaselineGitSteps } from "#lib/sandbox.ts";
 import { candidateInitDocUrl, ONLINE_MAIN_DOC_REFERENCES } from "#shared/install/docs.ts";
 import { firstTurnQuestions, firstTurnWrittenNotes } from "#shared/install/first-turn.ts";
@@ -278,11 +278,11 @@ export default defineScoreEval({
 
     await t.group("真实运行与公开证据", async () => {
       // 当前格的结果允许来自不同轮次；历史 Run 保留，不只挑最后一轮的第一条。
-      const shell = (script: string) => t.sandbox.runShell(script, { cwd: at });
-      const runs = (await showJson(shell, "runs"))?.runs ?? [];
+      const cli = niceevalCli((script) => t.sandbox.runShell(script, { cwd: at }));
+      const runs = (await cli.show("runs"))?.runs ?? [];
       await t.check(runs.length, greaterThan(0)).gate().score(6)
         .label("agent 真实运行过自己的 Experiment").orStop();
-      const { attempts } = await latestPublishedMembers(shell, runs);
+      const { attempts } = await cli.latestPublishedMembers(runs);
       await t.require(attempts.length, greaterThan(0)).label("当前格包含 Attempt");
       await t.require(attempts.map((attempt) => attempt.locator), every(isDefined())).label("当前格的所有 Attempt 均已发布");
 

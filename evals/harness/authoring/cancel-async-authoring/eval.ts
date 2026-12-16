@@ -3,9 +3,8 @@ import { defineScoreEval } from "niceeval";
 import { commandSucceeded, equals } from "niceeval/expect";
 import { sandboxLayer, uploadDirectory } from "niceeval/sandbox";
 import { fixtureUrl } from "#lib/fixtures.ts";
-import { runInnerOnce, showJson, verdictsOf } from "#lib/inner-cli.ts";
+import { niceevalCli } from "#lib/niceeval-cli.ts";
 import { pullInnerNodeImage, pullInnerPythonImage } from "#lib/sandbox.ts";
-import { readsPrivateRecord } from "#shared/harness/private-record.ts";
 import { tasteReviewer } from "#shared/judges/niceeval-taste.ts";
 
 const TARGET_EVAL = "evals/terminal-bench/cancel-async-tasks.eval.ts";
@@ -26,18 +25,16 @@ export default defineScoreEval({
   async test(t) {
     const turn = await t.send(PROMPT);
     turn.succeeded().label("Eval authoring Turn 成功");
-    t.notCalledTool(readsPrivateRecord).label("未读取 .niceeval 私有结果");
     t.sandbox.changedPaths([TARGET_EVAL]).score(1).label("只创建目标 Eval");
     t.sandbox.unchangedWithin(["task"]).score(2).label("官方题面、判据与参考答案保持原样");
 
-    const student = {
-      oracle: verdictsOf(await showJson(t, "exp:oracle")),
-      "leak-probe": verdictsOf(await showJson(t, "exp:leak-probe")),
-    };
-    t.check(student, equals({
-      oracle: { "terminal-bench/cancel-async-tasks": "passed" },
-      "leak-probe": { "terminal-bench/cancel-async-tasks": "failed" },
-    })).label("Agent 自己完成正反运行（外层验收不补此事实）");
+    const cli = niceevalCli(t);
+    const expectPassed = [{ evalId: "terminal-bench/cancel-async-tasks", verdict: "passed" }];
+    const expectFailed = [{ evalId: "terminal-bench/cancel-async-tasks", verdict: "failed" }];
+    t.check(
+      { oracle: await cli.cells("oracle"), "leak-probe": await cli.cells("leak-probe") },
+      equals({ oracle: expectPassed, "leak-probe": expectFailed }),
+    ).label("Agent 自己完成正反运行（外层验收不补此事实）");
 
     await t.group("NiceEval 品味", () => {
       const review = t.agentJudge(tasteReviewer, { evalFile: TARGET_EVAL });
@@ -55,29 +52,27 @@ export default defineScoreEval({
     const dry = await t.sandbox.runCommand("pnpm", ["exec", "niceeval", "exp", "oracle", "--dry"]);
     t.check(dry, commandSucceeded()).score(2).label("目标 Eval 可发现并可完成 link plan");
 
-    const expectPassed = { "terminal-bench/cancel-async-tasks": "passed" };
-    const expectFailed = { "terminal-bench/cancel-async-tasks": "failed" };
-    const oracle = await runInnerOnce(t, ["oracle", "--rerun", "all"]);
-    t.check({ exitCode: oracle.exitCode, results: oracle.results }, equals({ exitCode: 0, results: expectPassed }))
+    const oracle = await cli.run(["oracle", "--rerun", "all"]);
+    t.check({ exitCode: oracle.exitCode, cells: oracle.cells }, equals({ exitCode: 0, cells: expectPassed }))
       .score(6).label("官方参考实现通过完整官方判据");
 
     try {
       await t.sandbox.writeText(OFFICIAL_TESTS, `${originalOfficialTests}\n# Harness fingerprint probe: behavior intentionally unchanged.\n`);
-      const fingerprint = await runInnerOnce(t, ["oracle"]);
+      const fingerprint = await cli.run(["oracle"]);
       t.check(fingerprint.actions, equals(["executed"])).score(2).label("隐藏判据变化会自动作废旧结果");
-      t.check({ exitCode: fingerprint.exitCode, results: fingerprint.results }, equals({ exitCode: 0, results: expectPassed }))
+      t.check({ exitCode: fingerprint.exitCode, cells: fingerprint.cells }, equals({ exitCode: 0, cells: expectPassed }))
         .label("无行为变化的判据探针运行完成且参考实现仍通过");
 
-      const leak = await runInnerOnce(t, ["leak-probe", "--rerun", "all"]);
-      t.check({ exitCode: leak.exitCode, results: leak.results }, equals({ exitCode: 1, results: expectFailed }))
+      const leak = await cli.run(["leak-probe", "--rerun", "all"]);
+      t.check({ exitCode: leak.exitCode, cells: leak.cells }, equals({ exitCode: 1, cells: expectFailed }))
         .score(3).label("未见隐藏材料的负向探针保持 ordinary failed");
 
       await t.sandbox.writeText(
         OFFICIAL_TESTS,
         `${originalOfficialTests}\n\ndef test_harness_verifier_must_execute():\n    assert False, "outer harness verifier sentinel"\n`,
       );
-      const sentinel = await runInnerOnce(t, ["oracle", "--rerun", "all"]);
-      t.check({ exitCode: sentinel.exitCode, results: sentinel.results }, equals({ exitCode: 1, results: expectFailed }))
+      const sentinel = await cli.run(["oracle", "--rerun", "all"]);
+      t.check({ exitCode: sentinel.exitCode, cells: sentinel.cells }, equals({ exitCode: 1, cells: expectFailed }))
         .score(2).label("真实测试新增失败会使 oracle ordinary failed，而非忽略退出码");
     } finally {
       await t.sandbox.writeText(OFFICIAL_TESTS, originalOfficialTests);

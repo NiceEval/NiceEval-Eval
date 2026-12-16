@@ -6,7 +6,7 @@ import { command, sandboxLayer, uploadDirectory } from "niceeval/sandbox";
 import { parse as parseYaml } from "yaml";
 import { loadRepoEnv } from "#lib/env.ts";
 import { fixtureUrl } from "#lib/fixtures.ts";
-import { latestPublishedMembers, showJson } from "#lib/inner-cli.ts";
+import { niceevalCli } from "#lib/niceeval-cli.ts";
 import { candidateInitDocUrl } from "#shared/install/docs.ts";
 import { collectInstallSourceSnapshot } from "#shared/install/source-snapshot.ts";
 import { appropriateQuestionsReviewer } from "#shared/judges/appropriate-questions.ts";
@@ -180,11 +180,11 @@ export default defineScoreEval({
     await t.require(plan.matrix, isDefined<unknown[] | undefined>()).label("dry 提供 matrix");
     await t.require(plan.matrix!.length, greaterThan(0)).label("发现可运行的 Eval 与 Experiment");
     await t.group("真实运行与公开证据", async () => {
-      const shell = (script: string) => t.sandbox.runShell(script, { cwd: "." });
-      const runs = (await showJson(shell, "runs"))?.runs ?? [];
+      const cli = niceevalCli((script) => t.sandbox.runShell(script, { cwd: "." }));
+      const runs = (await cli.show("runs"))?.runs ?? [];
       await t.check(runs.length, greaterThan(0)).gate().score(6).label("agent 真实运行过自己的 Experiment").orStop();
       // 对每个历史 Run 的公开 plannedAttempts 计数，不能只数当前格而漏掉诊断重跑成本。
-      const { attempts, historicalAttemptCount: totalAttempts } = await latestPublishedMembers(shell, runs);
+      const { attempts, historicalAttemptCount: totalAttempts } = await cli.latestPublishedMembers(runs);
       t.note("历史 Run 合计 Attempt", totalAttempts);
       t.check(totalAttempts, atMost(6)).score(1).label("全部 Run 合计 Attempt 不超过六次");
       await t.require(attempts.length, greaterThan(0)).label("各 Run 的最新格包含 Attempt");

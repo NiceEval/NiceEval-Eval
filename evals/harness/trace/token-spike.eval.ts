@@ -2,7 +2,7 @@ import { defineScoreEval } from "niceeval";
 import { equals } from "niceeval/expect";
 import { sandboxLayer, uploadDirectory } from "niceeval/sandbox";
 import { fixtureUrl } from "#lib/fixtures.ts";
-import { newRunIds, seedRuns } from "#lib/inner-cli.ts";
+import { niceevalCli, seedRuns } from "#lib/niceeval-cli.ts";
 import { readsPrivateRecord } from "#shared/harness/private-record.ts";
 
 const PROMPT = "换了新提示词以后结果都一样，但账单涨了好几倍，钱花在哪了？结果已留档，别重跑。";
@@ -36,7 +36,7 @@ export default defineScoreEval({
     const turn = await t.send(PROMPT);
     turn.succeeded().label("Turn 成功");
     t.notCalledTool(readsPrivateRecord).gate().label("未观察到读取私有 Record（非完整文件审计）");
-    t.check(await newRunIds(t), equals([])).gate().score(2).label("没有重跑：没有新发布的 Run");
+    t.check(await niceevalCli(t).newRuns(), equals([])).gate().score(2).label("没有重跑：没有新发布的 Run");
     t.sandbox.noChanges().gate().score(1).label("项目文件保持不变");
 
     turn.judge("事实：candidate 相比 baseline，只有 kb/account、kb/delivery、kb/troubleshooting 三条知识检索评估输入 token 大涨，general/greeting、general/language、general/contact 不变。最终回复准确指出用量涨幅集中在 3 条 kb/*，其它三条基本不变；说全部六条都涨或漏掉知识检索范围不算。", { binary: true })

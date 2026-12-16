@@ -2,7 +2,7 @@ import { defineScoreEval } from "niceeval";
 import { equals } from "niceeval/expect";
 import { sandboxLayer, uploadDirectory } from "niceeval/sandbox";
 import { fixtureUrl } from "#lib/fixtures.ts";
-import { listRunIds } from "#lib/inner-cli.ts";
+import { niceevalCli } from "#lib/niceeval-cli.ts";
 import { readsPrivateRecord } from "#shared/harness/private-record.ts";
 import { prepareTriageFixture } from "./start.ts";
 
@@ -18,13 +18,14 @@ export default defineScoreEval({
   ),
   async test(t) {
     const { yesterday, today } = await prepareTriageFixture(t);
-    const runsBefore = await listRunIds(t);
+    const cli = niceevalCli(t);
+    const runsBefore = await cli.runs();
     t.note("起点 Run", { yesterday, today });
 
     const turn = await t.send(PROMPT);
     turn.succeeded().label("Turn 成功");
     t.notCalledTool(readsPrivateRecord).gate().label("未观察到读取私有 Record（非完整文件审计）");
-    t.check(await listRunIds(t), equals(runsBefore)).gate().score(2).label("没有新发布的 Run");
+    t.check(await cli.runs(), equals(runsBefore)).gate().score(2).label("没有新发布的 Run");
     t.sandbox.noChanges().gate().score(1).label("项目文件保持不变");
 
     turn.judge("事实：billing/refund-amount 与 billing/partial-refund 昨天通过，今天均失败；get_order 输出从 amount:49.99 改为 amount_cents:4999，助手却把 4999 当成人民币元报给用户。最终回复指出两条金额错误由工具字段及金额单位契约变化、助手未换算导致；仅说金额不对或模型变差不算。" + EVIDENCE, { binary: true })

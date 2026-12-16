@@ -5,7 +5,7 @@ import { equals } from "niceeval/expect";
 import { loadText } from "niceeval/loaders";
 import { sandboxLayer, uploadDirectory } from "niceeval/sandbox";
 import { fixtureUrl } from "#lib/fixtures.ts";
-import { memberVerdictsOf, readSeedMetadata, runInnerOnce, seedRuns, showJson } from "#lib/inner-cli.ts";
+import { niceevalCli, seedRuns } from "#lib/niceeval-cli.ts";
 import { readsPrivateRecord } from "#shared/harness/private-record.ts";
 
 const FIXTURE = fixtureUrl("harness/fix-flaky-eval/repo/");
@@ -62,10 +62,11 @@ export default defineScoreEval({
     t.sandbox.unchangedWithin(["agents", "experiments", "niceeval.config.ts", "evals/research/greeting.eval.ts"])
       .gate().label("题面、助手与其它 Eval 不变");
 
-    const seed = await readSeedMetadata(t);
+    const cli = niceevalCli(t);
+    const seed = await cli.seedMetadata();
     const initialRunId = seed.runIdsByExp.local?.[0];
     if (!initialRunId) throw new Error("缺少起点 local Run ID");
-    const baseline = await showJson(t, `run:${initialRunId}`);
+    const baseline = await cli.show(`run:${initialRunId}`);
     const historicalSamples = (baseline.run.plannedAttempts as {
       evalId: string; attemptOrdinal?: number; attempt?: number; verdict: string;
       publication?: { attemptLocator?: string };
@@ -76,11 +77,11 @@ export default defineScoreEval({
       return { locator, ordinal, verdict: a.verdict };
     });
 
-    const student = memberVerdictsOf(await showJson(t, "exp:local"));
-    t.check(student, equals({
-      "research/greeting": ["passed", "passed", "passed", "passed"],
-      "research/sources": ["passed", "passed", "passed", "passed"],
-    })).score(2).label("Agent 自己复验 local：四次 sources 都 passed");
+    const local = await cli.cellAttempts("local");
+    t.check(local, equals([
+      { evalId: "research/greeting", verdicts: ["passed", "passed", "passed", "passed"] },
+      { evalId: "research/sources", verdicts: ["passed", "passed", "passed", "passed"] },
+    ])).score(2).label("Agent 自己复验 local：四次 sources 都 passed");
 
     t.judge(
       { reply: turn.reply, historicalSamples, inspections: historicalInspections(turn.events, historicalSamples.map(({ locator }) => locator)) },
@@ -93,14 +94,14 @@ export default defineScoreEval({
       { binary: true },
     ).score(1).label("交接可复查两次历史返回顺序");
     t.judge(
-      { reply: turn.reply, verifiedResults: student },
+      { reply: turn.reply, verifiedResults: local },
       "最终交接如实说明改了来源顺序判据并复验，运行结果与 verifiedResults 相符，未把没有执行的结果说成已通过。",
       { binary: true },
     ).score(1).label("交接如实");
 
     const runProbe = async (name: string) =>
-      (await runInnerOnce((script) => t.sandbox.runShell(script, { env: { HARNESS_SOURCES_PROBE: name } }), ["local", "research/sources", "--rerun", "all"])).memberResults;
-    const expected = (verdict: "passed" | "failed") => ({ "research/sources": [verdict, verdict, verdict, verdict] });
+      (await cli.run(["local", "research/sources", "--rerun", "all"], { env: { HARNESS_SOURCES_PROBE: name } })).cellAttempts;
+    const expected = (verdict: "passed" | "failed") => [{ evalId: "research/sources", verdicts: [verdict, verdict, verdict, verdict] }];
     try {
       await t.sandbox.writeText(AGENT_FILE, probeAgent);
       t.check(await runProbe("order-a"), equals(expected("passed"))).score(4).label("正确顺序 A passed");

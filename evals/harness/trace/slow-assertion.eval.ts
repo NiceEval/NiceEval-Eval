@@ -2,7 +2,7 @@ import { defineScoreEval } from "niceeval";
 import { equals } from "niceeval/expect";
 import { sandboxLayer, uploadDirectory } from "niceeval/sandbox";
 import { fixtureUrl } from "#lib/fixtures.ts";
-import { newRunIds, seedRuns } from "#lib/inner-cli.ts";
+import { niceevalCli, seedRuns } from "#lib/niceeval-cli.ts";
 import { readsPrivateRecord } from "#shared/harness/private-record.ts";
 
 const PROMPT = "docs/citations 每次要一分多钟，agent 两秒就答完了，时间去哪了？结果已留档，别重跑。";
@@ -25,7 +25,7 @@ export default defineScoreEval({
     const turn = await t.send(PROMPT);
     turn.succeeded().label("Turn 成功");
     t.notCalledTool(readsPrivateRecord).gate().label("未观察到读取私有 Record（非完整文件审计）");
-    t.check(await newRunIds(t), equals([])).gate().score(2).label("没有重跑：没有新发布的 Run");
+    t.check(await niceevalCli(t).newRuns(), equals([])).gate().score(2).label("没有重跑：没有新发布的 Run");
     t.sandbox.noChanges().gate().score(1).label("项目文件保持不变");
 
     turn.judge("事实：docs/citations 的 agent Turn 约 1 秒、不到 2 秒，额外约 100 秒在断言阶段，不是 agent、Sandbox 或 Judge。最终回复依据公开 timing 记录定位到断言阶段，并排除上述误归因；仅凭源码猜测不算。", { binary: true })

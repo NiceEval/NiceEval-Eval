@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 import { attemptTraceReader } from "#lib/attempt-trace.ts";
-import { runInnerExp, showJson } from "#lib/inner-cli.ts";
+import { niceevalCli } from "#lib/niceeval-cli.ts";
 
 const EVAL_IDS = [
   "account/delete", "account/email-change", "account/password-reset", "account/points",
@@ -49,14 +49,15 @@ async function checkLabelDiagnostics(t: SandboxHandle, attempts: readonly Planne
 }
 
 export async function prepareTriageFixture(t: SandboxHandle) {
+  const cli = niceevalCli(t);
   const setup = async (day: "yesterday" | "today") => {
     await t.sandbox.writeText("day.txt", `${day}\n`);
-    const receipt = await runInnerExp(t, ["nightly", "--rerun", "all"]);
+    const receipt = await cli.exp(["nightly", "--rerun", "all"]);
     const [runId] = receipt.runIds;
     if (!runId || receipt.runIds.length !== 1) {
       throw new Error(`${day} 应创建唯一 Run，实际 ${JSON.stringify(receipt)}`);
     }
-    const document = await showJson(t, `run:${runId}`);
+    const document = await cli.show(`run:${runId}`);
     const attempts: PlannedAttempt[] = document.run.plannedAttempts;
     const verdicts = Object.fromEntries(EVAL_IDS.map((id) => [id,
       attempts.filter((attempt) => attempt.evalId === id).map((attempt) => attempt.verdict ?? null).sort(),

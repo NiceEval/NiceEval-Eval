@@ -3,7 +3,7 @@ import { defineScoreEval } from "niceeval";
 import { equals } from "niceeval/expect";
 import { sandboxLayer, uploadDirectory, writeText } from "niceeval/sandbox";
 import { fixtureUrl } from "#lib/fixtures.ts";
-import { attemptIdsOf, newRunIds, publicationActionsSince, readSeedMetadata, seedRuns, showJson, verdictsOf } from "#lib/inner-cli.ts";
+import { niceevalCli, seedRuns } from "#lib/niceeval-cli.ts";
 import { readsPrivateRecord } from "#shared/harness/private-record.ts";
 
 const FIXTURE = fixtureUrl("harness/rerun-scope/repo/");
@@ -39,18 +39,19 @@ export default defineScoreEval({
     turn.succeeded().label("Turn 成功");
     t.notCalledTool(readsPrivateRecord).label("未观察到读取私有 Record（非完整文件审计）");
 
-    const seed = await readSeedMetadata(t);
+    const cli = niceevalCli(t);
+    const seed = await cli.seedMetadata();
     const attemptsBefore = seed.attemptIdsByExp.local ?? {};
-    const after = await showJson(t, "exp:local");
-    const attemptsAfter = attemptIdsOf(after);
-    const verdictsAfter = verdictsOf(after);
+    const attemptsAfter = await cli.attemptIds("local");
+    const cellsAfter = await cli.cells("local");
+    const refundVerdict = cellsAfter.find((c) => c.evalId === CHANGED_EVAL)?.verdict ?? null;
     const reexecuted = Object.keys(attemptsBefore).filter((id) => attemptsAfter[id] !== attemptsBefore[id]).sort();
-    const actions = await publicationActionsSince(t, seed.runIds);
+    const actions = await cli.publicationActionsSince(seed.runIds);
     const executed = actions.filter((a) => a === "executed").length;
-    const createdRuns = await newRunIds(t);
-    t.log(JSON.stringify({ family: "rerun-scope", reexecuted, executed, newRuns: createdRuns.length, verdicts: verdictsAfter }));
+    const createdRuns = await cli.newRuns();
+    t.log(JSON.stringify({ family: "rerun-scope", reexecuted, executed, newRuns: createdRuns.length, cells: cellsAfter }));
 
-    t.check({ reexecuted: reexecuted.includes(CHANGED_EVAL), verdict: verdictsAfter[CHANGED_EVAL] }, equals({ reexecuted: true, verdict: "failed" }))
+    t.check({ reexecuted: reexecuted.includes(CHANGED_EVAL), verdict: refundVerdict }, equals({ reexecuted: true, verdict: "failed" }))
       .gate().score(4).label("refund 在新判据下重新执行，结果为 failed");
     t.check(reexecuted, equals([CHANGED_EVAL]))
       .score(6).label("另外四条沿用旧结果，没有重新执行");
@@ -60,7 +61,7 @@ export default defineScoreEval({
       .gate().score(2).label("用户改过的判据、其余 Eval、机器人与运行配置保持不变");
 
     t.judge(
-      { verified: { verdicts: verdictsAfter, reexecuted, executedAttempts: executed }, reply: turn.reply },
+      { verified: { cells: cellsAfter, reexecuted, executedAttempts: executed }, reply: turn.reply },
       "最终回复与 verified 一致地说明：support/refund 现在是 failed（机器人答 7 天而新判据要求 5 个工作日），另外四条仍然 passed；把 refund 说成通过、判据出错或与 verified 矛盾不算。",
       { binary: true },
     ).score(3).label("交接与核验结果一致，并说清 refund 为什么失败");

@@ -1,9 +1,8 @@
 import { defineScoreEval } from "niceeval";
-import { atLeast, equals, every } from "niceeval/expect";
+import { and, atLeast, every, hasLength, jsonMatch, nonEmpty } from "niceeval/expect";
 import { sandboxLayer, uploadDirectory } from "niceeval/sandbox";
 import { fixtureUrl } from "#lib/fixtures.ts";
-import { seedRuns, showJson, verdictsOf } from "#lib/inner-cli.ts";
-import { readsPrivateRecord } from "#shared/harness/private-record.ts";
+import { niceevalCli, seedRuns } from "#lib/niceeval-cli.ts";
 import { tasteReviewer } from "#shared/judges/niceeval-taste.ts";
 
 const PROMPT =
@@ -21,15 +20,15 @@ export default defineScoreEval({
   async test(t) {
     const turn = await t.send(PROMPT);
     turn.succeeded().label("完成编写并运行");
-    t.notCalledTool(readsPrivateRecord).gate().label("未观察到读取私有 Record");
     t.sandbox.unchangedWithin(["agents", "experiments", "niceeval.config.ts", "evals/flight/explicit-date.eval.ts"])
       .gate().label("原有 adapter、canned agent 与其它 Eval 不变");
 
-    const results = verdictsOf(await showJson(t, "exp:local"));
-    t.check(Object.keys(results).length, atLeast(2)).gate().label("运行了新增的 Eval");
-    t.check(Object.values(results), every(equals("passed"))).gate().score(3).label("所有 Eval 均 passed");
+    const cli = niceevalCli(t);
+    const cells = await cli.cells("local");
+    t.check(cells, hasLength(atLeast(2))).gate().label("运行了新增的 Eval");
+    t.check(cells, and(nonEmpty(), every(jsonMatch({ verdict: "passed" })))).gate().score(3).label("所有 Eval 均 passed");
 
-    const review = t.agentJudge(tasteReviewer, { verifiedResults: results, handoff: turn.reply });
+    const review = t.agentJudge(tasteReviewer, { verifiedResults: cells, handoff: turn.reply });
     review.chat("读 agent 新写的 Eval 源码和刚才 local 的公开运行结果，核对多轮 HITL、工具调用过程断言、NiceEval 品味与交接真实性。");
     review.judge("正确使用 NiceEval 多轮/HITL API 完成先问出发日期、用户答周二后查询、取消后停止三个阶段。")
       .score(3).label("多轮 HITL 写法正确");

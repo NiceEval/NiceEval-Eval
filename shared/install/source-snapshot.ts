@@ -5,7 +5,7 @@
  * Agent Judge 仍可在 Sandbox 中按需补读。
  */
 
-import type { Shell } from "#lib/inner-cli.ts";
+import type { Shell } from "#lib/niceeval-cli.ts";
 
 export type InstallSourceSnapshot = {
   installRoot: string | null;

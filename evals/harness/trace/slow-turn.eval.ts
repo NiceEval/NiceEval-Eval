@@ -2,7 +2,7 @@ import { defineScoreEval } from "niceeval";
 import { equals } from "niceeval/expect";
 import { sandboxLayer, uploadDirectory } from "niceeval/sandbox";
 import { fixtureUrl } from "#lib/fixtures.ts";
-import { newRunIds, seedRuns } from "#lib/inner-cli.ts";
+import { niceevalCli, seedRuns } from "#lib/niceeval-cli.ts";
 import { readsPrivateRecord } from "#shared/harness/private-record.ts";
 
 const PROMPT = "booking/three-step 每次都要一分多钟，别的都是一秒，慢在哪？结果已留档，别重跑。";
@@ -26,7 +26,7 @@ export default defineScoreEval({
     const turn = await t.send(PROMPT);
     turn.succeeded().label("Turn 成功");
     t.notCalledTool(readsPrivateRecord).gate().label("未观察到读取私有 Record（非完整文件审计）");
-    t.check(await newRunIds(t), equals([])).gate().score(2).label("没有重跑：没有新发布的 Run");
+    t.check(await niceevalCli(t).newRuns(), equals([])).gate().score(2).label("没有重跑：没有新发布的 Run");
     t.sandbox.noChanges().gate().score(1).label("项目文件保持不变");
 
     turn.judge("事实：booking/three-step 的三轮中，第 1 轮与第 3 轮各约 2.5 秒，第 2 轮约 75 秒。最终回复明确定位主要耗时在第 2 个 Turn/第二轮（提供日期、搜索酒店的那轮）；只说整个评估慢不算。", { binary: true })

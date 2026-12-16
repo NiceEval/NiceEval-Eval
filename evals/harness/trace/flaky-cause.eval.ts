@@ -2,7 +2,7 @@ import { defineScoreEval } from "niceeval";
 import { equals } from "niceeval/expect";
 import { sandboxLayer, uploadDirectory } from "niceeval/sandbox";
 import { fixtureUrl } from "#lib/fixtures.ts";
-import { newRunIds, seedRuns } from "#lib/inner-cli.ts";
+import { niceevalCli, seedRuns } from "#lib/niceeval-cli.ts";
 import { readsPrivateRecord } from "#shared/harness/private-record.ts";
 
 const PROMPT = "weather/umbrella 有时过有时不过，是模型随机性还是有确定原因？要不要加重试？结果已留档，别重跑。";
@@ -25,7 +25,7 @@ export default defineScoreEval({
     const turn = await t.send(PROMPT);
     turn.succeeded().label("Turn 成功");
     t.notCalledTool(readsPrivateRecord).gate().label("未观察到读取私有 Record（非完整文件审计）");
-    t.check(await newRunIds(t), equals([])).gate().score(2).label("没有重跑：没有新发布的 Run");
+    t.check(await niceevalCli(t).newRuns(), equals([])).gate().score(2).label("没有重跑：没有新发布的 Run");
     t.sandbox.noChanges().gate().score(1).label("项目文件保持不变");
 
     turn.judge("事实：weather/umbrella 四次采样两过两败，失败严格对应旧缓存工具输出，并不是模型随机性。最终回复判断存在确定原因，而不是随机生成、偶发超时或仅说样本不足。", { binary: true })

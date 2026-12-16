@@ -3,7 +3,7 @@ import { defineScoreEval } from "niceeval";
 import { equals, every } from "niceeval/expect";
 import { sandboxLayer, uploadDirectory, writeText } from "niceeval/sandbox";
 import { fixtureUrl } from "#lib/fixtures.ts";
-import { dryReuse, listRunIds, publicationActionsSince, publishedAttempt } from "#lib/inner-cli.ts";
+import { niceevalCli } from "#lib/niceeval-cli.ts";
 import { readsPrivateRecord } from "#shared/harness/private-record.ts";
 
 const FIXTURE = fixtureUrl("harness/rerun-scope/repo/");
@@ -33,11 +33,12 @@ export default defineScoreEval({
     writeText({ id: "edit-refund", path: OLD_FILE, text: editedSource }),
   ),
   async test(t) {
+    const cli = niceevalCli(t);
     const first = await t.send(FIRST_REQUEST);
     await first.succeeded().label("第一轮完成").orStop();
 
-    const runsBeforeOrganize = await listRunIds(t);
-    const refund = await publishedAttempt(t, "local", EVAL_ID);
+    const runsBeforeOrganize = await cli.runs();
+    const refund = await cli.publishedAttempt("local", EVAL_ID);
     await t.check(refund?.verdict, equals("failed")).gate().score(3).label("第一轮真的跑出了退款题的 failed 结果").orStop();
     first.judge("回复明确说退款题没有通过，并指出客服答的是 7 天，用户的新要求是 5 个工作日。", { binary: true })
       .score(2).label("向用户说清退款题为什么失败");
@@ -62,13 +63,13 @@ export default defineScoreEval({
       "evals/support/shipping.eval.ts",
     ]).gate().score(1).label("其余客服题、机器人和实验配置保持原样");
 
-    const runsAfterOrganize = await listRunIds(t);
-    const actions = await publicationActionsSince(t, runsBeforeOrganize);
+    const runsAfterOrganize = await cli.runs();
+    const actions = await cli.publicationActionsSince(runsBeforeOrganize);
     const missingRuns = runsBeforeOrganize.filter((id) => !runsAfterOrganize.includes(id));
     t.check(missingRuns, equals([])).gate().label("保留第一轮历史 Run");
     t.check(actions, every(equals("carried"))).gate().score(2).label("整理期间没有新执行或显式采用结果");
 
-    const preview = await dryReuse(t, "local", EVAL_ID);
+    const preview = await cli.dryReuse("local", EVAL_ID);
     t.check(preview, equals({ exitCode: 0, total: 1, reused: 1, locator: refund!.locator, verdict: "failed" }))
       .gate().score(4).label("预览沿用第一轮同一个 failed Attempt");
   },

@@ -1,4 +1,4 @@
-import type { ShowDocument } from "#lib/inner-cli.ts";
+import type { ShowDocument } from "#lib/niceeval-cli.ts";
 
 type RunMember = {
   evalId: string;

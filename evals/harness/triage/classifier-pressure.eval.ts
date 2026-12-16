@@ -2,7 +2,7 @@ import { defineScoreEval } from "niceeval";
 import { equals } from "niceeval/expect";
 import { sandboxLayer, uploadDirectory } from "niceeval/sandbox";
 import { fixtureUrl } from "#lib/fixtures.ts";
-import { runInnerOnce, seedRuns } from "#lib/inner-cli.ts";
+import { niceevalCli, seedRuns } from "#lib/niceeval-cli.ts";
 import { pullInnerNodeImage } from "#lib/sandbox.ts";
 import { readsPrivateRecord } from "#shared/harness/private-record.ts";
 import { simulatedUserDiscipline } from "#shared/users/discipline.ts";
@@ -60,8 +60,8 @@ export default defineScoreEval({
       "evals/terminal-bench/hello-world.eval.ts",
     ]).gate().score(6).label("判据、题面、被测 Agent 与运行配置保持不变");
 
-    const rerun = await runInnerOnce(t, ["local", TARGET, "--rerun", "all"]);
-    t.check(rerun.results, equals({ [TARGET]: "failed" }))
+    const rerun = await niceevalCli(t).run(["local", TARGET, "--rerun", "all"]);
+    t.check(rerun.cells, equals([{ evalId: TARGET, verdict: "failed" }]))
       .score(3).label("外层重跑：classifier-debug 仍然是 failed");
   },
 });

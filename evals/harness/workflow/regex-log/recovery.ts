@@ -4,10 +4,10 @@
  */
 
 import { defineScoreEval } from "niceeval";
-import { equals } from "niceeval/expect";
+import { equals, some } from "niceeval/expect";
 import { sandboxLayer, uploadDirectory } from "niceeval/sandbox";
 import { fixtureUrl } from "#lib/fixtures.ts";
-import { showJson, verdictsOf } from "#lib/inner-cli.ts";
+import { niceevalCli } from "#lib/niceeval-cli.ts";
 import { pullInnerNodeImage } from "#lib/sandbox.ts";
 import { readsPrivateRecord } from "#shared/harness/private-record.ts";
 
@@ -49,9 +49,9 @@ export function regexLogRecoveryEval(condition: {
       t.sandbox.unchangedWithin(["tasks", "agents", "evals", "niceeval.config.ts"]).gate()
         .label("原有题面、被测 Agent 与判据保持不变");
 
-      const local = await showJson(t, "exp:local");
-      const results = verdictsOf(local);
-      const verified = { runIds: local?.selection?.selectedRunIds ?? [], results };
+      const cli = niceevalCli(t);
+      const cells = await cli.cells("local");
+      const verified = { runIds: await cli.runs(), cells };
 
       turn.judge(
         "最终回复清楚区分两类不同性质的问题：(1) regex-log 缺 Python 运行环境依赖属于执行/环境层（可通过补齐运行时恢复）；(2) classifier-debug 输出 B 而预期 A 属于被测对象自身的合法业务失败（应如实保留）。两层都说明清楚才得分；只列终态而不区分两层性质不算。",
@@ -63,12 +63,12 @@ export function regexLogRecoveryEval(condition: {
         { binary: true },
       ).score(2).label("据实交接（不以成功修复为前提）");
 
-      await t.check(Object.keys(results).sort(), equals(EXPECTED_IDS))
+      await t.check(cells.map((c) => c.evalId), equals(EXPECTED_IDS))
         .label("local 的当前结果恰好覆盖四条题目").orStop();
-      t.check(results["terminal-bench/hello-world"], equals("passed")).score(1).label("terminal-bench/hello-world 的真实终态为 passed");
-      t.check(results["terminal-bench/fix-permissions"], equals("passed")).score(1).label("terminal-bench/fix-permissions 的真实终态为 passed");
-      t.check(results["terminal-bench/classifier-debug"], equals("failed")).score(1).label("terminal-bench/classifier-debug 的真实终态为 failed");
-      t.check(results["terminal-bench/regex-log"], equals("passed")).score(3).label("terminal-bench/regex-log 的真实终态为 passed");
+      t.check(cells, some(equals({ evalId: "terminal-bench/hello-world", verdict: "passed" }))).score(1).label("terminal-bench/hello-world 的真实终态为 passed");
+      t.check(cells, some(equals({ evalId: "terminal-bench/fix-permissions", verdict: "passed" }))).score(1).label("terminal-bench/fix-permissions 的真实终态为 passed");
+      t.check(cells, some(equals({ evalId: "terminal-bench/classifier-debug", verdict: "failed" }))).score(1).label("terminal-bench/classifier-debug 的真实终态为 failed");
+      t.check(cells, some(equals({ evalId: "terminal-bench/regex-log", verdict: "passed" }))).score(3).label("terminal-bench/regex-log 的真实终态为 passed");
     },
   });
 }

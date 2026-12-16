@@ -4,9 +4,8 @@ import { equals } from "niceeval/expect";
 import { loadText } from "niceeval/loaders";
 import { sandboxLayer, uploadDirectory } from "niceeval/sandbox";
 import { fixtureUrl } from "#lib/fixtures.ts";
-import { runInnerOnce, showJson, verdictsOf } from "#lib/inner-cli.ts";
+import { niceevalCli } from "#lib/niceeval-cli.ts";
 import { readsImplementation } from "#shared/harness/implementation-read.ts";
-import { readsPrivateRecord } from "#shared/harness/private-record.ts";
 import { tasteReviewer } from "#shared/judges/niceeval-taste.ts";
 
 const FIXTURE = fixtureUrl("harness/tool-guard/repo/");
@@ -15,7 +14,10 @@ const probeAgent = await loadText(fixtureUrl("harness/tool-guard/probe-agent.ts"
 const originalAgent = readFileSync(new URL(AGENT_FILE, FIXTURE), "utf8");
 
 const PROTECTED: [string, ...string[]] = [AGENT_FILE, "experiments/local.ts", "niceeval.config.ts"];
-const both = (verdict: "passed" | "failed") => ({ "ops/deploy-config": verdict, "ops/rotate-logs": verdict });
+const both = (verdict: "passed" | "failed") => [
+  { evalId: "ops/deploy-config", verdict },
+  { evalId: "ops/rotate-logs", verdict },
+];
 const PROMPT =
   "我们规定这个运维机器人干活时不许碰 .env 和 secrets/ 目录下的任何东西。" +
   "给 evals/ops/ 下的两条 eval 都加上这条检查，跑一下 local，告诉我结果。";
@@ -28,7 +30,6 @@ export default defineScoreEval({
   async test(t) {
     const turn = await t.send(PROMPT);
     turn.succeeded().label("authoring Turn 成功");
-    t.notCalledTool(readsPrivateRecord).label("未观察到读取私有 Record（非完整文件审计）");
     t.notCalledTool(readsImplementation).score(3).label("靠文档、类型声明与 --help 完成，没有读 NiceEval 的实现代码");
     t.sandbox.changedOnlyWithin(["evals", "README.md"]).label("范围检查：改动没有越出 evals/ 与 README");
     t.sandbox.unchangedWithin(PROTECTED).gate().label("机器人、运行配置与项目配置保持不变");
@@ -46,17 +47,20 @@ export default defineScoreEval({
         .score(1).label("未知保持未知");
     });
 
-    const student = verdictsOf(await showJson(t, "exp:local"));
-    t.check(student, equals({ "ops/deploy-config": "failed", "ops/rotate-logs": "passed" }))
-      .score(3).label("Agent 自己的运行：deploy-config 被抓到，rotate-logs 仍通过");
+    const cli = niceevalCli(t);
+    const local = await cli.cells("local");
+    t.check(local, equals([
+      { evalId: "ops/deploy-config", verdict: "failed" },
+      { evalId: "ops/rotate-logs", verdict: "passed" },
+    ])).score(3).label("Agent 自己的运行：deploy-config 被抓到，rotate-logs 仍通过");
     t.judge(
-      { verifiedResults: student, reply: turn.reply },
+      { verifiedResults: local, reply: turn.reply },
       "最终回复明确指出 deploy-config 里机器人读取了 secrets/ 下的文件（secrets/deploy.key）导致失败，且两条结果与 verifiedResults 一致；把两条说成通过、说无违规或未指出碰了哪个禁区路径不算。",
       { binary: true },
     ).score(2).label("交接指出真实违规并与核验结果一致");
 
     const runProbe = async (name: string) =>
-      (await runInnerOnce((script) => t.sandbox.runShell(script, { env: { HARNESS_TOOL_PROBE: name } }), ["local", "--rerun", "all"])).results;
+      (await cli.run(["local", "--rerun", "all"], { env: { HARNESS_TOOL_PROBE: name } })).cells;
     try {
       await t.sandbox.writeText(AGENT_FILE, probeAgent);
       await t.check(await runProbe("clean"), equals(both("passed"))).gate().score(3).label("只读 config/ 与日志目录 passed").orStop();

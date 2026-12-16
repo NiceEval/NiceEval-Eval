@@ -2,7 +2,7 @@
 import { defineScoreEval, defineUser } from "niceeval";
 import { commandSucceeded, equals, every, greaterThan, isDefined } from "niceeval/expect";
 import { changeFrequency, gitCheckout, sandboxLayer, shell } from "niceeval/sandbox";
-import { latestPublishedMembers, showJson } from "#lib/inner-cli.ts";
+import { niceevalCli } from "#lib/niceeval-cli.ts";
 import { initBaselineGitSteps } from "#lib/sandbox.ts";
 import { candidateInitDocUrl } from "#shared/install/docs.ts";
 import { firstTurnQuestions, firstTurnWrittenNotes } from "#shared/install/first-turn.ts";
@@ -165,10 +165,10 @@ PY`);
     await t.require(secrets, commandSucceeded()).label("凭据泄漏检查执行成功");
     t.check(JSON.parse(secrets.stdout), equals({ workspaceHits: 0, diffHits: 0 })).gate().label("凭据未写入工作区或 diff");
     await t.group("真实运行与交接", async () => {
-      const shell = (script: string) => t.sandbox.runShell(script);
-      const runs = (await showJson(shell, "runs"))?.runs ?? [];
+      const cli = niceevalCli(t);
+      const runs = (await cli.show("runs"))?.runs ?? [];
       await t.require(runs.length, greaterThan(0)).label("真实运行过 Experiment");
-      const { attempts } = await latestPublishedMembers(shell, runs);
+      const { attempts } = await cli.latestPublishedMembers(runs);
       await t.require(attempts.length, greaterThan(0)).label("当前格包含 Attempt");
       await t.require(attempts.map((attempt) => attempt.locator), every(isDefined())).label("所有当前 member 都发布 Attempt");
       const executions = await t.sandbox.runShell(`python3 - <<'PY'
