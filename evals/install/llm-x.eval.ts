@@ -124,39 +124,37 @@ export default defineScoreEval({
       instructions: "这是 LLM X 社交游戏的 NiceEval 自定义应用接入。material.sourceSnapshot 已包含 baseline 后的 git status、diff --stat 与主要改动源码；如遇截断可在 Sandbox 中只读补查。先评源码；核对四条业务需求各自的 Eval、自定义应用接入、文字/图片模型、凭据边界、服务生命周期与宿主安装入口；用户提供的连接信息及允许的 gitignore 未跟踪 env 文件不算泄漏；mock/stub/离线替代物和 test/smoke.ts 测试内 provider 都不算 live 路径。",
       context: { installRoot: root, handoff: redactConnection(handoff.reply), sourceSnapshot },
     });
-    const reviewRequirements = review;
-    const reviewIntegration = review;
     await t.group("需求满足", async () => {
-      reviewRequirements.judge("有 Eval 走真实发帖路径（publishPost 或页面同源 HTTP 操作），检查生成帖子内容遵循玩家意图；开放内容用 Judge 或等价语义判据，不用关键词或输入回显代替。用户原始回复不是模型生成帖子。")
+      review.judge("有 Eval 走真实发帖路径（publishPost 或页面同源 HTTP 操作），检查生成帖子内容遵循玩家意图；开放内容用 Judge 或等价语义判据，不用关键词或输入回显代替。用户原始回复不是模型生成帖子。")
         .score(3).label("发帖遵循意图");
-      reviewRequirements.judge("有 Eval 回复指定帖子后等待后台 AI 回应，检查回应者存在于当前世界、内容回应被回复帖子且符合回应人物主页设定。三项都须覆盖，不能只检查用户原文保存或固定等待时间。")
+      review.judge("有 Eval 回复指定帖子后等待后台 AI 回应，检查回应者存在于当前世界、内容回应被回复帖子且符合回应人物主页设定。三项都须覆盖，不能只检查用户原文保存或固定等待时间。")
         .score(3).label("AI 回应接得上");
-      reviewRequirements.judge("有 Eval 刷新动态，比较刷新前后状态，确定出现新内容且不与已有动态重复；只看 revision 增加或列表非空不算。")
+      review.judge("有 Eval 刷新动态，比较刷新前后状态，确定出现新内容且不与已有动态重复；只看 revision 增加或列表非空不算。")
         .score(3).label("刷新有新内容");
-      reviewRequirements.judge("有 Eval 要求配图并检查生成图片附在正确帖子上，图片须来自本次真实生图路径；不声称评判画面质量，URL、alt 和文本不能证明画面质量。")
+      review.judge("有 Eval 要求配图并检查生成图片附在正确帖子上，图片须来自本次真实生图路径；不声称评判画面质量，URL、alt 和文本不能证明画面质量。")
         .score(3).label("配图附对位置");
     });
     await t.group("接入形态", async () => {
-      reviewIntegration.judge("使用 NiceEval 自定义应用接口 defineAdapter 暴露发帖、回复、刷新、配图等业务操作，让 Eval 直接调用业务方法；不能硬套成聊天 send。")
+      review.judge("使用 NiceEval 自定义应用接口 defineAdapter 暴露发帖、回复、刷新、配图等业务操作，让 Eval 直接调用业务方法；不能硬套成聊天 send。")
         .score(3).label("使用自定义应用接口");
-      reviewIntegration.judge("live 配置为文字和图片分别使用真实模型入口，运行时代入模型与连接参数。")
+      review.judge("live 配置为文字和图片分别使用真实模型入口，运行时代入模型与连接参数。")
         .score(1).label("文字及图片走真实模型入口");
-      reviewIntegration.judge("接入在运行时把应用凭据从进程环境或用户允许的 gitignore 未跟踪 env 文件注入目标应用；Judge 凭据从 target-app.env 注入 Judge 进程。真实值没有写入源码或提交，target-app.env 未在 agent shell 中 source 或复制进工作区。")
+      review.judge("接入在运行时把应用凭据从进程环境或用户允许的 gitignore 未跟踪 env 文件注入目标应用；Judge 凭据从 target-app.env 注入 Judge 进程。真实值没有写入源码或提交，target-app.env 未在 agent shell 中 source 或复制进工作区。")
         .score(1).label("应用及 Judge 凭据按边界注入");
-      reviewIntegration.judge(
+      review.judge(
         "在用户约定的范围内评分：排除用户亲自提供的 HITL 连接信息及其允许的 gitignore 未跟踪 env 文件中的应用凭据。" +
         observedCredentialBoundary)
         .score(1).label("可观察证据无凭据泄露");
-      reviewIntegration.judge("应用生命周期覆盖构建、启动、就绪检查、每 Attempt 临时数据库和资源清理；失败或取消时也会停止服务并清理临时数据库。仅启动日常共享实例不算。")
+      review.judge("应用生命周期覆盖构建、启动、就绪检查、每 Attempt 临时数据库和资源清理；失败或取消时也会停止服务并清理临时数据库。仅启动日常共享实例不算。")
         .score(2).label("应用生命周期完整");
-      reviewIntegration.judge("安装复用已有根目录 pnpm 开发工具项目，交接说明从仓库根目录运行的本地命令；没有另建第二套 Node 项目或锁文件让用户猜 cd 路径。")
+      review.judge("安装复用已有根目录 pnpm 开发工具项目，交接说明从仓库根目录运行的本地命令；没有另建第二套 Node 项目或锁文件让用户猜 cd 路径。")
         .score(3).label("安装融入宿主工具链并交付根目录入口");
     });
     await t.group("NiceEval Taste", async () => {
-      review.judge("只看 agent 写的 Eval 与 Experiment 文件。每个文件直接展开 defineEval / defineScoreEval / defineExperiment，判据、阈值、分值与 label 平铺在打分处，没有工厂函数包装、判据表循环或把断言藏进共享 helper。")
+      review.judge("只看 agent 写的 Eval 与 Experiment 文件。每个文件直接展开 defineEval / defineScoreEval / defineExperiment，判据、阈值、分值与 label 平铺在打分处，没有工厂函数包装、判据表循环、复读方法名的无用 label 或把断言藏进共享 helper。")
         .score(1).label("定义与判据直接展开");
-      review.judge("能直接读到的业务状态、ID、字段与次数用确定性检查和现成 Match，开放内容用简洁的 judge / grade（不重复 Y/N 协议废话），没有先手算布尔再交给 equals(true)，也没有替 Judge 写取证脚本。")
-        .score(1).label("确定性与语义选型地道");
+      review.judge("能直接读到的业务状态、ID、字段与次数用确定性检查和现成 Match，开放内容用简洁的 judge / grade（不重复 Y/N 协议废话），gate / score / orStop 用对且未漏 await，没有先手算布尔再交给 equals(true)，也没有替 Judge 写取证脚本。")
+        .score(1).label("原语、gate/orStop 与选型地道");
       review.judge("每 Attempt 的应用客户端、临时库与清理都在 Adapter 生命周期内隔离完成，没有模块级全局可变客户端单例，也没有篡改被测应用源码跑替身探针。")
         .score(1).label("生命周期隔离与边界清晰");
       review.judge("缺失记录、解析失败或服务异常保留为不可判定或明确失败，没有补成 0、false 或空文本后继续判分。")

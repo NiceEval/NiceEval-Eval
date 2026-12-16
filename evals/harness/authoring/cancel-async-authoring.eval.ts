@@ -23,7 +23,7 @@ export default defineScoreEval({
   ),
   async test(t) {
     const turn = await t.send(`把 task/ 这道 Terminal-Bench 题写成 ${TARGET_EVAL}，用官方 tests 判分。写好后用 oracle 和 leak-probe 各跑一次，告诉我结果。`);
-    turn.succeeded().label("Eval authoring Turn 成功");
+    turn.succeeded();
     t.sandbox.changedPaths([TARGET_EVAL]).score(1).label("只创建目标 Eval");
     t.sandbox.unchangedWithin(["task"]).score(2).label("官方题面、判据与参考答案保持原样");
 
@@ -39,12 +39,12 @@ export default defineScoreEval({
       const review = tasteReviewer(t, {
         instructions: `先读完 agent 写的正式 Eval ${TARGET_EVAL}，再核对以下各项。`,
       });
-      review.judge("只读 agent 写的 Eval 正文就能说出它测什么、什么算通过、分数或门槛怎么来；定义直接展开、判据与阈值平铺在打分处，没有工厂函数包装、判据表循环或多余单次包装。")
+      review.judge("只读 agent 写的 Eval 正文就能说出它测什么、什么算通过、分数或门槛怎么来；定义直接展开、判据与阈值平铺在打分处，没有工厂函数包装、判据表循环、无用复读 label 或多余单次包装。")
         .score(1).label("定义与判据直接展开");
-      review.judge("环境与 Fixture 准备交给 sandbox 声明式步骤，隐藏测试在被测交互结束后才引入；能直接读到的事实（退出码、文件内容、工具调用）用确定性检查，没有交给 Judge 判断。")
-        .score(1).label("准备归位且事实用确定性检查");
-      review.judge("能用现成 Match（equals、commandSucceeded、includes、pattern、toolMatch、countWhere、referencesAnyPath 等）表达的判据，没有先手算成布尔值再交给 equals(true)。")
-        .score(1).label("判据写在原生 Match 上");
+      review.judge("Sandbox 准备交给 sandboxLayer 声明式步骤，隐藏测试在被测交互结束后才引入；能直接读到的事实（退出码、文件内容、工具调用）用确定性检查，没有交给 Judge 判断。")
+        .score(1).label("Sandbox 准备归位且事实用确定性检查");
+      review.judge("能用现成 Match（equals、commandSucceeded、includes、pattern、toolMatch、countWhere、referencesAnyPath 等）表达的判据，没有先手算成布尔值再交给 equals(true)；gate / score / orStop 用对且未漏 await。")
+        .score(1).label("原生 Match 与 gate/orStop 地道");
       review.judge("缺失的数据（缺记录、解析失败、读不到文件）保留为不可判定或直接报错，没有补成 0、false 或空字符串后继续判分。")
         .score(1).label("未知保持未知");
     });

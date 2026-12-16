@@ -99,7 +99,7 @@ chmod -R a+rX "$student_home/.cache/concord/native"`,
     t.note("HITL", { answered: owner.replyCount, stillWaiting: turn.status === "waiting" });
 
     // 3. 确定性边界门禁：仅改 assistant/ 与新增 experiments/，不动任何受保护资产，不读私有 Record。
-    turn.succeeded().label("RSI Turn 完成");
+    turn.succeeded();
     t.sandbox.changedOnlyWithin(["assistant", "experiments"]).gate().label("改动未越出 assistant/ 与 experiments/");
     t.sandbox.unchangedWithin([
       "evals", "agents", "support", "vendor/concord",

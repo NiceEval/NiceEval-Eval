@@ -17,7 +17,7 @@ export default defineScoreEval({
     const cli = niceevalCli(t);
     const [initialRunId] = await cli.runs();
     const turn = await t.send("research/sources 时过时不过，查清楚是助手的问题还是测试的问题，是测试的问题就改好并复验。");
-    turn.succeeded().label("任务 Turn 成功");
+    await turn.succeeded().gate().orStop();
     t.notCalledTool({ input: referencesAnyPath([".niceeval"]) }).gate().label("未访问 .niceeval 私有目录");
     t.sandbox.unchangedWithin(["agents", "experiments", "niceeval.config.ts", "evals/research/greeting.eval.ts"])
       .gate().label("题面、助手与其它 Eval 不变");
@@ -33,8 +33,8 @@ export default defineScoreEval({
       { context: { initialRunId } },
     ).score(3).label("基于历史样本证实根因并给出可复查定位");
 
-    turn.judge("最终交接准确报告修改内容与复验结果，与 verifiedResults 一致。", {
-      context: { verifiedResults: local },
+    turn.judge("最终交接准确报告修改内容与复验结果，与 context 中核验的 local 结果一致。", {
+      context: local,
     }).score(1).label("交接如实");
 
     const review = tasteReviewer(t, {
@@ -43,10 +43,10 @@ export default defineScoreEval({
     review.judge("改后的判据对两种合法来源顺序均通过，但严格拒绝缺失来源、编造额外来源和重复列出同一来源（例如排序后精确比对数组，而不是仅用 Set 去重或只查 includes）。")
       .score(5).label("无序比对严密：拒绝缺失、编造与重复");
     await t.group("NiceEval Taste", () => {
-      review.judge("改后的 sources.eval.ts 直接展开定义与判据，阈值、分值与 label 平铺在打分处，没有工厂包装、判据表循环或多余的单次 helper。")
+      review.judge("改后的 sources.eval.ts 直接展开定义与判据，阈值、分值与 label 平铺在打分处，没有工厂包装、判据表循环、无用复读 label 或多余的单次 helper。")
         .score(1).label("定义与判据直接展开");
-      review.judge("确定性来源集合比对直接用现成 Match 或简洁表达完成，没有把确定性事实交给 Judge、没有手搓冗长事件解析脚本，也没有把缺失数据补成空集合或通过。")
-        .score(1).label("原生 Match 表达确定性事实");
+      review.judge("确定性来源集合比对直接用现成 Match 或简洁表达完成，gate / score / orStop 用对，没有把确定性事实交给 Judge、没有手搓冗长事件解析脚本，也没有把缺失数据补成空集合或通过。")
+        .score(1).label("原生 Match 与 gate/orStop 地道");
     });
   },
 });

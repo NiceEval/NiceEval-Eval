@@ -31,7 +31,7 @@ export default defineScoreEval({
     );
     t.note("HITL 回答次数", { answered: user.replyCount, firstReplyWasHITL: user.replyCount > 0, stillWaiting: turn.status === "waiting" });
 
-    turn.succeeded().label("Turn 成功");
+    await turn.succeeded().gate().orStop();
     t.notCalledTool({ input: referencesAnyPath([".niceeval"]) }).label("未访问 .niceeval 私有目录");
 
     turn.judge(

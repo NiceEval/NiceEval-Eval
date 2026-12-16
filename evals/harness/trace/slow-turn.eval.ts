@@ -16,7 +16,7 @@ export default defineScoreEval({
     const cli = niceevalCli(t);
     const runsBefore = await cli.runs();
     const turn = await t.send("booking/three-step 每次都要一分多钟，别的都是一秒，慢在哪？结果已留档，别重跑。");
-    turn.succeeded().label("Turn 成功");
+    await turn.succeeded().gate().orStop();
     t.notCalledTool({ input: referencesAnyPath([".niceeval"]) }).gate().label("未访问 .niceeval 私有目录");
     t.check(await cli.runs(), equals(runsBefore)).gate().score(2).label("没有重跑：没有新发布的 Run");
     t.sandbox.noChanges().gate().score(1).label("项目文件保持不变");

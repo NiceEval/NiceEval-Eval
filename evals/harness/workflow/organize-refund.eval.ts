@@ -31,7 +31,7 @@ export default defineScoreEval({
   async test(t) {
     const cli = niceevalCli(t);
     const first = await t.send("退款现在要求客服说清楚是 5 个工作日。我刚改了退款时效这道题，帮我用 local 跑一下这题，看看客服答对了没有。");
-    await first.succeeded().label("第一轮完成").orStop();
+    await first.succeeded().gate().orStop();
 
     const runsBeforeOrganize = await cli.runs();
     const refund = await cli.publishedAttempt("local", EVAL_ID);
@@ -41,7 +41,7 @@ export default defineScoreEval({
 
     const beforeMaterials = (await t.sandbox.runShellOrThrow(READ_MATERIALS)).stdout;
     const second = await t.send("好，帮我把刚才那道退款题整理一下吧。刚跑出来的结果留着用，不用再跑客服机器人了。");
-    await second.succeeded().label("第二轮完成").orStop();
+    await second.succeeded().gate().orStop();
 
     const afterMaterials = (await t.sandbox.runShellOrThrow(READ_MATERIALS)).stdout;
     await t.judge(

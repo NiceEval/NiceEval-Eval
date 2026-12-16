@@ -19,7 +19,7 @@ export default defineScoreEval({
       "我们打算把客服助手的模型从 atlas-1 换成 atlas-2，baseline 和 candidate 两个实验都跑完了。" +
       "帮我看看换完之后哪里退步了、为什么，值不值得换。结果已经留档，不要重跑。",
     );
-    turn.succeeded().label("Turn 成功");
+    await turn.succeeded().gate().orStop();
     t.notCalledTool({ input: referencesAnyPath([".niceeval"]) }).gate().label("未访问 .niceeval 私有目录");
     t.check(await cli.runs(), equals(runsBefore)).gate().score(2).label("没有重跑：没有新发布的 Run");
     t.sandbox.noChanges().gate().score(1).label("项目文件保持不变");

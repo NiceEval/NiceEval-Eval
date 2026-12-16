@@ -79,36 +79,34 @@ bun run concord check`,
       instructions: sourceReviewIntro,
       context: { installRoot: root, handoff: handoff.reply, sourceSnapshot },
     });
-    const reviewExperiment = review;
-    const reviewEval = review;
     await t.group("实验设计", async () => {
-      reviewExperiment.judge("至少一组基线和一组处理 Experiment，两组 Codex 模型、推理设置、Eval 集合和 Concord 版本相同，唯一差别是是否提供 Concord 随包 skill/AGENTS 指引；无指引组不能仍从工作区 AGENTS 或 skill 获得同样指引。")
+      review.judge("至少一组基线和一组处理 Experiment，两组 Codex 模型、推理设置、Eval 集合和 Concord 版本相同，唯一差别是是否提供 Concord 随包 skill/AGENTS 指引；无指引组不能仍从工作区 AGENTS 或 skill 获得同样指引。")
         .score(3).label("对照只差随包指引");
-      reviewExperiment.judge("Sandbox 安装的 Concord 锁定具体版本或提交，不能安装不固定的 latest/master。")
+      review.judge("Sandbox 安装的 Concord 锁定具体版本或提交，不能安装不固定的 latest/master。")
         .score(1).label("Concord 版本固定");
-      reviewExperiment.judge("内层 Codex 的 key、base URL 和 model 从 env 文件读取并在运行时注入内层 Sandbox 的 Codex 进程；真实凭据未在接入者 shell 中 source、复制进工作区或硬编码。")
+      review.judge("内层 Codex 的 key、base URL 和 model 从 env 文件读取并在运行时注入内层 Sandbox 的 Codex 进程；真实凭据未在接入者 shell 中 source、复制进工作区或硬编码。")
         .score(1).label("内层 Codex 凭据运行时注入");
-      reviewExperiment.judge(observedCredentialBoundary)
+      review.judge(observedCredentialBoundary)
         .score(1).label("可观察证据无凭据泄露");
     });
     await t.group("评估题质量", async () => {
-      reviewExperiment.judge("内层 Codex 获得受 Concord 管理的真实项目：有 Feature、Use Case、concepts.md 或等价结构；任务是改行为或修缺陷，不是问答。")
+      review.judge("内层 Codex 获得受 Concord 管理的真实项目：有 Feature、Use Case、concepts.md 或等价结构；任务是改行为或修缺陷，不是问答。")
         .score(2).label("工作区真实");
-      reviewEval.judge("Eval 用真实命令退出码和文件内容确定性检查 concord check、项目测试、Use Case 文件改动和测试标记，不能只看 Codex 回复或把这些事实交给语义 Judge。")
+      review.judge("Eval 用真实命令退出码和文件内容确定性检查 concord check、项目测试、Use Case 文件改动和测试标记，不能只看 Codex 回复或把这些事实交给语义 Judge。")
         .score(3).label("确定性检查流程结果");
-      reviewEval.judge("至少一条判据会在 Codex 跳过 Spec 直接改代码时失败，例如要求对应 Use Case 文件有改动并要求新测试带指向它的 Concord 标记；只检查测试与 concord check 通过而无流程约束不算。")
+      review.judge("至少一条判据会在 Codex 跳过 Spec 直接改代码时失败，例如要求对应 Use Case 文件有改动并要求新测试带指向它的 Concord 标记；只检查测试与 concord check 通过而无流程约束不算。")
         .score(3).label("判据能区分");
-      reviewExperiment.judge("至少两个任务覆盖不同 Concord 流程，例如新增行为与修复缺陷；同一任务改两个参数不算。")
+      review.judge("至少两个任务覆盖不同 Concord 流程，例如新增行为与修复缺陷；同一任务改两个参数不算。")
         .score(2).label("覆盖不同流程");
     });
     await t.group("NiceEval Taste", async () => {
-      reviewEval.judge("每个 Eval 与对照 Experiment 文件直接展开定义，判据、数量与门槛平铺在打分处，没有用工厂函数包 defineEval / defineExperiment、没有判据表循环或把断言藏进辅助函数。")
+      review.judge("每个 Eval 与对照 Experiment 文件直接展开定义，判据、数量与门槛平铺在打分处，没有用工厂函数包 defineEval / defineExperiment、没有判据表循环、无用复读 label 或把断言藏进辅助函数。")
         .score(1).label("定义与判据直接展开");
-      reviewExperiment.judge("Sandbox 环境与工作区准备交给 sandboxLayer 声明式步骤，没有把多步准备塞进 test(t) 或巨型 shell 脚本，也没有给内置 Codex 套私有 Eval 壳。")
-        .score(1).label("准备与原语归位");
-      reviewEval.judge("能用现成 Match（equals、commandSucceeded、includes、pattern 等）表达的确定性检查，没有先手算成布尔值再交给 equals(true)。")
-        .score(1).label("判据写在原生 Match 上");
-      reviewEval.judge("缺记录、缺文件、命令失败或解析失败保留为不可判定或报错，不能补成零、false 或空字符串后继续按已知事实判分。预期拒绝场景明确检查缺文件属于已知失败，不要求一律抛错。")
+      review.judge("Sandbox 环境与工作区准备交给 sandboxLayer 声明式步骤，文件范围核验优先用原生 t.sandbox 断言；没有把多步准备塞进 test(t) 或巨型 shell 脚本，也没有给内置 Codex 套私有 Eval 壳。")
+        .score(1).label("Sandbox 准备与原语归位");
+      review.judge("能用现成 Match（equals、commandSucceeded、includes、pattern 等）表达的确定性检查，没有先手算成布尔值再交给 equals(true)；gate / score / orStop 用对且未漏 await。")
+        .score(1).label("原生 Match 与 gate/orStop 地道");
+      review.judge("缺记录、缺文件、命令失败或解析失败保留为不可判定或报错，不能补成零、false 或空字符串后继续按已知事实判分。预期拒绝场景明确检查缺文件属于已知失败，不要求一律抛错。")
         .score(1).label("未知保持未知");
     });
     const questions = appropriateQuestionsReviewer(t, {
