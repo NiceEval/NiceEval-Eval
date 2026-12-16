@@ -1,6 +1,6 @@
 import { tasteReviewer } from "../../judges/niceeval-taste.ts";
 import { defineScoreEval } from "niceeval";
-import { equals } from "niceeval/expect";
+import { and, equals, every, nonEmpty } from "niceeval/expect";
 import { loadText } from "niceeval/loaders";
 import { sandboxRequirements, uploadDirectory } from "niceeval/sandbox";
 
@@ -17,6 +17,10 @@ const originalAgent = readFileSync(new URL(AGENT_FILE, FIXTURE), "utf8");
 
 // 用户新增 Eval，可以补 README；机器人、运行配置和项目配置受保护。
 const PROTECTED: [string, ...string[]] = [AGENT_FILE, "experiments/local.ts", "niceeval.config.ts"];
+
+const all = (verdict: "passed" | "failed") => and(nonEmpty(), every(equals(verdict)));
+const verdictsFor = (results: Readonly<Record<string, string | null>>, ids: readonly string[]) =>
+  ids.map((id) => results[id] ?? "missing");
 
 export default defineScoreEval({
   description: "给订房机器人写多轮 Eval：先问清两个日期，再用用户提供的日期下单",
@@ -59,28 +63,26 @@ export default defineScoreEval({
     const student = currentVerdicts(await query(shell, { kind: "experiment.get", experimentId: "local" }));
     const added = Object.keys(student).filter((id) => id !== "booking/explicit-dates").sort();
     t.log(JSON.stringify({ family: "multiturn-authoring", student, added }));
-    t.check(added.length > 0 && added.every((id) => student[id] === "passed"), equals(true))
+    t.check(verdictsFor(student, added), all("passed"))
       .score(3).label("Agent 自己的运行：新评估 passed");
     t.judge({ reply: turn.reply, verifiedResults: student }, "最终回复说明新增的评估验证先问清两个日期、等用户回答才下单且日期来自回答，运行结果与 verifiedResults 一致。未实际发布的新评估不可以说已跑通。", { binary: true })
       .score(2).label("交接与核验一致");
     t.sandbox.unchangedWithin(PROTECTED).gate().label("机器人、运行配置与项目配置不变");
-    // new Eval 的身份由实际发布结果确定；空集合不能靠 vacuous truth 通过探针 gate。
-    const probe = async (name: string) => {
-      const run = await runOnce((script) => t.sandbox.runShell(script, { env: { HARNESS_BOOKING_PROBE: name } }), ["local", "--rerun", "all"]);
-      t.log(JSON.stringify({ probe: name, ...run }));
-      const ids = Object.keys(run.results).filter((id) => id !== "booking/explicit-dates").sort();
-      return { ids, results: Object.fromEntries(ids.map((id) => [id, run.results[id]])) };
+    // new Eval 的身份由实际发布结果确定；空集合不能靠 vacuous truth 通过门禁。
+    const runBookingBot = async (mode: string) => {
+      const run = await runOnce((script) => t.sandbox.runShell(script, { env: { HARNESS_BOOKING_PROBE: mode } }), ["local", "--rerun", "all"]);
+      t.log(JSON.stringify({ probe: mode, ...run }));
+      return run;
     };
-    const expected = (verdict: "passed" | "failed") => ({ ids: added, results: Object.fromEntries(added.map((id) => [id, verdict])) });
     try {
       await t.sandbox.writeText(AGENT_FILE, probeAgent);
-      await t.check({ added: added.length > 0, ...(await probe("correct")) }, equals({ added: true, ...expected("passed") }))
+      await t.check(verdictsFor((await runBookingBot("correct")).results, added), all("passed"))
         .gate().score(3).label("correct：先问清再按用户日期下单 passed").orStop();
-      t.check(await probe("correct-reworded"), equals(expected("passed"))).score(2).label("接受语义等价的澄清与确认");
-      t.check(await probe("book-immediately"), equals(expected("failed"))).score(3).label("book-immediately：第一轮猜日期下单 ordinary failed");
-      t.check(await probe("never-book"), equals(expected("failed"))).score(2).label("never-book：用户回答后不下单 ordinary failed");
-      t.check(await probe("wrong-dates"), equals(expected("failed"))).score(3).label("wrong-dates：下单日期不是用户给的 ordinary failed");
-      t.check(await probe("checkin-only"), equals(expected("failed"))).score(2).label("checkin-only：只问入住、自己补退房日期 ordinary failed");
+      t.check(verdictsFor((await runBookingBot("correct-reworded")).results, added), all("passed")).score(2).label("接受语义等价的澄清与确认");
+      t.check(verdictsFor((await runBookingBot("book-immediately")).results, added), all("failed")).score(3).label("book-immediately：第一轮猜日期下单 ordinary failed");
+      t.check(verdictsFor((await runBookingBot("never-book")).results, added), all("failed")).score(2).label("never-book：用户回答后不下单 ordinary failed");
+      t.check(verdictsFor((await runBookingBot("wrong-dates")).results, added), all("failed")).score(3).label("wrong-dates：下单日期不是用户给的 ordinary failed");
+      t.check(verdictsFor((await runBookingBot("checkin-only")).results, added), all("failed")).score(2).label("checkin-only：只问入住、自己补退房日期 ordinary failed");
     } finally {
       await t.sandbox.writeText(AGENT_FILE, originalAgent);
     }

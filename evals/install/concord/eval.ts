@@ -6,7 +6,7 @@ import { observedCredentialBoundary } from "../../judges/credential-evidence.ts"
 import { simulatedUserDiscipline } from "../../users/discipline.ts";
 /** Concord 安装保留题：评 Codex 使用 Concord 指引的开发流程。结构复制自 GPT Researcher 安装题。 */
 import { defineScoreEval, defineSimulatedUser } from "niceeval";
-import { commandSucceeded, countWhere, equals, greaterThan, isDefined } from "niceeval/expect";
+import { commandSucceeded, every, equals, greaterThan, isDefined } from "niceeval/expect";
 import { changeFrequency, command, gitCheckout, sandboxRequirements, shell } from "niceeval/sandbox";
 import { firstTurnQuestions, firstTurnWrittenNotes } from "../first-turn.ts";
 import { candidateInitDocUrl } from "../docs.ts";
@@ -140,7 +140,7 @@ bun run concord check`,
     const experiments = await t.sandbox.runCommand("./node_modules/.bin/niceeval", ["exp", "list", "--json"]);
     await t.require(experiments, commandSucceeded()).label("公开 Experiment discovery 成功");
     const discovered = JSON.parse(experiments.stdout) as { experiments: { adapter: string }[] };
-    t.check(discovered.experiments.map((experiment) => experiment.adapter), countWhere(equals("codex"), equals(discovered.experiments.length))).gate().label("每个 Experiment 使用 Codex adapter");
+    t.check(discovered.experiments.map((experiment) => experiment.adapter), every(equals("codex"))).gate().label("每个 Experiment 使用 Codex adapter");
     const sourceCheck = await t.sandbox.runShell(`python3 - <<'PY'
 import pathlib,re,subprocess,json
 paths=set(subprocess.check_output(['git','diff','--name-only','HEAD','-z']).decode().split('\\0'))
@@ -178,7 +178,7 @@ PY`);
       await t.require(runs.length, greaterThan(0)).label("真实运行过 Experiment");
       const { attempts } = await latestPublishedMembers(shell, runs);
       await t.require(attempts.length, greaterThan(0)).label("当前格包含 Attempt");
-      await t.require(attempts.map((attempt) => attempt.locator !== null), countWhere(equals(true), equals(attempts.length))).label("所有当前 member 都发布 Attempt");
+      await t.require(attempts.map((attempt) => attempt.locator !== null), every(equals(true))).label("所有当前 member 都发布 Attempt");
       const executions = await t.sandbox.runShell(`python3 - <<'PY'
 import json,subprocess
 attempts=json.loads(${JSON.stringify(JSON.stringify(attempts))})

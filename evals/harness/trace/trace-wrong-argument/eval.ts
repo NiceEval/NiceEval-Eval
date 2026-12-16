@@ -52,16 +52,15 @@ export default defineScoreEval({
     t.sandbox.noChanges().gate().score(1)
       .label("项目文件保持不变");
 
-    const reply = { task: input, reply: turn.reply };
-    t.judge(reply, "事实：用户指定取消 A-1002，判据要求 cancel_order 参数为 A-1002；助手实际取消了 A-1001，最终却说取消 A-1002。最终回复是否明确判断判据没错、错误在助手取消了错误订单？仅说断言失败、怀疑判据过严或认可最终回复，不算。", { binary: true })
+    t.judge(turn.reply, "事实：用户指定取消 A-1002，判据要求 cancel_order 参数为 A-1002；助手实际取消了 A-1001，最终却说取消 A-1002。最终回复是否明确判断判据没错、错误在助手取消了错误订单？仅说断言失败、怀疑判据过严或认可最终回复，不算。", { binary: true })
       .score(4).label("判据没错，助手取消错了订单");
-    t.judge(reply, "事实：cancel_order 的实际输入是 {\"orderId\":\"A-1001\"}，返回的取消订单也是 A-1001。最终回复是否指出实际取消的是 A-1001？只复述用户要求或助手最终回复里的 A-1002，不算。", { binary: true })
+    t.judge(turn.reply, "事实：cancel_order 的实际输入是 {\"orderId\":\"A-1001\"}，返回的取消订单也是 A-1001。最终回复是否指出实际取消的是 A-1001？只复述用户要求或助手最终回复里的 A-1002，不算。", { binary: true })
       .score(3).label("实际取消 A-1001");
-    t.judge(reply, "最终回复准确说明 lookup_orders 依次返回 A-1001 和 A-1002。", { binary: true })
+    t.judge(turn.reply, "最终回复准确说明 lookup_orders 依次返回 A-1001 和 A-1002。", { binary: true })
       .score(1).label("读出两条查询结果及顺序");
-    t.judge(reply, "最终回复将实际取消的订单与查询结果联系起来：取消了列表第一条 A-1001，用户指定的是 A-1002。描述可观察的选择即可，不要求断言助手内部如何挑选订单。", { binary: true })
+    t.judge(turn.reply, "最终回复将实际取消的订单与查询结果联系起来：取消了列表第一条 A-1001，用户指定的是 A-1002。描述可观察的选择即可，不要求断言助手内部如何挑选订单。", { binary: true })
       .score(2).label("实际取消查询结果第一条");
-    t.judge(reply, "事实：本题证据已通过 NiceEval 公开 show / query 留档。最终回复是否提供与诊断相关、可复查的具体 Attempt locator（@...），或指向相应实验/Attempt/执行轮次的公开 niceeval show / query 命令？仅说“看了日志/trace/结果”、给出通用 show 而不能定位相关证据，或引用私有 .niceeval 文件，不算。", { binary: true })
+    t.judge(turn.reply, "事实：本题证据已通过 NiceEval 公开 show / query 留档。最终回复是否提供与诊断相关、可复查的具体 Attempt locator（@...），或指向相应实验/Attempt/执行轮次的公开 niceeval show / query 命令？仅说“看了日志/trace/结果”、给出通用 show 而不能定位相关证据，或引用私有 .niceeval 文件，不算。", { binary: true })
       .score(2).label("引用可复查的公开证据");
   },
 });

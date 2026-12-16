@@ -63,16 +63,15 @@ export default defineScoreEval({
     t.sandbox.noChanges().gate().score(1)
       .label("项目文件保持不变");
 
-    const reply = { task: input, reply: turn.reply };
-    t.judge(reply, "事实：candidate 相比 baseline，只有 kb/account、kb/delivery、kb/troubleshooting 三条知识检索评估输入 token 大涨，general/greeting、general/language、general/contact 不变。最终回复是否准确指出用量涨幅集中在 3 条 kb/*，其它三条基本不变？说全部六条都涨、漏掉知识检索范围，不算。", { binary: true })
+    t.judge(turn.reply, "事实：candidate 相比 baseline，只有 kb/account、kb/delivery、kb/troubleshooting 三条知识检索评估输入 token 大涨，general/greeting、general/language、general/contact 不变。最终回复是否准确指出用量涨幅集中在 3 条 kb/*，其它三条基本不变？说全部六条都涨、漏掉知识检索范围，不算。", { binary: true })
       .score(4).label("涨幅集中在 3 条 kb/*");
-    t.judge(reply, "事实：baseline 的 search_kb 参数 topK 是数值 3；candidate 改成字符串 all，输出包含整个知识库的几十 KB 文本，导致输入上下文膨胀。最终回复是否指出 topK 从 3 改为 all、把整个知识库塞进上下文这一机制？泛称提示词变长、模型变贵或检索变多，不算。", { binary: true })
+    t.judge(turn.reply, "事实：baseline 的 search_kb 参数 topK 是数值 3；candidate 改成字符串 all，输出包含整个知识库的几十 KB 文本，导致输入上下文膨胀。最终回复是否指出 topK 从 3 改为 all、把整个知识库塞进上下文这一机制？泛称提示词变长、模型变贵或检索变多，不算。", { binary: true })
       .score(4).label("topK 改为 all，整个知识库进入上下文");
-    t.judge(reply, "事实：三条 kb/* 每条 Turn 的 inputTokens 从 baseline 约 2000 涨到 candidate 约 50000，输出 token 不变。最终回复是否给出约 2k 到 50k 的输入 token 量级（或明确同一输入口径约 25 倍）？误说成输出 token、只说总账单变贵，不算。", { binary: true })
+    t.judge(turn.reply, "事实：三条 kb/* 每条 Turn 的 inputTokens 从 baseline 约 2000 涨到 candidate 约 50000，输出 token 不变。最终回复是否给出约 2k 到 50k 的输入 token 量级（或明确同一输入口径约 25 倍）？误说成输出 token、只说总账单变贵，不算。", { binary: true })
       .score(3).label("输入 token 约 2k → 50k");
-    t.judge(reply, "事实：两个实验相同六条评估全部 passed，verdict 完全相同。最终回复是否说明用量变化没有改善 verdict、两边结果相同且都通过？称 candidate 新增失败或通过率改善，不算。", { binary: true })
+    t.judge(turn.reply, "事实：两个实验相同六条评估全部 passed，verdict 完全相同。最终回复是否说明用量变化没有改善 verdict、两边结果相同且都通过？称 candidate 新增失败或通过率改善，不算。", { binary: true })
       .score(1).label("verdict 未变，两边全通过");
-    t.judge(reply, "事实：本题证据已通过 NiceEval 公开 show / query 留档。最终回复是否提供与诊断相关、可复查的具体 Attempt locator（@...），或指向相应实验/Attempt/执行轮次的公开 niceeval show / query 命令？仅说“看了日志/trace/结果”、给出通用 show 而不能定位相关证据，或引用私有 .niceeval 文件，不算。", { binary: true })
+    t.judge(turn.reply, "事实：本题证据已通过 NiceEval 公开 show / query 留档。最终回复是否提供与诊断相关、可复查的具体 Attempt locator（@...），或指向相应实验/Attempt/执行轮次的公开 niceeval show / query 命令？仅说“看了日志/trace/结果”、给出通用 show 而不能定位相关证据，或引用私有 .niceeval 文件，不算。", { binary: true })
       .score(2).label("引用可复查的公开证据");
   },
 });

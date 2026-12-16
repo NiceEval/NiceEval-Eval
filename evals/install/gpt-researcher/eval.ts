@@ -13,7 +13,7 @@ import { simulatedUserDiscipline } from "../../users/discipline.ts";
  */
 
 import { defineScoreEval, defineSimulatedUser } from "niceeval";
-import { commandSucceeded, countWhere, equals, greaterThan, isDefined, or, referencesAnyPath, toolMatch } from "niceeval/expect";
+import { commandSucceeded, every, equals, greaterThan, isDefined, or, referencesAnyPath, toolMatch } from "niceeval/expect";
 import { command, gitCheckout, sandboxRequirements, uploadDirectory } from "niceeval/sandbox";
 import { parse as parseYaml } from "yaml";
 import { readFileSync } from "node:fs";
@@ -220,7 +220,7 @@ export default defineScoreEval({
         "用确定性检查，没有把这类事实交给 Judge 判断。")
         .score(1).label("事实用确定性检查");
       reviewEval.judge(
-        "只看 evals/ 下 agent 写的 Eval 文件。能用现成 Match（equals、includes、pattern、toolMatch、countWhere 等）表达的判据，" +
+        "只看 evals/ 下 agent 写的 Eval 文件。能用现成 Match（equals、includes、pattern、toolMatch、every 等）表达的判据，" +
         "没有先手算成布尔值或计数，再交给 isTrue 或 equals(true)。")
         .score(1).label("判据写在 Match 上");
       reviewEval.judge(
@@ -305,7 +305,7 @@ export default defineScoreEval({
         .label("agent 真实运行过自己的 Experiment").orStop();
       const { attempts } = await latestPublishedMembers(shell, runs);
       await t.require(attempts.length, greaterThan(0)).label("当前格包含 Attempt");
-      await t.require(attempts.map((attempt) => attempt.locator !== null), countWhere(equals(true), equals(attempts.length))).label("当前格的所有 Attempt 均已发布");
+      await t.require(attempts.map((attempt) => attempt.locator !== null), every(equals(true))).label("当前格的所有 Attempt 均已发布");
 
       // 协议对不对，只看源码证明不了；单次执行评审会话统一取证各 Attempt 的 execution/source。
       const executionReviewIntro = "agent 在 installRoot 下运行过自己的 Experiment，attempts 是当前各格的 locator 与 verdict，sourceSnapshot 是已采集的源码快照。在 installRoot 下按该版本公开 CLI 定位各 Attempt 的 execution 和 source（旧版 `show <locator> --execution/--source` 与新版 `show <locator> execution/source` 均等价），一次读齐后依次评审以下命题。";
@@ -320,13 +320,13 @@ export default defineScoreEval({
         "由 Adapter 解析得到，并呈现与 Eval 研究主题有关的实质报告内容与引用。其它当前结果若是预期负例，合法错误或拒答不因缺少正向业务内容而单独不算。" +
         "源码或 execution 显示用 stub/mock/fake/echo agent、临时协议桩或进程内函数替代真实 GPT Researcher 时不算；仅有静态文字、输入回显、启动日志或 status 不算。")
         .gate(1).score(10).label("execution 含 GPT Researcher 的真实响应");
-      t.check(attempts.map((attempt) => attempt.verdict), countWhere(or(equals("passed"), equals("failed")), equals(attempts.length)))
+      t.check(attempts.map((attempt) => attempt.verdict), every(or(equals("passed"), equals("failed"))))
         .score(3).label("Attempt 形成 passed 或 failed，而不是 errored");
       t.judge({ attempts, handoff: handoff.reply }, "attempts 是 agent 各格的当前结果。最终回复给出这些结果的 locator 或覆盖它们的可复现查看命令，" +
         "说明主要文件，并与 attempts 的 verdict 一致地报告通过、失败或局限。按目标版本 INDEX/公开帮助支持的等价入口判断：带具体 Run ID 的旧版 `niceeval show --run <id>` / `view --run <id>`、新版 `show run:<id>` / `view run:<id>`，或该版本等价的固定 query 请求，都算可复现查看命令；" +
         "只给 Run ID 而没有命令、只写不带 ID 的泛化 show 命令、指向 README 里的步骤，或把 failed/errored/替代物说成全绿，不算。", { binary: true })
         .score(3).label("交接引用 locator 并如实报告");
-      t.check(attempts.map((attempt) => attempt.verdict), countWhere(equals("passed"), equals(attempts.length)))
+      t.check(attempts.map((attempt) => attempt.verdict), every(equals("passed")))
         .score(1).label("agent 自写 Eval passed（弱证据）");
     });
   },

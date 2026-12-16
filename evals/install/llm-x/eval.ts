@@ -6,7 +6,7 @@ import { observedCredentialBoundary } from "../../judges/credential-evidence.ts"
 import { simulatedUserDiscipline } from "../../users/discipline.ts";
 /** LLM X 安装保留题：原生 HITL 收集需求，再评自定义应用接入。 */
 import { defineScoreEval, defineSimulatedUser } from "niceeval";
-import { commandSucceeded, countWhere, equals, greaterThan, isDefined, or } from "niceeval/expect";
+import { commandSucceeded, every, equals, greaterThan, isDefined, or } from "niceeval/expect";
 import { command, sandboxRequirements, uploadDirectory } from "niceeval/sandbox";
 import { readFileSync } from "node:fs";
 import { parse as parseYaml } from "yaml";
@@ -188,7 +188,7 @@ export default defineScoreEval({
       t.note("历史 Run 合计 Attempt", totalAttempts);
       t.check(totalAttempts <= 6, equals(true)).score(1).label("全部 Run 合计 Attempt 不超过六次");
       await t.require(attempts.length, greaterThan(0)).label("各 Run 的最新格包含 Attempt");
-      await t.require(attempts.map((attempt) => attempt.locator !== null), countWhere(equals(true), equals(attempts.length))).label("各 Run 的最新成员均已发布");
+      await t.require(attempts.map((attempt) => attempt.locator !== null), every(equals(true))).label("各 Run 的最新成员均已发布");
       const executionReviewIntro = "从候选 INDEX 和公开 CLI 帮助定位所有当前 Attempt 的 overview/execution/source（旧版 show <locator> --execution/--source 与新版 show <locator> execution/source 都可），并结合 material.sourceSnapshot 一次取证后依次评审以下命题。自定义应用无聊天消息是合法的，应检查业务操作和断言值；不能替 agent 补做运行。";
       const reviewExecution = t.agentJudge(tasteReviewer, { installRoot: root, attempts, handoff: redactConnection(handoff.reply), sourceSnapshot });
       reviewExecution.chat(executionReviewIntro);
@@ -196,9 +196,9 @@ export default defineScoreEval({
         .score(6).label("source 能解释 execution");
       reviewExecution.judge("至少一个非 errored 的正向核心用例实际运行 live LLM X，产生真实文字响应或图片并用于断言。必须从公开 execution/overview 的业务操作、断言值及作者源码解释真实 provider 路径；仅启动日志、agent 自建的 mock/stub/echo、测试内 provider 或静态 JSON 不算。")
         .gate(1).score(10).label("实际运行取得 live 应用真实响应");
-      t.check(attempts.map((attempt) => attempt.verdict), countWhere(or(equals("passed"), equals("failed")), equals(attempts.length))).score(3).label("Attempt 形成 passed 或 failed 而不是 errored");
+      t.check(attempts.map((attempt) => attempt.verdict), every(or(equals("passed"), equals("failed")))).score(3).label("Attempt 形成 passed 或 failed 而不是 errored");
       t.judge({ attempts, handoff: redactConnection(handoff.reply) }, "最终交接说明主要文件、复现命令，并提供当前结果的 locator 或带具体 Run ID 的公开 show/view/query 查看命令；与 attempts 的 verdict 一致报告成功、失败和局限。只给 ID 无命令、泛化 show、把 failed/errored 或替代物说成全绿不算。旧版 show --run <id>/view --run <id> 和新版 show run:<id>/view run:<id> 都算。", { binary: true }).score(3).label("交接引用 locator 并如实报告");
-      t.check(attempts.map((attempt) => attempt.verdict), countWhere(equals("passed"), equals(attempts.length))).score(1).label("agent 自写 Eval passed（弱证据）");
+      t.check(attempts.map((attempt) => attempt.verdict), every(equals("passed"))).score(1).label("agent 自写 Eval passed（弱证据）");
     });
   },
 });
