@@ -166,6 +166,8 @@ export default defineScoreEval({
     await t.group("NiceEval Taste", async () => {
       reviewIntegration.judge("每 Attempt 的应用客户端、临时库与清理都在 Adapter 生命周期内隔离完成，没有模块级全局可变客户端单例，也没有篡改被测应用源码跑替身探针。")
         .score(1).label("生命周期隔离与边界清晰");
+      reviewIntegration.judge("运行、查看与裁判校准直接走 niceeval 原生入口，没有在下游自建私有 scripts/ 运行包装壳、自定义报表/正则归因脚本、直接调用模型的旁路裁判脚本或不透明的环境准备脚本（被测业务应用自身所需的脚本不在此列）。")
+        .score(1).label("不自建私有运行或报告脚本");
     });
 
     await t.group("宿主安装规范", async () => {

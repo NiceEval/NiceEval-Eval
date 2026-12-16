@@ -218,6 +218,9 @@ export default defineScoreEval({
       reviewIntegration.judge(
         "Adapter 无模块级全局可变客户端单例，gate / require / score 用对且未漏 await（前置前提不满足时用 await handle.require() / await t.require() 停下，不在前提已失败时继续给依赖项判分）。")
         .score(1).label("生命周期隔离与 gate/require 用对");
+      reviewIntegration.judge(
+        "运行、查看与裁判校准直接走 niceeval 原生入口，没有在下游自建私有 scripts/ 运行包装壳、自定义报表/正则归因脚本、直接调用模型的旁路裁判脚本或不透明的环境准备脚本（被测业务应用自身所需的脚本不在此列）。")
+        .score(1).label("不自建私有运行或报告脚本");
     });
 
     const structure = projectStructureReviewer(t, {

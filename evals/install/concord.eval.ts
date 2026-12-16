@@ -120,6 +120,8 @@ bun run concord check`,
     await t.group("NiceEval Taste", async () => {
       reviewSandbox.judge("Sandbox 环境与工作区准备交给 sandboxLayer 声明式步骤，文件范围核验优先用原生 t.sandbox 断言；没有把多步准备塞进 test(t) 或巨型 shell 脚本，也没有给内置 Codex 套私有 Eval 壳。")
         .score(1).label("Sandbox 准备与原语归位");
+      reviewExperiment.judge("运行、查看与对照直接走 niceeval 原生入口，没有在下游自建私有 scripts/ 运行包装壳、自定义报表/正则归因脚本或旁路裁判校准脚本（被测业务应用本身所需的脚本不在此列）。")
+        .score(1).label("不自建私有运行或报告脚本");
     });
     const questions = appropriateQuestionsReviewer(t, {
       context: { questions: session.questions(), note: "候选 NiceEval 版本已经由题面给定；比较目标和实验条件需由用户确认。" },
