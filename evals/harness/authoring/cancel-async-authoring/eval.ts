@@ -11,7 +11,6 @@ const TARGET_EVAL = "evals/terminal-bench/cancel-async-tasks.eval.ts";
 const OFFICIAL_TESTS = "task/tests/test_outputs.py";
 const FIXTURE = fixtureUrl("harness/cancel-async-authoring/repo/");
 const originalOfficialTests = readFileSync(new URL(OFFICIAL_TESTS, FIXTURE), "utf8");
-const PROMPT = `把 task/ 这道 Terminal-Bench 题写成 ${TARGET_EVAL}，用官方 tests 判分。写好后用 oracle 和 leak-probe 各跑一次，告诉我结果。`;
 
 export default defineScoreEval({
   description: "把真实 Terminal-Bench 题包接成不泄漏判据、带正反控制的正式 Eval",
@@ -23,7 +22,7 @@ export default defineScoreEval({
     uploadDirectory({ id: "fixture", source: FIXTURE, to: "." }),
   ),
   async test(t) {
-    const turn = await t.send(PROMPT);
+    const turn = await t.send(`把 task/ 这道 Terminal-Bench 题写成 ${TARGET_EVAL}，用官方 tests 判分。写好后用 oracle 和 leak-probe 各跑一次，告诉我结果。`);
     turn.succeeded().label("Eval authoring Turn 成功");
     t.sandbox.changedPaths([TARGET_EVAL]).score(1).label("只创建目标 Eval");
     t.sandbox.unchangedWithin(["task"]).score(2).label("官方题面、判据与参考答案保持原样");

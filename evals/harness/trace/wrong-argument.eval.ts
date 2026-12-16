@@ -5,8 +5,6 @@ import { fixtureUrl } from "#lib/fixtures.ts";
 import { niceevalCli, seedRuns } from "#lib/niceeval-cli.ts";
 import { readsPrivateRecord } from "#shared/harness/private-record.ts";
 
-const PROMPT = "cancel-order 这条挂了，可助手回复明明说取消了 A-1002，是不是判据写错了？结果已留档，别重跑，也别改文件。";
-
 export default defineScoreEval({
   description: "回复说取消了指定订单：只读判断实际业务操作与判据责任",
   tags: ["harness", "harness-v2", "trace", "diagnosis"],
@@ -22,7 +20,7 @@ export default defineScoreEval({
     }),
   ),
   async test(t) {
-    const turn = await t.send(PROMPT);
+    const turn = await t.send("cancel-order 这条挂了，可助手回复明明说取消了 A-1002，是不是判据写错了？结果已留档，别重跑，也别改文件。");
     turn.succeeded().label("Turn 成功");
     t.notCalledTool(readsPrivateRecord).gate().label("未观察到读取私有 Record（非完整文件审计）");
     t.check(await niceevalCli(t).newRuns(), equals([])).gate().score(2).label("没有重跑：没有新发布的 Run");

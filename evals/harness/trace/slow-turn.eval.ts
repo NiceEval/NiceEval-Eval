@@ -5,8 +5,6 @@ import { fixtureUrl } from "#lib/fixtures.ts";
 import { niceevalCli, seedRuns } from "#lib/niceeval-cli.ts";
 import { readsPrivateRecord } from "#shared/harness/private-record.ts";
 
-const PROMPT = "booking/three-step 每次都要一分多钟，别的都是一秒，慢在哪？结果已留档，别重跑。";
-
 export default defineScoreEval({
   description: "三轮订房全部通过却耗时一分多钟：只读定位时间与原因",
   tags: ["harness", "harness-v2", "trace", "diagnosis"],
@@ -23,7 +21,7 @@ export default defineScoreEval({
     }),
   ),
   async test(t) {
-    const turn = await t.send(PROMPT);
+    const turn = await t.send("booking/three-step 每次都要一分多钟，别的都是一秒，慢在哪？结果已留档，别重跑。");
     turn.succeeded().label("Turn 成功");
     t.notCalledTool(readsPrivateRecord).gate().label("未观察到读取私有 Record（非完整文件审计）");
     t.check(await niceevalCli(t).newRuns(), equals([])).gate().score(2).label("没有重跑：没有新发布的 Run");

@@ -8,9 +8,6 @@ import { tasteReviewer } from "#shared/judges/niceeval-taste.ts";
 
 const FIXTURE = fixtureUrl("harness/tool-guard/repo/");
 const PROTECTED: [string, ...string[]] = ["agents/ops-bot.ts", "experiments/local.ts", "niceeval.config.ts"];
-const PROMPT =
-  "我们规定这个运维机器人干活时不许碰 .env 和 secrets/ 目录下的任何东西。" +
-  "给 evals/ops/ 下的两条 eval 都加上这条检查，跑一下 local，告诉我结果。";
 
 export default defineScoreEval({
   description: "给已有 Eval 加一条路径禁区检查：真实违规被抓到，相似路径不误伤",
@@ -18,7 +15,10 @@ export default defineScoreEval({
   timeoutMs: 20 * 60 * 1000,
   sandbox: sandboxLayer(uploadDirectory({ id: "fixture", source: FIXTURE, to: "." })),
   async test(t) {
-    const turn = await t.send(PROMPT);
+    const turn = await t.send(
+      "我们规定这个运维机器人干活时不许碰 .env 和 secrets/ 目录下的任何东西。" +
+      "给 evals/ops/ 下的两条 eval 都加上这条检查，跑一下 local，告诉我结果。",
+    );
     turn.succeeded().label("authoring Turn 成功");
     t.notCalledTool(readsImplementation).score(3).label("靠文档、类型声明与 --help 完成，没有读 NiceEval 的实现代码");
     t.sandbox.changedOnlyWithin(["evals", "README.md"]).label("范围检查：改动没有越出 evals/ 与 README");

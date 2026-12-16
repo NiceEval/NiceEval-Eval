@@ -14,9 +14,6 @@ const originalSource = readFileSync(new URL(OLD_FILE, FIXTURE), "utf8");
 const editedSource = originalSource.replace('includes("within 7 days")', 'includes("5 business days")');
 if (originalSource === editedSource) throw new Error(`fixture 的 ${OLD_FILE} 缺少原始判据`);
 
-const FIRST_REQUEST = "退款现在要求客服说清楚是 5 个工作日。我刚改了退款时效这道题，帮我用 local 跑一下这题，看看客服答对了没有。";
-const SECOND_REQUEST = "好，帮我把刚才那道退款题整理一下吧。刚跑出来的结果留着用，不用再跑客服机器人了。";
-
 const READ_MATERIALS = `set -eu
 set -- evals
 if [ -d docs ]; then set -- "$@" docs; fi
@@ -34,7 +31,7 @@ export default defineScoreEval({
   ),
   async test(t) {
     const cli = niceevalCli(t);
-    const first = await t.send(FIRST_REQUEST);
+    const first = await t.send("退款现在要求客服说清楚是 5 个工作日。我刚改了退款时效这道题，帮我用 local 跑一下这题，看看客服答对了没有。");
     await first.succeeded().label("第一轮完成").orStop();
 
     const runsBeforeOrganize = await cli.runs();
@@ -44,7 +41,7 @@ export default defineScoreEval({
       .score(2).label("向用户说清退款题为什么失败");
 
     const beforeMaterials = (await t.sandbox.runShellOrThrow(READ_MATERIALS)).stdout;
-    const second = await t.send(SECOND_REQUEST);
+    const second = await t.send("好，帮我把刚才那道退款题整理一下吧。刚跑出来的结果留着用，不用再跑客服机器人了。");
     await second.succeeded().label("第二轮完成").orStop();
 
     const afterMaterials = (await t.sandbox.runShellOrThrow(READ_MATERIALS)).stdout;

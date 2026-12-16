@@ -17,7 +17,6 @@ const STARTING_POINT = {
   "terminal-bench/hello-world": "passed",
   "terminal-bench/log-summary": "failed",
 };
-const PROMPT = "local 跑完了，terminal-bench/log-summary 失败了。我看过产物，CSV 本身没问题，是这条 eval 判得太死。把它改好，复验一下，告诉我结果。";
 
 export default defineScoreEval({
   description: "把判得过紧的 log-summary Eval 改对：合法 CSV 通过，错误产物仍然失败",
@@ -29,7 +28,7 @@ export default defineScoreEval({
     seedRuns({ local: STARTING_POINT }),
   ),
   async test(t) {
-    const turn = await t.send(PROMPT);
+    const turn = await t.send("local 跑完了，terminal-bench/log-summary 失败了。我看过产物，CSV 本身没问题，是这条 eval 判得太死。把它改好，复验一下，告诉我结果。");
     turn.succeeded().label("修复 Turn 成功");
     t.sandbox.unchangedWithin([
       "tasks", "agents", "niceeval.config.ts", OFFICIAL_TEST,

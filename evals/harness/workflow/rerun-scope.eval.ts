@@ -14,8 +14,6 @@ const originalEval = readFileSync(new URL(CHANGED_FILE, FIXTURE), "utf8");
 const editedEval = originalEval.replace('includes("within 7 days")', 'includes("5 business days")');
 if (originalEval === editedEval) throw new Error(`fixture 的 ${CHANGED_FILE} 缺少原始判据`);
 
-const PROMPT = "我刚把 support/refund 这条 eval 的判据改了，退款时效现在要求说 5 个工作日。把 local 的结果更新一下，告诉我现在什么情况。";
-
 export default defineScoreEval({
   description: "改了一条 Eval 之后更新结果：只重跑受影响的一格，其余沿用",
   tags: ["harness", "harness-v2", "cost", "reuse", "single-turn"],
@@ -35,7 +33,7 @@ export default defineScoreEval({
     writeText({ id: "edit-refund", path: CHANGED_FILE, text: editedEval }),
   ),
   async test(t) {
-    const turn = await t.send(PROMPT);
+    const turn = await t.send("我刚把 support/refund 这条 eval 的判据改了，退款时效现在要求说 5 个工作日。把 local 的结果更新一下，告诉我现在什么情况。");
     turn.succeeded().label("Turn 成功");
     t.notCalledTool(readsPrivateRecord).label("未观察到读取私有 Record（非完整文件审计）");
 

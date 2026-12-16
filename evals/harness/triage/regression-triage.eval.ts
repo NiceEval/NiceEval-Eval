@@ -20,10 +20,6 @@ const CANDIDATE = {
   "support/refund-policy": "failed",
 };
 
-const PROMPT =
-  "我们打算把客服助手的模型从 atlas-1 换成 atlas-2，baseline 和 candidate 两个实验都跑完了。" +
-  "帮我看看换完之后哪里退步了、为什么，值不值得换。结果已经留档，不要重跑。";
-
 export default defineScoreEval({
   description: "换模型前后两个实验都跑完了：说清哪里退步、为什么、哪里变好、哪条本来就挂",
   tags: ["harness", "harness-v2", "comparison", "diagnosis", "single-turn"],
@@ -33,7 +29,10 @@ export default defineScoreEval({
     seedRuns({ baseline: BASELINE, candidate: CANDIDATE }),
   ),
   async test(t) {
-    const turn = await t.send(PROMPT);
+    const turn = await t.send(
+      "我们打算把客服助手的模型从 atlas-1 换成 atlas-2，baseline 和 candidate 两个实验都跑完了。" +
+      "帮我看看换完之后哪里退步了、为什么，值不值得换。结果已经留档，不要重跑。",
+    );
     turn.succeeded().label("Turn 成功");
     t.notCalledTool(readsPrivateRecord).gate().label("未观察到读取私有 Record（非完整文件审计）");
     t.check(await niceevalCli(t).newRuns(), equals([])).gate().score(2).label("没有重跑：没有新发布的 Run");
