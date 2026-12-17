@@ -40,17 +40,15 @@ pnpm run ne list
 所有实验加载时会自动解析 npm 最新已发布版本（含 canary）写入 `flags.candidateVersion`；也可以通过 `NICEEVAL_CANDIDATE_VERSION=0.22.2-canary.163` 固定同一批次的候选版本（见[固定候选版本](docs/inspection-candidates.md)）。
 
 ```sh
-pnpm run dry:screen   # 6 格日常初筛（harness/codex）
-pnpm run dry:core     # 6 格高区分度核心题 × 2 attempts（harness/ablation/codex-core）
-pnpm run dry:install  # 4 格从零接入题（install/codex）
-pnpm run dry:docs-ab  # 同版本有/无随包文档受控对照
+pnpm run dry:screen   # 6 格日常初筛（harness/canary/codex）
+pnpm run dry:install  # 4 格从零接入题（install/canary/codex）
 ```
 
 或预览任意实验/题目切片：
 
 ```sh
-pnpm run ne exp harness/codex --no-pause --dry
-pnpm run ne exp install/codex --no-pause --dry
+pnpm run ne exp harness/canary/codex --no-pause --dry
+pnpm run ne exp install/canary/codex --no-pause --dry
 ```
 
 ### 3. 正式运行
@@ -58,20 +56,24 @@ pnpm run ne exp install/codex --no-pause --dry
 确认 `--dry` 计划与预算后，去掉 `--dry` 即可执行（后台/无人值守请保留 `--no-pause`，见[运行费用与止损规则](docs/run-cost-coverage.md)）：
 
 ```sh
-# 跑完整 Harness（23 题）
-pnpm run ne exp harness/codex --no-pause
+# 跑完整 Harness（27 题 · Codex 6.3）
+pnpm run ne exp harness/canary/codex --no-pause
 
-# 跑完整 Install（4 个真实开源仓库）
-pnpm run ne exp install/codex --no-pause
+# 跑完整 Install（4 个真实开源仓库 · Codex 6.3）
+pnpm run ne exp install/canary/codex --no-pause
+
+# 里程碑时按需点名跑 Neon / Opus（仅追最新 canary）
+pnpm run ne exp install/canary/amp-neon --no-pause
+pnpm run ne exp install/canary/amp-opus --no-pause
 
 # 只跑单题或某个能力域
-pnpm run ne exp harness/codex harness/trace/ --no-pause
-pnpm run ne exp harness/codex harness/authoring/tool-guard --no-pause
+pnpm run ne exp harness/canary/codex harness/trace/ --no-pause
+pnpm run ne exp harness/canary/codex harness/authoring/tool-guard --no-pause
 
-# 多版本 / 多模型正式对照
+# Codex 6.3 历史版本线 vs 最新 canary 纵向对照
 pnpm run ne exp \
-  --experiment harness/ablation/v0.21.0 --experiment harness/codex \
-  --experiment install/v0.21.0 --experiment install/codex \
+  --experiment harness/versions/v0.23.0 --experiment harness/canary/codex \
+  --experiment install/versions/v0.23.0 --experiment install/canary/codex \
   harness/ install/ --no-pause
 ```
 
@@ -82,7 +84,7 @@ pnpm run ne exp \
 ```sh
 pnpm run ne show                                   # 当前项目总览
 pnpm run ne show runs --json                       # 列出历史 Run（脚本化读取）
-pnpm run ne show exp:harness/codex                 # 指定实验汇总
+pnpm run ne show exp:harness/canary/codex          # 指定实验汇总
 pnpm run ne show @<locator> assertions             # 单题断言与 Judge 评语
 pnpm run ne show @<locator> execution              # 单题对话与工具调用轨迹
 pnpm run ne show @<locator> diff                   # 单题工作区代码改动
@@ -103,17 +105,17 @@ pnpm run export:benchmark
 
 ## 实验矩阵
 
-主入口按**模型优先**组织，统一评估已发布 npm 版本（不设本地 tarball 入口，验证核心改动统一发 canary）；消融与历史基线收进 `ablation/`（或 `install/v0.21.0`）：
+按 **「轨道（`canary/` + `versions/`）」** 对称组织，统一评估已发布 npm 版本（不设本地 tarball 入口，验证核心改动统一发 canary）：
+- **`canary/`（多模型横向对比）**：Codex（`gpt-6.3-astra`）、Amp Neon（`gemini-4-neon`）与 Amp Opus（`claude-opus-5-5`）全部只追最新 canary；日常高频跑 `codex`，里程碑再按需点名跑 `amp-neon` / `amp-opus`。
+- **`versions/`（Codex 6.3 专属纵向版本线）**：只用额度充裕的 Codex 6.3 跑历史固定正式版（如 `v0.21.0`、`v0.23.0`），不混入 Neon / Opus。
 
 | 实验 ID | 含义 |
 | --- | --- |
-| `harness/codex` / `install/codex` | 主力 Codex CLI（`gpt-6.3-astra`）× 最新 npm canary |
-| `harness/amp-opus` / `install/amp-opus` | Amp CLI（Claude Opus 5.5）× 最新 npm canary |
-| `harness/amp-gemini` / `install/amp-gemini` | Amp CLI（Gemini 4 Neon）× 最新 npm canary |
-| `harness/ablation/v0.21.0` / `install/v0.21.0` | 稳定版 `v0.21.0` 历史基线对照（Codex） |
-| `harness/ablation/codex-core` | 高区分度核心 6 题配对复验入口（每格 `attempts: 2`） |
-| `harness/ablation/no-docs` | 单因素对照：固定 canary，仅删除随包 `INDEX.md` 与 `docs-site/` |
-| `harness/ablation/docs-override` | 单因素对照：固定 canary，仅以指定文档快照覆写随包文档 |
+| `harness/canary/codex` / `install/canary/codex` | 主力 Codex CLI（`gpt-6.3-astra`）× 最新 npm canary |
+| `harness/canary/amp-neon` / `install/canary/amp-neon` | Amp CLI（Gemini 4 Neon）× 最新 npm canary |
+| `harness/canary/amp-opus` / `install/canary/amp-opus` | Amp CLI（Claude Opus 5.5）× 最新 npm canary |
+| `harness/versions/v0.21.0` / `install/versions/v0.21.0` | 固定稳定版 `v0.21.0` 历史基线（仅 Codex 6.3） |
+| `harness/versions/v0.23.0` / `install/versions/v0.23.0` | 固定稳定版 `v0.23.0` 历史基线（仅 Codex 6.3） |
 
 Harness 默认 medium 推理档位、关闭首过即停、全仓并发上限 10。详细发版评估协议见 [docs/harness-release-evaluation.md](docs/harness-release-evaluation.md)。
 
@@ -152,7 +154,7 @@ Harness 默认 medium 推理档位、关闭首过即停、全仓并发上限 10�
 
 | 路径 | 职责 |
 | --- | --- |
-| `experiments/<族>/<模型>.ts` | 按模型优先组织的 `defineExperiment`；消融与历史基线归入 `ablation/` 与 `install/v0.21.0.ts` |
+| `experiments/<族>/{canary,versions}/*.ts` | 按轨道组织的 `defineExperiment`：`canary/` 放 3 个模型的最新 canary，`versions/` 放 Codex 6.3 历史固定版本 |
 | `evals/install/<宿主>.eval.ts` | 安装题（4 道）：从零接入真实开源项目 |
 | `evals/harness/<能力域>/<题名>.eval.ts` | Harness 题（23 道）：每道题自持题面、续轮与全部判据 |
 | `shared/` | 共享评测构件：`judges/`（沙箱内取证的并发 `JudgeAgent`）、`users/`（模拟用户）与辅助模块 |

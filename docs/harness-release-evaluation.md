@@ -5,9 +5,8 @@
 
 ## 固定比较对象
 
-产品版本回归：旧发布包与新发布包都用同一份 v2 题库、Judge/模型/推理设置、镜像和外层构建。
-它回答完整产品使用表现是否改善，不能归因到单独的 INDEX 或 INIT。
-文档对照：固定同一个已发布候选的 CLI/API/runtime，只移除随包文档（`harness/ablation/no-docs`）或以本地/指定目录的文档快照覆写（`harness/ablation/docs-override`，`NICEEVAL_DOCS_OVERRIDE`；安装题可用 `NICEEVAL_INIT_DOC_URL` 覆盖 `INIT.md`），文档内容摘要进入 Sandbox 准备步骤与 `flags` 身份。不要把完整版本对比叫作文档因果实验。
+产品版本回归：旧发布包（`versions/`）与最新 canary（`canary/`）都用同一份 v2 题库、Judge/模型/推理设置、镜像和外层构建。
+它回答完整产品使用表现是否改善，不能归因到单独的 INDEX 或 INIT。安装题可用 `NICEEVAL_INIT_DOC_URL` 覆盖 `INIT.md`。不要把完整版本对比叫作文档因果实验。
 
 每个批次记录 NiceEval-Eval commit、外层 NiceEval 构建/包摘要、候选精确版本与包摘要、
 模型/推理设置、Judge 配置、基础镜像和 inner runtime digest、fixture/rubric 版本、并发、
@@ -30,7 +29,7 @@ export NICEEVAL_HOME="$PWD/.niceeval-local/homes/current"
 初筛和正式矩阵的题目覆盖与分母不同，初筛总分不得与正式矩阵总分直接比较。
 
 ```sh
-pnpm --silent exec niceeval exp harness/codex \
+pnpm --silent exec niceeval exp harness/canary/codex \
   harness/workflow/organize-refund harness/triage/triage-at-scale \
   harness/authoring/tool-guard harness/trace/token-spike \
   harness/workflow/regex-log harness/workflow/regex-log-authorized \
@@ -43,20 +42,20 @@ pnpm --silent exec niceeval exp harness/codex \
 `install/comfyui` 等占位题仅保留在开发清单，日常和发版运行均排除。
 
 ```sh
-pnpm --silent exec niceeval exp install/codex \
+pnpm --silent exec niceeval exp install/canary/codex \
   install/db-gpt install/concord install/llm-x install/deer-flow \
   --no-pause --dry --json
 ```
 
 ### 正式发版矩阵
 
-默认比较 `v0.21.0` 和实际解析出的 canary（主入口为 `harness/codex`、`install/codex`，另有多模型入口 `amp-opus` / `amp-gemini`）。两族使用相同候选，每题设 1 个 Attempt（高波动核心题发现可疑差异时，另用 `harness/ablation/codex-core` 做 `attempts=2` 配对复验）。
+默认用 Codex 6.3 比较历史固定版本（`versions/v0.21.0`、`versions/v0.23.0`）与最新 canary（`harness/canary/codex`、`install/canary/codex`）；里程碑再按需点名跑 `canary/amp-neon` / `canary/amp-opus`。两族使用相同候选，每题设 1 个 Attempt（高波动核心题发现可疑差异时，可对单题显式传 `--attempts 2` 复验）。
 `harness/` 选择完整 Harness，包含保留回归题 `harness/triage/errored-triage`（历史逐版本成绩已公开，不作为盲测集，另建独立盲测集后再接入）。`install/*` 实验已显式限定四道有效题，自动排除占位题。
 
 ```sh
 pnpm --silent exec niceeval exp \
-  --experiment harness/ablation/v0.21.0 --experiment harness/codex \
-  --experiment install/v0.21.0 --experiment install/codex \
+  --experiment harness/versions/v0.23.0 --experiment harness/canary/codex \
+  --experiment install/versions/v0.23.0 --experiment install/canary/codex \
   harness/ install/db-gpt install/concord install/llm-x install/deer-flow \
   --no-pause --dry --json
 ```

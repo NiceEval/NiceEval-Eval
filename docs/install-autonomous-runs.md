@@ -10,8 +10,8 @@
 
 ```sh
 export NICEEVAL_HOME="$PWD/.niceeval-local/homes/current"
-pnpm --silent exec niceeval exp install/codex \
-  install/db-gpt install/gpt-researcher install/concord install/llm-x \
+pnpm --silent exec niceeval exp install/canary/codex \
+  install/db-gpt install/concord install/llm-x install/deer-flow \
   --no-pause --dry --json
 ```
 

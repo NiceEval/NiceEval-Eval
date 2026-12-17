@@ -9,18 +9,18 @@
 ```sh
 export NICEEVAL_HOME="$PWD/.niceeval-local/homes/current"
 unset NICEEVAL_CANDIDATE_VERSION
-pnpm --silent exec niceeval exp harness/codex --dry --json
+pnpm --silent exec niceeval exp harness/canary/codex --dry --json
 ```
 
 把 stderr 中的赋值加上 `export` 执行。以下命令以 `0.22.2-canary.135` 为例。
 
 ```sh
 export NICEEVAL_CANDIDATE_VERSION=0.22.2-canary.135
-pnpm --silent exec niceeval exp harness/codex --dry --json
-pnpm --silent exec niceeval exp install/codex --dry --json
+pnpm --silent exec niceeval exp harness/canary/codex --dry --json
+pnpm --silent exec niceeval exp install/canary/codex --dry --json
 ```
 
-在初筛、正式批次和定向补跑中沿用同一个 `NICEEVAL_CANDIDATE_VERSION`。新终端或跨日补跑时，从批次记录恢复该值，再按原实验入口与本次所需题目范围做 dry。变量作用于所有 canary 入口（`harness/{codex,amp-opus,amp-gemini}`、`harness/ablation/{codex-core,no-docs,docs-override}`、`install/{codex,amp-opus,amp-gemini}`），值必须是已发布的精确版本号。版本范围和 `latest` 等 dist-tag 会被拒绝。
+在初筛、正式批次和定向补跑中沿用同一个 `NICEEVAL_CANDIDATE_VERSION`。新终端或跨日补跑时，从批次记录恢复该值，再按原实验入口与本次所需题目范围做 dry。变量作用于所有 `canary/` 入口（`harness/canary/{codex,amp-neon,amp-opus}`、`install/canary/{codex,amp-neon,amp-opus}`），值必须是已发布的精确版本号。版本范围和 `latest` 等 dist-tag 会被拒绝。
 
 每批记录以下信息。
 
