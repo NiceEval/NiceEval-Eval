@@ -10,6 +10,19 @@
   },
   "runs": [
     {
+      "runId": "bb46b92c-2f7b-4bad-85fb-925e5064070b",
+      "family": "harness",
+      "label": {
+        "en": "Codex · gpt-6.3-astra (0.23.1-canary.168 · 27 evals)",
+        "zh": "Codex · gpt-6.3-astra（0.23.1-canary.168 · 27 题）"
+      },
+      "agent": "Codex CLI",
+      "model": "gpt-6.3-astra",
+      "reasoningEffort": "medium",
+      "candidateVersion": "0.23.1-canary.168",
+      "tags": ["codex", "0.23.1-canary.168", "canary", "harness-v3"]
+    },
+    {
       "runId": "33df623c-6586-4c97-a5c0-bf6706ef2167",
       "family": "harness",
       "label": {
@@ -46,6 +59,45 @@
       "reasoningEffort": "medium",
       "candidateVersion": "0.23.0",
       "tags": ["codex", "0.23.0", "harness-v3", "no-docs"]
+    },
+    {
+      "runId": "5b11df93-a56c-4ad2-b869-f7a15900afc4",
+      "family": "install",
+      "label": {
+        "en": "Codex · gpt-6.3-astra (0.23.1-canary.168 · 4 evals)",
+        "zh": "Codex · gpt-6.3-astra（0.23.1-canary.168 · 4 题）"
+      },
+      "agent": "Codex CLI",
+      "model": "gpt-6.3-astra",
+      "reasoningEffort": "medium",
+      "candidateVersion": "0.23.1-canary.168",
+      "tags": ["codex", "0.23.1-canary.168", "canary", "6-agent-judges", "deer-flow"]
+    },
+    {
+      "runId": "45a2ec12-82b6-4ee4-8a93-09e81f8d5871",
+      "family": "install",
+      "label": {
+        "en": "Amp · Gemini 4 Neon (0.23.1-canary.168 · 4 evals)",
+        "zh": "Amp · Gemini 4 Neon（0.23.1-canary.168 · 4 题）"
+      },
+      "agent": "Amp CLI",
+      "model": "google-vertex/gemini-4-neon",
+      "reasoningEffort": "high",
+      "candidateVersion": "0.23.1-canary.168",
+      "tags": ["amp", "gemini-4-neon", "0.23.1-canary.168", "canary", "6-agent-judges", "deer-flow"]
+    },
+    {
+      "runId": "56488aec-62c7-4097-95be-56266bf5b11e",
+      "family": "install",
+      "label": {
+        "en": "Amp · Claude Opus 5.5 (0.23.1-canary.168 · 4 evals)",
+        "zh": "Amp · Claude Opus 5.5（0.23.1-canary.168 · 4 题）"
+      },
+      "agent": "Amp CLI",
+      "model": "anthropic/claude-opus-5-5",
+      "reasoningEffort": "medium",
+      "candidateVersion": "0.23.1-canary.168",
+      "tags": ["amp", "claude-opus-5-5", "0.23.1-canary.168", "canary", "6-agent-judges", "deer-flow"]
     },
     {
       "runId": "5fb6158f-b811-4850-894b-f630a86a1b45",
