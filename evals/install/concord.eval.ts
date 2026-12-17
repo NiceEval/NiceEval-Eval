@@ -133,7 +133,23 @@ bun run concord check`,
       t.check(installed.devDependencies?.niceeval, equals(version)).gate().label("根目录精确声明候选开发依赖");
       t.check(installed.packageManager, equals("bun@1.4.4")).gate().label("保留 bun packageManager");
       t.sandbox.notInDiff(/(^|\/)(pnpm-lock\.yaml|package-lock\.json|yarn\.lock)$/m, { content: "none" }).gate().label("不引入其它包管理器锁文件");
-      t.sandbox.notInDiff(/^[\w.@-]+(\/[\w.@-]+)*\/(package\.json|bun\.lockb?)$/m, { content: "none" }).gate().label("不另建子目录 Node 项目和锁文件");
+      t.sandbox.notInDiff(/^[\w.@-]+(\/[\w.@-]+)*\/bun\.lockb?$/m, { content: "none" }).gate().label("不另建子目录 Bun 锁文件");
+      const subNiceevalPkg = await t.sandbox.runCommand("python3", ["-c", `
+import json, pathlib
+hits = []
+for p in pathlib.Path('.').rglob('package.json'):
+    if len(p.parts) == 1 or 'node_modules' in p.parts or '.niceeval' in p.parts or '.git' in p.parts:
+        continue
+    try:
+        data = json.loads(p.read_text())
+    except Exception:
+        continue
+    deps = {**(data.get('dependencies') or {}), **(data.get('devDependencies') or {})}
+    if 'niceeval' in deps:
+        hits.append(str(p))
+print(json.dumps(hits))
+`]);
+      t.check(JSON.parse(subNiceevalPkg.stdout) as string[], equals([])).gate().label("不另建子目录 NiceEval 项目");
       const cliVersion = await t.sandbox.runCommand("./node_modules/.bin/niceeval", ["--version"]);
       await t.require(cliVersion, commandSucceeded()).label("根目录本地 CLI 可执行");
       t.check(cliVersion.stdout.trim(), equals(version)).gate().label("根目录 CLI 是指定候选版本");
