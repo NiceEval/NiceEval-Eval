@@ -124,7 +124,7 @@ Harness 默认 medium 推理档位、关闭首过即停、全仓并发上限 10�
 | 族 | 题数 | 回答的问题 |
 | --- | --- | --- |
 | **`harness/`** | 27 题 | 项目已装好候选并跑过 `niceeval init`，Agent 能否驾驭 `workflow/`、`triage/`、`authoring/`、`trace/` 四个能力域的完整工作流 |
-| **`install/`** | 3 题 | 只给一句官网首页 prompt 和候选 tag 下的 `INIT.md`，Agent 能否在真实开源仓库（`DB-GPT`、`Concord`、`LLM X`）完成从零接入、启动真实服务并跑通首条 Eval |
+| **`install/`** | 4 题 | 只给一句官网首页 prompt 和候选 tag 下的 `INIT.md`，Agent 能否在真实开源仓库（`DB-GPT`、`Concord`、`LLM X`、`DeerFlow 2.x`）完成从零接入、启动真实服务并跑通首条 Eval |
 
 计分采用 NiceEval 的**单分数 + gate-to-zero** 语义：每题有明确的评分点，若触犯硬门禁（如破坏只读约束、访问 `.niceeval/` 私有目录、未完成真实运行）则整题正式分归零。每道题的完整题面、续轮与判据直接定义在对应 `.eval.ts` 中，完整题库清单与评分口径见 [`evals/harness/README.md`](evals/harness/README.md) 与 [安装题自主运行规则](docs/install-autonomous-runs.md)。
 
@@ -137,13 +137,14 @@ Harness 默认 medium 推理档位、关闭首过即停、全仓并发上限 10�
 | `authoring/`（6） | `log-summary-repair` · `cancel-async-authoring` · `tool-guard` · `author-hitl-cancel` · `fix-flaky-eval` · `concord-rsi` |
 | `trace/`（7） | `wrong-argument` · `slow-turn` · `token-spike` · `swallowed-error` · `order-swap` · `flaky-cause` · `slow-assertion` |
 
-### Install 题一览（3 宿主）
+### Install 题一览（4 宿主）
 
 | 题目 | 宿主仓库与验收重点 |
 | --- | --- |
 | `install/db-gpt` | DB-GPT（`v0.8.1` 锁定 commit）：无根 Node 项目的大型 Python 后端 + Web，检验独立建包、HTTP/SSE 数据问答接口与防绕路直调 |
 | `install/concord` | Concord（锁定 commit）：Bun `1.4.4` 宿主，检验内置 `codexAgent` + Sandbox 对照实验与宿主规范 |
 | `install/llm-x` | 本地 Next.js 多模态应用 fixture，检验根目录 pnpm 融入、`defineAdapter` 自定义业务操作与真实文字/生图调用 |
+| `install/deer-flow` | ByteDance DeerFlow 2.x（锁定 commit）：LangGraph HTTP/SSE 多轮线程 + 本地沙箱工具执行 + 固定 CSV 核算与负例拒答 |
 
 ---
 

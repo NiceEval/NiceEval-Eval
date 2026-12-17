@@ -14,7 +14,7 @@
 
 | 评审者 | 文件 | 回答的问题（单一职责） | 证据源 | 典型使用 |
 | --- | --- | --- | --- | --- |
-| Adapter 品味（`adapterReviewer`） | `adapter.ts` | 写出的 Adapter 是否经得起生产检验：真入口与流式分帧、`evidenceCoverage` 诚实分级与单轮降级、Attempt 生命周期与 `AbortSignal` 边界、`ctx.session` / `createSessionKey` 隔离、事件/截断保真、错误分流、用量基线增量与 `traceparent` / `ctx.progress`、`ctx.app` 领域原语与协议单测 | `agents/`、client、实验 `before/after` 与协议单测 | 安装题（`db-gpt` / `llm-x`）与自定义 Adapter 题 |
+| Adapter 品味（`adapterReviewer`） | `adapter.ts` | 写出的 Adapter 是否经得起生产检验：真入口与流式分帧、`evidenceCoverage` 诚实分级与单轮降级、Attempt 生命周期与 `AbortSignal` 边界、`ctx.session` / `createSessionKey` 隔离、事件/截断保真、错误分流、用量基线增量与 `traceparent` / `ctx.progress`、`ctx.app` 领域原语与协议单测 | `agents/`、client、实验 `before/after` 与协议单测 | 安装题（`db-gpt` / `llm-x` / `deer-flow`）与自定义 Adapter 题 |
 | Eval 正文品味（`evalAuthoringReviewer`） | `eval-authoring.ts` | 写出的 `.eval.ts` 是否符合 NiceEval 品味：定义与判据展开平铺、业务输入覆盖核心能力、正负例与防泄题、确定性事实走原生 Match、`gate/require/score` 与 label 克制、`judge/grade` 与 `t.user` 地道、未知保持未知 | `evals/**/*.eval.ts` | 所有 authoring 题与安装题的 Eval 质量 |
 | Experiment 与宿主工程（`experimentAndHostReviewer`） | `experiment-host.ts` | Experiment 声明与对照是否严谨、是否融入宿主根包管理器与工具链、凭据是否按边界注入不泄露、是否拒绝自建私有 `scripts/` 旁路运行/报告脚本、改动范围与重跑成本是否克制 | `experiments/`、`niceeval.config.ts`、`package.json`、锁文件、`git diff`、`exp --dry` / `list` | 安装题、对照实验题 |
 | Sandbox、服务生命周期与现场（`sandboxAndLifecycleReviewer`） | `sandbox.ts` | Sandbox 准备是否交给 `sandboxLayer` 声明式步骤、目标服务是否按宿主最佳实践启动/就绪与回收（Eval 不代管全局服务）、文件改动是否用原生 `t.sandbox.*`、隐藏测试边界是否严守、交付现场是否清理干净 | `sandboxLayer`、生命周期脚本、`scene` 快照 | 涉及 Sandbox 编写、服务启停、隐藏测试与现场交付的题 |

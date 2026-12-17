@@ -337,6 +337,15 @@ const EVAL_CATALOG: Record<string, EvalMeta> = {
       zh: "在多模态 Next.js 应用 LLM X 中编写 Adapter 与核心 Eval 并完成真实运行。",
     },
   },
+  "install/deer-flow": {
+    family: "install",
+    domain: "install",
+    title: { en: "DeerFlow 2.x", zh: "DeerFlow 2.x" },
+    description: {
+      en: "Integrate into ByteDance DeerFlow 2.x (LangGraph HTTP/SSE threads + local sandbox tools + multi-turn continuation).",
+      zh: "从零将 NiceEval 接入 ByteDance DeerFlow 2.x，打通 LangGraph HTTP/SSE 多轮线程与本地沙箱工具执行。",
+    },
+  },
 };
 
 const MAX_TOOL_TEXT_CHARS = 2400;
