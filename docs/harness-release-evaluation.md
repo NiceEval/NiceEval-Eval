@@ -39,12 +39,12 @@ pnpm --silent exec niceeval exp harness/codex \
 
 ### 安装有效题
 
-用四道有效题检验候选的从零接入流程。定向检查宿主时只选对应题。
+用三道有效题检验候选的从零接入流程（已移除偏旧且依赖外部搜索抖动的 `install/gpt-researcher`）。定向检查宿主时只选对应题。
 `install/comfyui` 等占位题仅保留在开发清单，日常和发版运行均排除。
 
 ```sh
 pnpm --silent exec niceeval exp install/codex \
-  install/db-gpt install/gpt-researcher install/concord install/llm-x \
+  install/db-gpt install/concord install/llm-x \
   --no-pause --dry --json
 ```
 
@@ -57,7 +57,7 @@ pnpm --silent exec niceeval exp install/codex \
 pnpm --silent exec niceeval exp \
   --experiment harness/ablation/v0.21.0 --experiment harness/codex \
   --experiment install/v0.21.0 --experiment install/codex \
-  harness/ install/db-gpt install/gpt-researcher install/concord install/llm-x \
+  harness/ install/db-gpt install/concord install/llm-x \
   --no-pause --dry --json
 ```
 
