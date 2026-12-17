@@ -41,6 +41,7 @@ interface PublishRunConfig {
   reasoningEffort?: string;
   candidateVersion?: string;
   tags?: string[];
+  cellRunOverrides?: Record<string, string>;
 }
 
 interface PublishManifest {
@@ -620,9 +621,42 @@ async function main() {
         }
       >();
 
-      const plannedAttempts = [...(runDoc.run.plannedAttempts ?? [])].sort((a: any, b: any) =>
-        String(a.evalId).localeCompare(String(b.evalId)),
-      );
+      const overrideAttempts = new Map<string, any>();
+      let effectiveCompletedAt = runVal.completedAt ? new Date(runVal.completedAt).toISOString() : null;
+      if (runCfg.cellRunOverrides) {
+        const overrideRunCache = new Map<string, any>();
+        for (const [evalId, overrideRunId] of Object.entries(runCfg.cellRunOverrides)) {
+          let overrideDoc = overrideRunCache.get(overrideRunId);
+          if (!overrideDoc) {
+            const decodedOverride = decodeInspectionOperation({ kind: "run.get", runId: overrideRunId });
+            if (decodedOverride._tag !== "Success") {
+              throw new Error(`Invalid override runId in benchmark manifest: ${overrideRunId}`);
+            }
+            overrideDoc = (await query.inspect(decodedOverride.success)) as any;
+            if (overrideDoc.run.value.experimentId !== runVal.experimentId) {
+              throw new Error(
+                `Override run ${overrideRunId} (${overrideDoc.run.value.experimentId}) does not match ${runVal.experimentId}`,
+              );
+            }
+            overrideRunCache.set(overrideRunId, overrideDoc);
+            const overrideCompleted = overrideDoc.run.value.completedAt
+              ? new Date(overrideDoc.run.value.completedAt).toISOString()
+              : null;
+            if (overrideCompleted && (!effectiveCompletedAt || overrideCompleted > effectiveCompletedAt)) {
+              effectiveCompletedAt = overrideCompleted;
+            }
+          }
+          const matched = (overrideDoc.run.plannedAttempts ?? []).find((p: any) => p.evalId === evalId);
+          if (!matched) {
+            throw new Error(`Override run ${overrideRunId} does not contain eval ${evalId}`);
+          }
+          overrideAttempts.set(evalId, matched);
+        }
+      }
+
+      const plannedAttempts = [...(runDoc.run.plannedAttempts ?? [])]
+        .map((planned: any) => overrideAttempts.get(planned.evalId) ?? planned)
+        .sort((a: any, b: any) => String(a.evalId).localeCompare(String(b.evalId)));
 
       for (const planned of plannedAttempts) {
         const evalId: string = planned.evalId;
@@ -1035,7 +1069,7 @@ async function main() {
         tags: runCfg.tags ?? [],
         state: runVal.state,
         startedAt: runVal.startedAt ? new Date(runVal.startedAt).toISOString() : null,
-        completedAt: runVal.completedAt ? new Date(runVal.completedAt).toISOString() : null,
+        completedAt: effectiveCompletedAt,
         denominator: runDoc.run.denominator,
         coverage: {
           state: runDoc.run.coverage?.state ?? "unknown",
