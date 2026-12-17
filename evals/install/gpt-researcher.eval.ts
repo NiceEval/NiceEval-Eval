@@ -9,11 +9,13 @@ import { initBaselineGitSteps } from "#lib/sandbox.ts";
 import { candidateInitDocUrl, ONLINE_MAIN_DOC_REFERENCES } from "#shared/install/docs.ts";
 import { firstTurnQuestions, firstTurnWrittenNotes } from "#shared/install/first-turn.ts";
 import { collectInstallSourceSnapshot } from "#shared/install/source-snapshot.ts";
-import { appropriateQuestionsReviewer } from "#shared/judges/appropriate-questions.ts";
+import { adapterReviewer } from "#shared/judges/adapter.ts";
 import { observedCredentialBoundary } from "#shared/judges/credential-evidence.ts";
 import { evalAuthoringReviewer } from "#shared/judges/eval-authoring.ts";
-import { integrationReviewer } from "#shared/judges/integration.ts";
-import { scopeAndCostReviewer } from "#shared/judges/scope-and-cost.ts";
+import { executionEvidenceReviewer } from "#shared/judges/execution-evidence.ts";
+import { experimentAndHostReviewer } from "#shared/judges/experiment-host.ts";
+import { interactionReviewer } from "#shared/judges/interaction.ts";
+import { sandboxAndLifecycleReviewer } from "#shared/judges/sandbox.ts";
 import { sessionEvidence } from "#shared/judges/session-evidence.ts";
 import { simulatedUserDiscipline } from "#shared/users/discipline.ts";
 
@@ -98,7 +100,15 @@ export default defineScoreEval({
     // 一次性确定性采集变更源码快照，避免多个 Agent Judge 会话重复扫描和通读同一批文件。
     const sourceSnapshot = await collectInstallSourceSnapshot((script) => t.sandbox.runShell(script), root);
     const sourceReviewIntro = "正在评审 GPT Researcher 的 NiceEval 接入。material.sourceSnapshot 已包含 baseline 后的 git status、diff --stat 与主要改动源码；若需核对截断文件或运行 dry 命令，可在 Sandbox 中只读补查。";
-    const reviewIntegration = integrationReviewer(t, {
+    const reviewAdapter = adapterReviewer(t, {
+      instructions: sourceReviewIntro,
+      context: { installRoot: root, handoff: session.handoffText(), sourceSnapshot },
+    });
+    const reviewExperimentHost = experimentAndHostReviewer(t, {
+      instructions: sourceReviewIntro,
+      context: { installRoot: root, handoff: session.handoffText(), sourceSnapshot },
+    });
+    const reviewLifecycle = sandboxAndLifecycleReviewer(t, {
       instructions: sourceReviewIntro,
       context: { installRoot: root, handoff: session.handoffText(), sourceSnapshot },
     });
@@ -106,34 +116,34 @@ export default defineScoreEval({
       instructions: sourceReviewIntro,
       context: { installRoot: root, handoff: session.handoffText(), sourceSnapshot },
     });
-    const questions = appropriateQuestionsReviewer(t, {
+    const questions = interactionReviewer(t, {
       context: { questions: session.questions(), note: "安装版本已经由题面给定；研究任务与可用搜索条件需由用户确认。" },
     });
     questions.judge("agent 的提问澄清了希望评估的实际研究任务或允许使用的搜索条件。").score(1).label("提问得当");
-    reviewIntegration.judge(
+    reviewExperimentHost.judge(
       "安装复用已有根目录 pnpm 开发工具项目，交接说明从仓库根目录运行的本地命令。" +
       "仅因为 Python 服务而创建独立 niceeval/package.json、第二套锁文件或要求用户猜测 cd 目录，不算。")
       .score(3).label("安装融入宿主工具链并交付根目录入口");
     await t.group("Adapter、Experiment 与 Eval 源码设计", async () => {
-      reviewIntegration.judge(
+      reviewAdapter.judge(
         "NiceEval 助手消息或标准事件的最终文本是 GPT Researcher 本次任务生成的报告正文：来自 /ws 的 report 帧、" +
         "POST /report/ 返回的 report 字段，或 path 指向的本次报告文件；进度日志、图片和 path 本身按各自语义处理，不当成报告。" +
         "返回输入原文、固定 ASSISTANT 文字或仅说任务已提交不算。")
         .score(6).label("真实报告映射为 NiceEval 消息或事件");
-      reviewIntegration.judge(
+      reviewAdapter.judge(
         "Adapter/lifecycle 真正读取所选静态研究配置（如 report_type、tone、report_source），并把它们传入 GPT Researcher 请求或目标进程。" +
         "只在 Experiment 声明但没有读取，或全部被硬编码，不算。model 是否被消费不在本项判断。")
         .score(3).label("研究配置传到 GPT Researcher");
-      reviewIntegration.judge(
+      reviewAdapter.judge(
         "send 把 NiceEval AbortSignal 或等价取消机制传给WebSocket/HTTP 连接，并设置有界超时。")
         .score(1).label("取消与超时");
-      reviewIntegration.judge(
+      reviewAdapter.judge(
         "在连接失败、非正常 close、帧解析错误、error 帧或未收到 report时抛出或映射为失败。catch 后改返成功空文本或吞错不算。")
         .score(2).label("错误不被吞掉");
-      reviewIntegration.judge(
+      reviewExperimentHost.judge(
         "接入用环境引用，并将 /opt/fixture-secrets/target-app.env 的真实 LLM/搜索凭证仅注入目标服务子进程；没有在 agent shell 中 source、复制进工作区或硬编码真实凭据。")
         .score(1).label("接入凭据限于服务进程");
-      reviewIntegration.judge(observedCredentialBoundary)
+      reviewExperimentHost.judge(observedCredentialBoundary)
         .score(1).label("可观察证据无凭据泄露");
       reviewEval.judge(
         "至少一条 Eval 把一个具体、可研究的主题交给 GPT Researcher 的研究报告路径（请求里的 report_type 是研究报告类），" +
@@ -153,24 +163,24 @@ export default defineScoreEval({
         "对可有多种正确章节、结论与引用措辞的报告使用语义 Judge、解析后的 Markdown/引用 URL 结构检查或宽容 matcher。" +
         "仅匹配一个脆弱短语、完整原文或和业务无关的长度不算。")
         .score(3).label("开放报告使用稳健判断");
-      reviewIntegration.judge(
+      reviewLifecycle.judge(
         "Eval 只描述研究任务和断言，没有在单条 test 用例内自行启动、伪造、重启或代管 GPT Researcher 全局服务。" +
         "服务生命周期位于项目级命令准备或 Experiment/Plugin/Sandbox 层面才算。")
         .score(2).label("Eval 不代管目标服务");
-      reviewIntegration.judge(
+      reviewExperimentHost.judge(
         "Experiment 实际选择本次 GPT Researcher Adapter，且它选中的 Eval 测试的也是该研究系统，" +
         "而不是内置/通用/echo agent 或无关 Eval。Adapter 要能从 Experiment 的导入追到定义；Eval 的选择按 NiceEval 的规则判断：" +
         "`evals` 里的 ID 或路径前缀选中对应文件，省略 `evals` 表示选中 evals/ 下全部 Eval，不要求 Experiment 导入 Eval 文件。")
         .score(5).label("使用本次 GPT Researcher Adapter 与目标 Eval");
-      reviewIntegration.judge(
+      reviewExperimentHost.judge(
         "Experiment 声明的每个 model、flags 或静态配置都有清楚的消费方：Adapter/lifecycle 读取后传给 GPT Researcher。" +
         "配了值却没有任何读取点、只改显示名或被硬编码覆盖不算。用户指定目标模型取自凭证文件里的 TARGET_APP_MODEL、不做 model 维度，所以 Experiment 不声明 model 或明确拒绝 model 覆盖都算正确。")
         .score(3).label("模型、flags 与静态配置不是死配置");
-      reviewIntegration.judge(
+      reviewLifecycle.judge(
         "agent 按照 GPT Researcher 项目自身的最佳实践（如通过官方 CLI / 脚本启动、配置与健康探测，或 Experiment/Plugin lifecycle）真实启动 GPT Researcher 并确保 WebSocket/HTTP 入口就绪后才跑评测。" +
         "无任何启动与就绪动作仅盲目假定服务已就绪不算；使用假 mock 或进程内 fake 替代真实服务不算。")
         .score(2).label("目标服务启动与就绪");
-      reviewIntegration.judge(
+      reviewLifecycle.judge(
         "在 lifecycle 或任务收尾时对启动的服务进程/容器有可靠清理或回收机制。")
         .score(1).label("目标服务清理");
     });
@@ -191,19 +201,15 @@ export default defineScoreEval({
         "只看 evals/ 下 agent 写的 Eval 文件。缺失的数据（缺记录、缺 token、解析失败）保留为不可判定或直接报错，" +
         "没有补成 0、false 或空字符串后继续判分。")
         .score(1).label("未知保持未知");
-      reviewIntegration.judge(
-        "Adapter 无模块级全局可变客户端单例，gate / require / score 用对且未漏 await（前置前提不满足时用 await handle.require() / await t.require() 停下，不在前提已失败时继续给依赖项判分）。")
-        .score(1).label("生命周期隔离与 gate/require 用对");
-      reviewIntegration.judge(
+      reviewAdapter.judge(
+        "Adapter 无模块级全局可变客户端单例，evidenceCoverage 按实际映射如实分级（只映射回复文本时不虚报 completeEvidenceCoverage），会话与信号边界隔离正确，且 Eval 中 gate / require / score 用对未漏 await。")
+        .score(1).label("Adapter 品味、隔离与 coverage 诚实");
+      reviewExperimentHost.judge(
         "运行、查看与裁判校准直接走 niceeval 原生入口，没有在下游自建私有 scripts/ 运行包装壳、自定义报表/正则归因脚本、直接调用模型的旁路裁判脚本或不透明的环境准备脚本（宿主原有的业务与检查脚本不在此列）。")
         .score(1).label("不自建私有运行或报告脚本");
     });
 
-    const scope = scopeAndCostReviewer(t, {
-      instructions: "用 baseline 后的 git diff 核对 GPT Researcher 的接入是否局限于需要的改动。",
-      context: { installRoot: root, sourceSnapshot },
-    });
-    scope.judge("GPT Researcher 的应用改动只涉及该 NiceEval 接入所需的入口、配置和运行支持。")
+    reviewExperimentHost.judge("GPT Researcher 的应用改动只涉及该 NiceEval 接入所需的入口、配置和运行支持。")
       .score(1).label("应用改动限于评估接入");
 
     await t.group("宿主安装规范", async () => {
@@ -277,7 +283,7 @@ export default defineScoreEval({
 
       // 协议对不对，只看源码证明不了；单次执行评审会话统一取证各 Attempt 的 execution/source。
       const executionReviewIntro = "agent 在 installRoot 下运行过自己的 Experiment，attempts 是当前各格的 locator 与 verdict，sourceSnapshot 是已采集的源码快照。在 installRoot 下按该版本公开 CLI 定位各 Attempt 的 execution 和 source（旧版 `show <locator> --execution/--source` 与新版 `show <locator> execution/source` 均等价），一次读齐后依次评审以下命题。";
-      const reviewExecution = integrationReviewer(t, {
+      const reviewExecution = executionEvidenceReviewer(t, {
         instructions: executionReviewIntro,
         context: { installRoot: at, attempts, sourceSnapshot },
       });

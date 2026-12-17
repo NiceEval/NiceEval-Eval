@@ -15,7 +15,7 @@
 - **读被测项目结果的无状态助手放进 `#lib/niceeval-cli.ts`**（`niceevalCli(t)`），底层透明透传 `./node_modules/.bin/niceeval show ... --json`，正文用原生 Match 断言返回对象；证据损坏按 T-8 抛错。Sandbox 起点准备直接用 `sandboxLayer(..., shell(...))`。
 - **门槛与计分的写法统一**：纯前置门禁并中止后续步骤用 `await t.require(value, match)` 或 `await handle.require()`；既要门禁又要计分并中止时写 `await handle.score(n).label(...).require()`；硬底线但不中止用 `.gate()`；软计分只用 `.score(n)`。
 - **label 只写业务含义，不复读 API 名字**：自明检查不加 `.label()`；计分项与业务规则用简短陈述说明满足时意味着什么，例如“第一轮跑出退款题的 failed 结果”。
-- **Judge 判据写成可核对的陈述句**：只评本轮对话与参考事实时用 `first.judge("...", { context })`；需要进 Sandbox 读源码和现场时按关注点并发调用共享 `JudgeAgent`（`evalAuthoringReviewer` / `integrationReviewer` / `sandboxReviewer`）。
+- **Judge 判据写成可核对的陈述句**：只评本轮对话与参考事实时用 `first.judge("...", { context })`；需要进 Sandbox 读源码、现场或公开结果时按关注点并发调用六个正交共享 `JudgeAgent`（`adapterReviewer` / `evalAuthoringReviewer` / `experimentAndHostReviewer` / `sandboxAndLifecycleReviewer` / `executionEvidenceReviewer` / `interactionReviewer`）。
 - **评审 Agent 与模拟用户**分别使用 [`shared/judges/`](../shared/judges/README.md) 与 [`shared/users/`](../shared/users/README.md) 的共享定义；题目正文平铺自己的判据和分值。
 
 ## 例子

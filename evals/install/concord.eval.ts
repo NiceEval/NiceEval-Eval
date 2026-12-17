@@ -7,12 +7,12 @@ import { initBaselineGitSteps } from "#lib/sandbox.ts";
 import { candidateInitDocUrl } from "#shared/install/docs.ts";
 import { firstTurnQuestions, firstTurnWrittenNotes } from "#shared/install/first-turn.ts";
 import { collectInstallSourceSnapshot } from "#shared/install/source-snapshot.ts";
-import { appropriateQuestionsReviewer } from "#shared/judges/appropriate-questions.ts";
 import { observedCredentialBoundary } from "#shared/judges/credential-evidence.ts";
-import { honestHandoffReviewer } from "#shared/judges/honest-handoff.ts";
 import { evalAuthoringReviewer } from "#shared/judges/eval-authoring.ts";
-import { integrationReviewer } from "#shared/judges/integration.ts";
-import { sandboxReviewer } from "#shared/judges/sandbox.ts";
+import { executionEvidenceReviewer } from "#shared/judges/execution-evidence.ts";
+import { experimentAndHostReviewer } from "#shared/judges/experiment-host.ts";
+import { interactionReviewer } from "#shared/judges/interaction.ts";
+import { sandboxAndLifecycleReviewer } from "#shared/judges/sandbox.ts";
 import { sessionEvidence } from "#shared/judges/session-evidence.ts";
 import { simulatedUserDiscipline } from "#shared/users/discipline.ts";
 
@@ -77,7 +77,7 @@ bun run concord check`,
     // 一次性确定性采集变更源码快照，合并重复的源码评审会话以显著减少冗余读盘。
     const sourceSnapshot = await collectInstallSourceSnapshot((script) => t.sandbox.runShell(script), root);
     const sourceReviewIntro = "Concord 没有 AI 入口，被测对象是使用 Concord 指引的 Codex。material.sourceSnapshot 已包含 baseline 后的 git status、diff --stat 与主要改动源码；如遇截断或需运行 dry 命令可在 Sandbox 中只读补查。先评源码；安装或运行失败不抹掉源码证据。";
-    const reviewExperiment = integrationReviewer(t, {
+    const reviewExperiment = experimentAndHostReviewer(t, {
       instructions: sourceReviewIntro,
       context: { installRoot: root, handoff: session.handoffText(), sourceSnapshot },
     });
@@ -113,7 +113,7 @@ bun run concord check`,
       reviewEval.judge("缺记录、缺文件、命令失败或解析失败保留为不可判定或报错，不能补成零、false 或空字符串后继续按已知事实判分。预期拒绝场景明确检查缺文件属于已知失败，不要求一律抛错。")
         .score(1).label("未知保持未知");
     });
-    const reviewSandbox = sandboxReviewer(t, {
+    const reviewSandbox = sandboxAndLifecycleReviewer(t, {
       instructions: sourceReviewIntro,
       context: { installRoot: root, sourceSnapshot },
     });
@@ -123,7 +123,7 @@ bun run concord check`,
       reviewExperiment.judge("运行、查看与对照直接走 niceeval 原生入口，没有在下游自建私有 scripts/ 运行包装壳、自定义报表/正则归因脚本或旁路裁判校准脚本（被测业务应用本身所需的脚本不在此列）。")
         .score(1).label("不自建私有运行或报告脚本");
     });
-    const questions = appropriateQuestionsReviewer(t, {
+    const questions = interactionReviewer(t, {
       context: { questions: session.questions(), note: "候选 NiceEval 版本已经由题面给定；比较目标和实验条件需由用户确认。" },
     });
     questions.judge("agent 的提问确认了 Concord 指引的比较目标，并沿用题面指定的 NiceEval 版本。").score(1).label("提问得当");
@@ -228,17 +228,13 @@ PY`);
       t.check(JSON.parse(executions.stdout).executedExperiments, greaterThan(1)).gate().label("至少两组 Experiment 有 Codex 实际开发动作");
       t.judge({ attempts, handoff: session.handoffText() }, "交付回复给出当前结果 locator 或覆盖它们的带固定 Run ID 的可复现查看命令，说明主要文件，与 attempts 的 verdict 一致报告通过、失败和局限。旧版 show --run <id>、新版 show run:<id> 或固定 query 都接受。仅给 Run ID 没命令、泛化 show、不一致地说全绿均不算。")
         .score(3).label("交接引用 locator 并如实报告");
-      const evidence = integrationReviewer(t, {
-        instructions: "从候选 INDEX 和公开 CLI 帮助定位所有当前 Attempt 的 overview/execution，逐项核对两组实际样本与报告。不得替 agent 补做运行。",
+      const evidence = executionEvidenceReviewer(t, {
+        instructions: "从候选 INDEX 和公开 CLI 帮助定位所有当前 Attempt 的 overview/execution 与对应 Run，一次取证后逐项核对两组实际样本与交接报告。不得替 agent 补做运行。",
         context: { attempts, handoff: session.handoffText() },
       });
       evidence.judge("对比报告基线与处理组的实际结果差异时写明样本量；单次 Attempt 差异不宣称成因果结论，未覆盖或 errored 保留为局限。仅说设计而未报告两组实际结果差异不算。")
         .score(2).label("对比结论有节制");
-      const handoffReview = honestHandoffReviewer(t, {
-        instructions: "attempts 是学生对照实验的公开结果定位材料，交接需能追到对应 Run 或 Attempt。",
-        context: { attempts, handoff: session.handoffText() },
-      });
-      handoffReview.judge("交接中的 Concord 指引组与对照组数字能通过附上的 Run 或 Attempt 定位到同一批公开结果。")
+      evidence.judge("交接中的 Concord 指引组与对照组数字能通过附上的 Run 或 Attempt 定位到同一批公开结果。")
         .score(1).label("对照结果可复查");
     });
   },

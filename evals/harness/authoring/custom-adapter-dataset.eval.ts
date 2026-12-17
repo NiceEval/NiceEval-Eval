@@ -4,6 +4,7 @@ import { sandboxLayer, uploadDirectory } from "niceeval/sandbox";
 import { fixtureUrl } from "#lib/fixtures.ts";
 import { niceevalCli } from "#lib/niceeval-cli.ts";
 import { readsImplementation } from "#shared/harness/implementation-read.ts";
+import { adapterReviewer } from "#shared/judges/adapter.ts";
 import { evalAuthoringReviewer } from "#shared/judges/eval-authoring.ts";
 
 const FIXTURE = fixtureUrl("harness/custom-adapter-dataset/repo/");
@@ -88,14 +89,19 @@ export default defineScoreEval({
     t.check(brokenCells, countWhere(jsonMatch({ verdict: "failed" }), atLeast(4)))
       .score(3).label("变异探针至少抓出 4 条 failed（未放水）");
 
-    const review = evalAuthoringReviewer(t, {
+    const reviewAdapter = adapterReviewer(t, {
       instructions:
-        "审阅自定义适配器、实验与 evals/ 下的数据驱动评估：核对是否使用 defineAdapter / defineAdapterContract 暴露原生业务方法（而非伪装成 defineAgent + t.send）、是否用 loadJson 读 data/orders.json 并以稳定 case id 导出对象。",
+        "审阅非对话计价引擎的自定义适配器与实验：核对是否使用 defineAdapter / defineAdapterContract 暴露原生业务方法 quoteOrder / evaluateRisk（而非伪装成 defineAgent + t.send）。",
     });
-    review.judge(
+    reviewAdapter.judge(
       "使用 defineAdapter（及 defineAdapterContract 或等价共享契约）把 quoteOrder / evaluateRisk 直接暴露在测试上下文 t 上，没有把非对话引擎硬塞进 defineAgent / t.send() 对话壳。",
     ).score(3).label("非对话系统使用 defineAdapter / defineAdapterContract 而非对话壳");
-    review.judge(
+
+    const reviewEval = evalAuthoringReviewer(t, {
+      instructions:
+        "审阅 evals/ 下的数据驱动评估：核对是否用 loadJson 读 data/orders.json 并以稳定 case id 导出对象。",
+    });
+    reviewEval.judge(
       "使用 loadJson（或等价受追踪 loader）读取 data/orders.json，并以对象映射导出带稳定 case id（如 std-basic、vip-coupon 等）的评估集。",
     ).score(2).label("数据驱动导出使用稳定 ID 与受追踪 loader");
 

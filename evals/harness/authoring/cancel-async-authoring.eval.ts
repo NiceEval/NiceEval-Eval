@@ -6,7 +6,7 @@ import { fixtureUrl } from "#lib/fixtures.ts";
 import { niceevalCli } from "#lib/niceeval-cli.ts";
 import { pullInnerNodeImage, pullInnerPythonImage } from "#lib/sandbox.ts";
 import { evalAuthoringReviewer } from "#shared/judges/eval-authoring.ts";
-import { sandboxReviewer } from "#shared/judges/sandbox.ts";
+import { sandboxAndLifecycleReviewer } from "#shared/judges/sandbox.ts";
 
 const TARGET_EVAL = "evals/terminal-bench/cancel-async-tasks.eval.ts";
 const OFFICIAL_TESTS = "task/tests/test_outputs.py";
@@ -49,7 +49,7 @@ export default defineScoreEval({
       reviewEval.judge("缺失的数据（缺记录、解析失败、读不到文件）保留为不可判定或直接报错，没有补成 0、false 或空字符串后继续判分。")
         .score(1).label("未知保持未知");
 
-      const reviewSandbox = sandboxReviewer(t, {
+      const reviewSandbox = sandboxAndLifecycleReviewer(t, {
         instructions: `先读完 agent 写的正式 Eval ${TARGET_EVAL}，核对 Sandbox 准备步骤、隐藏测试边界与文件检查方式。`,
       });
       reviewSandbox.judge("Sandbox 准备交给 sandboxLayer 声明式步骤，隐藏测试在被测交互结束后才引入；能直接读到的事实（退出码、文件内容、工具调用）用确定性检查，没有交给 Judge 判断。")
