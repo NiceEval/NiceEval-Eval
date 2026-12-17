@@ -1,5 +1,30 @@
+import { defineExperiment } from "niceeval";
 import { resolveCanaryCandidate } from "#lib/canary-candidate.ts";
-import { codexInstallExperiment } from "#lib/experiments.ts";
+import {
+  agentEndpointCheck,
+  instabox,
+  sandboxCodexAgent,
+  targetAppEndpointCheck,
+  targetAppEnv,
+  targetAppSecretsDir,
+} from "#lib/sandbox.ts";
 
-// Codex（gpt-6.3-astra）× 最新 canary：从零接入主力入口。
-export default codexInstallExperiment(resolveCanaryCandidate());
+const version = resolveCanaryCandidate();
+
+// 从零接入：agent 只拿到一句 prompt 和该版本 tag 下的 INIT.md。
+export default defineExperiment({
+  description: `niceeval@${version}：从零接入`,
+  adapter: sandboxCodexAgent(),
+  model: "gpt-6.3-astra",
+  reasoningEffort: "medium",
+  earlyExit: false,
+  flags: { candidateVersion: version },
+  sandbox: instabox.before(
+    targetAppSecretsDir,
+    agentEndpointCheck,
+    targetAppEnv,
+    targetAppEndpointCheck,
+  ),
+  evals: ["install/"],
+  attempts: 1,
+});

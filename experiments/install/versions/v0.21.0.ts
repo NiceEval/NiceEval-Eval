@@ -1,5 +1,30 @@
+import { defineExperiment } from "niceeval";
 import { resolveCandidate } from "#lib/candidate.ts";
-import { codexInstallExperiment } from "#lib/experiments.ts";
+import {
+  agentEndpointCheck,
+  instabox,
+  sandboxCodexAgent,
+  targetAppEndpointCheck,
+  targetAppEnv,
+  targetAppSecretsDir,
+} from "#lib/sandbox.ts";
 
-// 固定历史版本基线（仅 Codex 6.3）：niceeval@0.21.0。
-export default codexInstallExperiment(resolveCandidate("0.21.0"), "稳定版");
+const version = resolveCandidate("0.21.0");
+
+// 从零接入：agent 只拿到一句 prompt 和该版本 tag 下的 INIT.md。
+export default defineExperiment({
+  description: `niceeval@${version}（稳定版）：从零接入`,
+  adapter: sandboxCodexAgent(),
+  model: "gpt-6.3-astra",
+  reasoningEffort: "medium",
+  earlyExit: false,
+  flags: { candidateVersion: version },
+  sandbox: instabox.before(
+    targetAppSecretsDir,
+    agentEndpointCheck,
+    targetAppEnv,
+    targetAppEndpointCheck,
+  ),
+  evals: ["install/"],
+  attempts: 1,
+});

@@ -1,5 +1,33 @@
+import { defineExperiment } from "niceeval";
 import { resolveCandidate } from "#lib/candidate.ts";
-import { codexHarnessExperiment } from "#lib/experiments.ts";
+import {
+  agentEndpointCheck,
+  harnessProject,
+  installCandidate,
+  instabox,
+  niceevalInit,
+  removeInitExamples,
+  sandboxCodexAgent,
+} from "#lib/sandbox.ts";
 
-// 固定历史版本基线（仅 Codex 6.3）：niceeval@0.21.0。
-export default codexHarnessExperiment(resolveCandidate("0.21.0"), "稳定版");
+const version = resolveCandidate("0.21.0");
+
+// 已装好候选的项目里运行、诊断、修复与编写 Eval；agent 拿到的是这个版本的全部：CLI、类型声明与随包文档。
+export default defineExperiment({
+  description: `niceeval@${version}（稳定版）：Harness 运行、反馈与 authoring 闭环`,
+  adapter: sandboxCodexAgent(),
+  model: "gpt-6.3-astra",
+  reasoningEffort: "medium",
+  attempts: 1,
+  earlyExit: false,
+  flags: { candidateVersion: version, harnessRubric: "v2" },
+  diff: { ignore: [".niceeval/**"] },
+  sandbox: instabox.before(
+    harnessProject,
+    installCandidate(version),
+    niceevalInit,
+    removeInitExamples,
+    agentEndpointCheck,
+  ),
+  evals: ["harness/"],
+});
