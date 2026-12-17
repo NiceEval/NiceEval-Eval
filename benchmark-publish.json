@@ -48,6 +48,19 @@
       "tags": ["codex", "0.23.0", "harness-v3", "no-docs"]
     },
     {
+      "runId": "5fb6158f-b811-4850-894b-f630a86a1b45",
+      "family": "install",
+      "label": {
+        "en": "Codex · gpt-6.3-astra (0.23.0 · 6-Agent · incl. DeerFlow 2.x)",
+        "zh": "Codex · gpt-6.3-astra（0.23.0 · 6-Agent 评审 · 含 DeerFlow 2.x）"
+      },
+      "agent": "Codex CLI",
+      "model": "gpt-6.3-astra",
+      "reasoningEffort": "medium",
+      "candidateVersion": "0.23.0",
+      "tags": ["codex", "0.23.0", "init-5f6a389", "6-agent-judges", "deer-flow"]
+    },
+    {
       "runId": "295203a3-c070-4046-ad46-f974b2637995",
       "family": "install",
       "label": {
@@ -59,19 +72,6 @@
       "reasoningEffort": "medium",
       "candidateVersion": "0.23.0",
       "tags": ["codex", "0.23.0", "init-5f6a389"]
-    },
-    {
-      "runId": "eea7de9b-cd37-4b4c-b228-79cf955f0e19",
-      "family": "install",
-      "label": {
-        "en": "Codex · gpt-6.3-astra (0.23.0 · LLM X retry · 6-Agent Judges)",
-        "zh": "Codex · gpt-6.3-astra（0.23.0 · LLM X 补跑 · 6-Agent 评审）"
-      },
-      "agent": "Codex CLI",
-      "model": "gpt-6.3-astra",
-      "reasoningEffort": "medium",
-      "candidateVersion": "0.23.0",
-      "tags": ["codex", "0.23.0", "init-5f6a389", "6-agent-judges", "llm-x-retry"]
     },
     {
       "runId": "7ea0a905-49f0-4fb5-8780-83a000c271b8",
