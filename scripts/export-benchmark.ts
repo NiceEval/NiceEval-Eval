@@ -1,7 +1,34 @@
+import { existsSync, readFileSync } from "node:fs";
 import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { decodeInspectionOperation } from "niceeval/inspection";
 import { withInspectionQuery } from "niceeval/inspection/host";
+import { ENV_FILE, loadRepoEnv } from "../lib/env.ts";
+
+function collectConfiguredSecrets(): readonly { readonly key: string; readonly value: string }[] {
+  loadRepoEnv();
+  const seen = new Map<string, string>();
+  const add = (key: string, raw: string | undefined) => {
+    const value = raw?.trim();
+    if (!value || value.length < 8) return;
+    if (!/(KEY|SECRET|TOKEN|PASSWORD|CLIENT_ID)/i.test(key)) return;
+    if (!seen.has(value)) seen.set(value, key);
+  };
+  if (existsSync(ENV_FILE)) {
+    for (const line of readFileSync(ENV_FILE, "utf8").split(/\r?\n/)) {
+      const m = line.match(/^([A-Z0-9_]+)=(.+)$/);
+      if (m) add(m[1]!, m[2]!);
+    }
+  }
+  for (const [k, v] of Object.entries(process.env)) {
+    add(k, v);
+  }
+  return [...seen.entries()]
+    .sort((a, b) => b[0].length - a[0].length)
+    .map(([value, key]) => ({ key, value }));
+}
+
+const CONFIGURED_SECRETS = collectConfiguredSecrets();
 
 type Family = "harness" | "install";
 
@@ -328,13 +355,36 @@ const SKIP_DIFF_PATH_PATTERNS = [
 ];
 
 function sanitizePublicText(input: string): string {
-  return input
+  let out = input
     .replaceAll(/https?:\/\/[^/\s:@]+:[^/\s@]+@/gi, "https://[redacted]@")
     .replaceAll(/\bBearer\s+[A-Za-z0-9._-]{8,}\b/gi, "Bearer [redacted]")
     .replaceAll(/\b(sk|pk)-[A-Za-z0-9_-]{8,}\b/g, "[redacted-key]")
-    .replaceAll(/\b([A-Z0-9_]*(?:API_KEY|SECRET|TOKEN|PASSWORD|ACCESS_CLIENT_SECRET))\s*=\s*[^\s"'`]+/g, "$1=[redacted]")
+    .replaceAll(/\b[0-9a-f]{32}\.access\b/gi, "[redacted-cf-access-id]")
+    .replaceAll(
+      /(CF-Access-Client-(?:Id|Secret))(["']?\s*[:=]\s*["']?)[^\s"'`,;}\\]+/gi,
+      "$1$2[redacted]",
+    )
+    .replaceAll(
+      /\b([A-Z0-9_]*(?:API_KEY|SECRET|TOKEN|PASSWORD|ACCESS_CLIENT_ID|ACCESS_CLIENT_SECRET))(["']?\s*[:=]\s*["']?)[^\s"'`,;}\\]+/g,
+      "$1$2[redacted]",
+    )
     .replaceAll(/\/home\/[A-Za-z0-9._-]+\//g, "/home/[user]/")
     .replaceAll(/\/Users\/[A-Za-z0-9._-]+\//g, "/Users/[user]/");
+
+  for (const secret of CONFIGURED_SECRETS) {
+    if (out.includes(secret.value)) {
+      out = out.replaceAll(secret.value, `[redacted-${secret.key.toLowerCase()}]`);
+    }
+  }
+  return out;
+}
+
+function assertNoLeakedSecrets(serialized: string, targetLabel: string): void {
+  for (const secret of CONFIGURED_SECRETS) {
+    if (serialized.includes(secret.value)) {
+      throw new Error(`Refusing to export ${targetLabel}: detected unredacted secret (${secret.key}).`);
+    }
+  }
 }
 
 function truncateText(input: string, maxChars: number): { text: string; truncated: boolean; originalLength: number } {
@@ -919,7 +969,9 @@ async function main() {
           };
 
           const targetPath = resolve(attemptsDir, `${locatorSlug}.json`);
-          await writeFile(targetPath, `${JSON.stringify(attemptDetailPayload)}\n`, "utf8");
+          const serializedAttempt = sanitizePublicText(`${JSON.stringify(attemptDetailPayload)}\n`);
+          assertNoLeakedSecrets(serializedAttempt, targetPath);
+          await writeFile(targetPath, serializedAttempt, "utf8");
           writtenAttemptFiles.add(`${locatorSlug}.json`);
         }
 
@@ -1027,7 +1079,9 @@ async function main() {
     runs: exportedRuns,
   };
 
-  await writeFile(summaryOut, `${JSON.stringify(summaryPayload, null, 2)}\n`, "utf8");
+  const serializedSummary = sanitizePublicText(`${JSON.stringify(summaryPayload, null, 2)}\n`);
+  assertNoLeakedSecrets(serializedSummary, summaryOut);
+  await writeFile(summaryOut, serializedSummary, "utf8");
   console.log(
     `Exported ${exportedRuns.length} runs and ${writtenAttemptFiles.size} attempt details.\n  summary: ${summaryOut}\n  attempts: ${attemptsDir}`,
   );
