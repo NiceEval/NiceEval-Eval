@@ -23,42 +23,30 @@
       "tags": ["codex", "0.23.1-canary.168", "canary", "harness-v3"]
     },
     {
-      "runId": "33df623c-6586-4c97-a5c0-bf6706ef2167",
+      "runId": "34cf6617-91a8-41ea-958c-789fe8bf0874",
       "family": "harness",
       "label": {
-        "en": "Codex · gpt-6.3-astra (v2 · 23 evals)",
-        "zh": "Codex · gpt-6.3-astra（v2 · 23 题）"
-      },
-      "agent": "Codex CLI",
-      "model": "gpt-6.3-astra",
-      "reasoningEffort": "medium",
-      "tags": ["codex", "canary", "harness-v2"]
-    },
-    {
-      "runId": "b77b4abb-2839-4a83-a703-9889701dc63b",
-      "family": "harness",
-      "label": {
-        "en": "Codex · gpt-6.3-astra (v3 · 0.23.0)",
-        "zh": "Codex · gpt-6.3-astra（v3 · 0.23.0）"
+        "en": "Codex · gpt-6.3-astra (v0.23.0 · 27 evals)",
+        "zh": "Codex · gpt-6.3-astra（v0.23.0 · 27 题）"
       },
       "agent": "Codex CLI",
       "model": "gpt-6.3-astra",
       "reasoningEffort": "medium",
       "candidateVersion": "0.23.0",
-      "tags": ["codex", "0.23.0", "harness-v3"]
+      "tags": ["codex", "0.23.0", "versions", "harness-v3"]
     },
     {
-      "runId": "71be410f-42c5-4c50-8f0f-960feec5676d",
+      "runId": "3e1fb74a-dacf-441c-ad0c-ae29c4faa1b1",
       "family": "harness",
       "label": {
-        "en": "Codex · gpt-6.3-astra (v3 · No-Docs)",
-        "zh": "Codex · gpt-6.3-astra（v3 · 无文档对照）"
+        "en": "Codex · gpt-6.3-astra (v0.21.0 · 27 evals)",
+        "zh": "Codex · gpt-6.3-astra（v0.21.0 · 27 题）"
       },
       "agent": "Codex CLI",
       "model": "gpt-6.3-astra",
       "reasoningEffort": "medium",
-      "candidateVersion": "0.23.0",
-      "tags": ["codex", "0.23.0", "harness-v3", "no-docs"]
+      "candidateVersion": "0.21.0",
+      "tags": ["codex", "0.21.0", "versions", "harness-v3"]
     },
     {
       "runId": "5b11df93-a56c-4ad2-b869-f7a15900afc4",
@@ -100,42 +88,30 @@
       "tags": ["amp", "claude-opus-5-5", "0.23.1-canary.168", "canary", "6-agent-judges", "deer-flow"]
     },
     {
-      "runId": "5fb6158f-b811-4850-894b-f630a86a1b45",
+      "runId": "4c91b09b-26ad-48c7-a6b3-359353980104",
       "family": "install",
       "label": {
-        "en": "Codex · gpt-6.3-astra (0.23.0 · 6-Agent · incl. DeerFlow 2.x)",
-        "zh": "Codex · gpt-6.3-astra（0.23.0 · 6-Agent 评审 · 含 DeerFlow 2.x）"
+        "en": "Codex · gpt-6.3-astra (v0.23.0 · 4 evals)",
+        "zh": "Codex · gpt-6.3-astra（v0.23.0 · 4 题）"
       },
       "agent": "Codex CLI",
       "model": "gpt-6.3-astra",
       "reasoningEffort": "medium",
       "candidateVersion": "0.23.0",
-      "tags": ["codex", "0.23.0", "init-5f6a389", "6-agent-judges", "deer-flow"]
+      "tags": ["codex", "0.23.0", "versions", "6-agent-judges", "deer-flow"]
     },
     {
-      "runId": "295203a3-c070-4046-ad46-f974b2637995",
+      "runId": "d5978bec-8697-4306-a1d7-6e9bf2b69245",
       "family": "install",
       "label": {
-        "en": "Codex · gpt-6.3-astra (0.23.0 + updated INIT)",
-        "zh": "Codex · gpt-6.3-astra（0.23.0 + 新版 INIT）"
+        "en": "Codex · gpt-6.3-astra (v0.21.0 · 4 evals)",
+        "zh": "Codex · gpt-6.3-astra（v0.21.0 · 4 题）"
       },
       "agent": "Codex CLI",
       "model": "gpt-6.3-astra",
       "reasoningEffort": "medium",
-      "candidateVersion": "0.23.0",
-      "tags": ["codex", "0.23.0", "init-5f6a389"]
-    },
-    {
-      "runId": "7ea0a905-49f0-4fb5-8780-83a000c271b8",
-      "family": "install",
-      "label": {
-        "en": "Codex · gpt-6.3-astra (0.22.2-canary baseline)",
-        "zh": "Codex · gpt-6.3-astra（0.22.2-canary 基线）"
-      },
-      "agent": "Codex CLI",
-      "model": "gpt-6.3-astra",
-      "reasoningEffort": "medium",
-      "tags": ["codex", "canary", "baseline"]
+      "candidateVersion": "0.21.0",
+      "tags": ["codex", "0.21.0", "versions", "6-agent-judges", "deer-flow"]
     }
   ]
 }
