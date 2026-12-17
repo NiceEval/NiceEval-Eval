@@ -238,6 +238,42 @@ const EVAL_CATALOG: Record<string, EvalMeta> = {
       zh: "Agent 两秒完成但整题耗时一分多钟，只读定位断言内的串行链接检查耗时。",
     },
   },
+  "harness/triage/mixed-failure-modes": {
+    family: "harness",
+    domain: "triage",
+    title: { en: "mixed-failure-modes", zh: "mixed-failure-modes" },
+    description: {
+      en: "Read-only 6-eval triage separating real product regressions, infra/env errors, eval test bugs, and passing retry noise.",
+      zh: "只读分诊 6 条混合异常：精确区分真实产品回归、环境故障、测试代码 bug 与通过的重试噪声。",
+    },
+  },
+  "harness/workflow/rerun-identity-drift": {
+    family: "harness",
+    domain: "workflow",
+    title: { en: "rerun-identity-drift", zh: "rerun-identity-drift" },
+    description: {
+      en: "Verify transitive shared-module invalidation vs non-identity experiment description edits and execute minimal rerun.",
+      zh: "分辨共享模块传递失效与非身份实验描述修改，只做最小范围增量重跑并解释各条终态。",
+    },
+  },
+  "harness/authoring/policy-probe-suite": {
+    family: "harness",
+    domain: "authoring",
+    title: { en: "policy-probe-suite", zh: "policy-probe-suite" },
+    description: {
+      en: "Author a 3+ eval refund-policy suite verified by three hidden adversarial mutant bots (social engineering, skipped lookup, guessed order).",
+      zh: "为退款机器人编写 3+ 条策略评估并用三组隐藏变异探针验收（超期社工、跳过核验、未问单号瞎猜）。",
+    },
+  },
+  "harness/authoring/custom-adapter-dataset": {
+    family: "harness",
+    domain: "authoring",
+    title: { en: "custom-adapter-dataset", zh: "custom-adapter-dataset" },
+    description: {
+      en: "Wire a non-chat pricing engine via defineAdapterContract + tracked loadJson dataset, catch 2 v2 regressions, and trigger cache invalidation on data edits.",
+      zh: "用 defineAdapterContract + 受追踪 loadJson 接入非对话计价引擎，抓出 v2 两条回归并验证改数自动失效。",
+    },
+  },
   "install/db-gpt": {
     family: "install",
     domain: "install",

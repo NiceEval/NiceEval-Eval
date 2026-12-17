@@ -13,25 +13,64 @@
       "runId": "33df623c-6586-4c97-a5c0-bf6706ef2167",
       "family": "harness",
       "label": {
-        "en": "Codex · gpt-6.3-astra",
-        "zh": "Codex · gpt-6.3-astra"
+        "en": "Codex · gpt-6.3-astra (v2 · 23 evals)",
+        "zh": "Codex · gpt-6.3-astra（v2 · 23 题）"
       },
       "agent": "Codex CLI",
       "model": "gpt-6.3-astra",
       "reasoningEffort": "medium",
-      "tags": ["codex", "canary"]
+      "tags": ["codex", "canary", "harness-v2"]
+    },
+    {
+      "runId": "b77b4abb-2839-4a83-a703-9889701dc63b",
+      "family": "harness",
+      "label": {
+        "en": "Codex · gpt-6.3-astra (v3 · 0.23.0)",
+        "zh": "Codex · gpt-6.3-astra（v3 · 0.23.0）"
+      },
+      "agent": "Codex CLI",
+      "model": "gpt-6.3-astra",
+      "reasoningEffort": "medium",
+      "candidateVersion": "0.23.0",
+      "tags": ["codex", "0.23.0", "harness-v3"]
+    },
+    {
+      "runId": "71be410f-42c5-4c50-8f0f-960feec5676d",
+      "family": "harness",
+      "label": {
+        "en": "Codex · gpt-6.3-astra (v3 · No-Docs)",
+        "zh": "Codex · gpt-6.3-astra（v3 · 无文档对照）"
+      },
+      "agent": "Codex CLI",
+      "model": "gpt-6.3-astra",
+      "reasoningEffort": "medium",
+      "candidateVersion": "0.23.0",
+      "tags": ["codex", "0.23.0", "harness-v3", "no-docs"]
+    },
+    {
+      "runId": "295203a3-c070-4046-ad46-f974b2637995",
+      "family": "install",
+      "label": {
+        "en": "Codex · gpt-6.3-astra (0.23.0 + updated INIT)",
+        "zh": "Codex · gpt-6.3-astra（0.23.0 + 新版 INIT）"
+      },
+      "agent": "Codex CLI",
+      "model": "gpt-6.3-astra",
+      "reasoningEffort": "medium",
+      "candidateVersion": "0.23.0",
+      "tags": ["codex", "0.23.0", "init-5f6a389"]
     },
     {
       "runId": "7ea0a905-49f0-4fb5-8780-83a000c271b8",
       "family": "install",
       "label": {
-        "en": "Codex · gpt-6.3-astra",
-        "zh": "Codex · gpt-6.3-astra"
+        "en": "Codex · gpt-6.3-astra (0.22.2-canary baseline)",
+        "zh": "Codex · gpt-6.3-astra（0.22.2-canary 基线）"
       },
       "agent": "Codex CLI",
       "model": "gpt-6.3-astra",
       "reasoningEffort": "medium",
-      "tags": ["codex", "canary"]
+      "tags": ["codex", "canary", "baseline"]
     }
   ]
 }
