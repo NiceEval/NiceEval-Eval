@@ -8,7 +8,7 @@ Codex CLI `0.178.0` 的 npm 包声明 `>=16`，目前预装的是独立原生二
 | --- | --- | --- | --- |
 | `install/db-gpt` | DB-GPT `177bfc84f77e7f7760c055a748b0e4bb82d9fa47`，Python 后端 + 可选 `web/`；`web/package.json` 无 engines/volta/packageManager，Next `13.4.7` 声明 Node `>=16.8.0`；Web CI 使用 Node 18 + yarn | `>=24.15.0` | 默认 Node `24.22.2`；若要复现上游 Web CI，另用 Node 18 |
 | `install/gpt-researcher` | GPT Researcher `5d84d2f5553e70a2765a8ff3a0d2672d60437ce8`，Python 后端 + 根目录 tooling fixture（CommonJS、`pnpm@12.20.0`，pnpm 要求 Node `>=18`）；可选 `frontend/nextjs/` 无 engines/volta/packageManager，Next `^14.2.28` 的下限版本要求 `>=18.17.0`；前端 Dockerfile 固定 Node `18.17.0`，fullstack Dockerfile 用 `node:slim` 构建、Node 20 运行 | `>=24.15.0` | 默认 Node `24.22.2`；上游前端 Docker 保留自己的 Node，不继承沙箱默认版本 |
-| `install/concord` | Concord `17a161f27e072d6f01270d01acac890135b61bec`；packageManager 和 `.bun-version` 固定 Bun `1.4.4`，CI 使用该文件；无 Node engines/volta 声明，宿主脚本显式用 Bun 执行 | `>=24.15.0` | Node `24.22.2` + 题内已安装的 Bun `1.4.4` |
+| `install/concord` | Concord `v0.18.1`（`606a56ef6b22a0d6ec12160757b01729d6684685`）；packageManager 和 `.bun-version` 固定 Bun `1.4.4`，CI 使用该文件；无 Node engines/volta 声明，宿主脚本显式用 Bun 执行 | `>=24.15.0` | Node `24.22.2` + 题内已安装的 Bun `1.4.4` |
 | `install/llm-x` | 本仓库 `fixtures/install/llm-x`；无 engines/volta 声明；`pnpm@11.18.0` 要求 Node `>=22.13`，Next `16.4.3` 要求 `>=20.9.0`；`@types/node` 是类型依赖，不是运行时版本约束 | `>=24.15.0` | Node `24.22.2`；包管理器版本由宿主 packageManager 声明选择 |
 | `harness/triage/*` & `harness/workflow/*`（非 Docker 题） | harness-project seed + 同名本地 fixture；无额外 Node 版本声明 | `>=24.15.0` | Node `24.22.2` |
 | `harness/trace/*` & `harness/authoring/*`（非 Docker 题） | harness-project seed + 同名本地 fixture；无额外 Node 版本声明 | `>=24.15.0` | Node `24.22.2` |
@@ -23,7 +23,7 @@ DB-GPT 的 `docs/` 被 sparse checkout 排除；其中 `engines.node >=18.0`、D
 依据为固定源码中的 [DB-GPT Web CI](https://github.com/eosphoros-ai/DB-GPT/blob/177bfc84f77e7f7760c055a748b0e4bb82d9fa47/.github/workflows/build-web.yml)、
 [GPT Researcher 前端 Dockerfile](https://github.com/assafelovic/gpt-researcher/blob/5d84d2f5553e70a2765a8ff3a0d2672d60437ce8/frontend/nextjs/Dockerfile)、
 [fullstack Dockerfile](https://github.com/assafelovic/gpt-researcher/blob/5d84d2f5553e70a2765a8ff3a0d2672d60437ce8/Dockerfile.fullstack)、
-[Concord package.json](https://github.com/CorrectRoadH/Concord/blob/17a161f27e072d6f01270d01acac890135b61bec/package.json)
+[Concord package.json](https://github.com/CorrectRoadH/Concord/blob/606a56ef6b22a0d6ec12160757b01729d6684685/package.json)
 以及对应 npm 精确版本的发布元数据。
 
 目前没有发现与默认 Node 24 冲突的宿主 engines 或版本文件，因此保留现有准备链，未引入版本管理器。

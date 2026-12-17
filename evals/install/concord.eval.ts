@@ -3,6 +3,7 @@ import { defineScoreEval, defineUser } from "niceeval";
 import { commandSucceeded, equals, every, greaterThan, isDefined } from "niceeval/expect";
 import { gitCheckout, sandboxLayer, shell } from "niceeval/sandbox";
 import { niceevalCli } from "#lib/niceeval-cli.ts";
+import { CONCORD_COMMIT, CONCORD_REPOSITORY, concordBun } from "#lib/concord.ts";
 import { initBaselineGitSteps } from "#lib/sandbox.ts";
 import { candidateInitDocUrl } from "#shared/install/docs.ts";
 import { firstTurnQuestions, firstTurnWrittenNotes } from "#shared/install/first-turn.ts";
@@ -30,12 +31,8 @@ export default defineScoreEval({
   tags: ["install", "concord"],
   timeoutMs: 85 * 60 * 1000,
   sandbox: sandboxLayer(
-    shell({
-      id: "concord-bun-1-4-4",
-      user: "root",
-      command: "set -eu; concord_bun_dir=$(mktemp -d); trap 'rm -rf \"$concord_bun_dir\"' EXIT; curl -fsSL https://github.com/oven-sh/bun/releases/download/bun-v1.4.4/bun-linux-x64.zip -o \"$concord_bun_dir/bun.zip\"; unzip -q \"$concord_bun_dir/bun.zip\" -d \"$concord_bun_dir\"; install -m 755 \"$concord_bun_dir/bun-linux-x64/bun\" /usr/local/bin/bun; bun --version",
-    }),
-    gitCheckout({ id: "concord-checkout", repository: "https://github.com/CorrectRoadH/Concord.git", ref: "17a161f27e072d6f01270d01acac890135b61bec", to: "." }),
+    concordBun,
+    gitCheckout({ id: "concord-checkout", repository: CONCORD_REPOSITORY, ref: CONCORD_COMMIT, to: "." }),
     ...initBaselineGitSteps,
     shell({
       id: "concord-hawdb-native",

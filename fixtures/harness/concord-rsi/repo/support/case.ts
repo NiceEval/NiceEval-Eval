@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join, dirname, resolve } from "node:path";
 import { promisify } from "node:util";
 const exec = promisify(execFile);
-const entry = resolve("vendor/concord/src/entry/cli/entry.ts");
+const entry = resolve("src/entry/cli/entry.ts");
 
 export async function cli(root: string, args: string[]) {
   try {
@@ -26,7 +26,7 @@ export async function project(files: Record<string, string>) {
     if (init.exitCode !== 0) throw new Error(`Concord init 失败: ${init.stderr || init.stdout}`);
     // Keep the task project small. The assistant's system skill is the subject;
     // init's full alternative workflow manuals are not a second prompt source.
-    for (const path of ["docs", ".agents", ".claude", "AGENTS.md"]) await rm(join(root, path), { recursive: true, force: true });
+    for (const path of ["docs", "memory", ".agents", ".claude", "AGENTS.md"]) await rm(join(root, path), { recursive: true, force: true });
     await mkdir(join(root, "docs"), { recursive: true });
     await writeFile(join(root, "docs/taste.md"), "# 文档品味\n\n清楚说明用户目标，保留已有功能与验收。\n");
     for (const [path, body] of Object.entries(files)) {

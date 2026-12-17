@@ -1,10 +1,10 @@
 # Concord RSI
 
-本 fixture 对应 Harness 的 Concord RSI 题。题面和判分以 Eval 源码为准。[Harness 评估协议](../../../docs/harness-trace-evals.md) · [Concord RSI Eval](../../../evals/harness/trace/concord-rsi/eval.ts)
+本 fixture 对应 Harness 的 Concord RSI 题。题面和判分以 Eval 源码为准。[Harness 评估协议](../../../docs/harness-trace-evals.md) · [Concord RSI Eval](../../../evals/harness/authoring/concord-rsi/eval.ts)
 
 ## 运行边界
 
-`repo/` 是本题上传给被测 agent 的项目。Concord 使用 install/concord 相同仓库和 commit，在 `vendor/concord/` 检出 `17a161f27e072d6f01270d01acac890135b61bec`，用 Bun 1.4.4 安装依赖。干净环境还需运行该 commit 的 `bun run build:native`。它按同一 commit 的 `native-release.json` 校验并安装官方 HawDB v0.31.0 预编译库。缺这一步时，Linux 上的 `concord init` 会报 `HawdbUnavailable`。之前的校准环境已经具备原生产物。外层在 root 的 `/root/.cache/concord/native/` 准备产物，并给 agent 用户的 `~/.cache/concord/native/` 安装同一份产物。macOS 上的 Linux x64 仿真容器冷缓存实测 `bun run build:native` 用时 22.66 秒。
+`repo/` 是叠加到 Concord 主仓库根目录的评估与助手文件。沙箱直接将 Concord `v0.18.1`（`606a56ef6b22a0d6ec12160757b01729d6684685`，与 `install/concord` 相同仓库和 commit）检出为工作区根目录（`.`），用 Bun 1.4.4 安装依赖并运行 `bun run build:native`（按 `native-release.json` 校验并安装官方 HawDB 预编译库，外层在 `/root/.cache/concord/native/` 与 agent 用户的 `~/.cache/concord/native/` 同时就位），再在根目录安装同一候选版本的 `niceeval` 并执行 `niceeval init`、叠加 `repo/` 后建立 baseline 提交。
 
 内层 adapter 从 `/opt/fixture-secrets/target-app.env` 读取模型、连接和凭据，使用 Responses API 与真实工具循环。adapter 在运行时读取 SKILL，Eval 在发现期用受管 loader 登记 SKILL 内容。临时题目先运行真实 `concord init`，再移除其附带的完整指南和模板。
 

@@ -4,7 +4,7 @@ import { resolve, dirname, relative, isAbsolute } from "node:path";
 import { promisify } from "node:util";
 
 const exec = promisify(execFile);
-export const concordEntry = resolve("vendor/concord/src/entry/cli/entry.ts");
+export const concordEntry = resolve("src/entry/cli/entry.ts");
 
 export async function concord(root: string, args: string[], signal?: AbortSignal) {
   try {

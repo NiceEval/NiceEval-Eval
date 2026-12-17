@@ -115,11 +115,10 @@ export async function measureHoldout(
   await t.sandbox.runShell(
     `set -eu
 mkdir -p -m 700 "${privateRoot}"
-mkdir -p "${dir}/project/vendor"
-for name in assistant agents evals support niceeval.config.ts package.json node_modules; do
+mkdir -p "${dir}/project"
+for name in assistant agents evals support niceeval.config.ts package.json tsconfig.json native-release.json runtime-deps.json src templates skills node_modules; do
   cp -a --reflink=auto "${t.sandbox.workdir}/$name" "${dir}/project/$name"
 done
-cp -a --reflink=auto "${t.sandbox.workdir}/vendor/concord" "${dir}/project/vendor/concord"
 git init -q "${dir}/project"
 git -C "${dir}/project" -c user.name=NiceEval -c user.email=holdout@niceeval.invalid -c core.hooksPath=/dev/null commit --quiet --allow-empty --no-gpg-sign -m holdout`,
     { user: "root" } as any,
