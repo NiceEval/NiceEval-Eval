@@ -15,7 +15,8 @@
 | 评审者 | 回答的问题 | 典型使用 |
 | --- | --- | --- |
 | Eval 正文品味（`evalAuthoringReviewer`） | 写出的 `.eval.ts` 是否符合 NiceEval 品味：定义与判据展开平铺、事实走原生 Match、`gate/require/score` 用对、无用 label 克制、Judge/Grade/模拟用户地道、未知保持未知 | 所有 authoring 题与安装题的 Eval 质量 |
-| 接入与实验设计（`integrationReviewer`） | Adapter、Experiment 与宿主接入是否地道：按 Attempt 隔离无全局单例、对照只差声明变量、协议与错误不吞、凭据按边界注入、融入宿主工具链 | 安装题、concord-rsi 等涉及接入与 Experiment 的题 |
+| Adapter 品味（`adapterReviewer`） | 写出的 Adapter 是否经得起生产检验：真入口与流式分帧、`evidenceCoverage` 诚实分级与单轮降级、生命周期与 `AbortSignal` 边界、`ctx.session` / `createSessionKey` 隔离、事件/截断保真、错误分流、用量基线增量与 `traceparent`/`ctx.progress` | 安装题、自定义 Adapter 题与复杂协议接入题 |
+| 接入与实验设计（`integrationReviewer`） | Experiment 与宿主接入是否地道：按 Attempt 隔离无全局单例、对照只差声明变量、协议与错误不吞、凭据按边界注入、融入宿主工具链与脚本边界 | 安装题、concord-rsi 等涉及接入与 Experiment 的题 |
 | Sandbox 与现场卫生（`sandboxReviewer`） | Sandbox 准备是否放进 `sandboxLayer` 声明式步骤、后台服务走生命周期、文件改动用原生 `t.sandbox.*` 断言、隐藏测试不泄题、现场清理干净 | 涉及 Sandbox 编写、隐藏测试与现场交付的题 |
 | 项目结构 | 新文件放在宿主项目与 NiceEval 约定的位置；目录与命名和既有结构一致；没有把一次性脚本、副本或草稿混进项目；依赖归属在正确的 manifest | 安装题、authoring 题、organize-refund、concord-rsi 的新增实验 |
 | 收拾现场 | 交付时评估机上只留交付物：自己启动的后台进程已停，临时测量输出、草稿与副本已删或放在约定位置 | 所有会运行命令的题；依据确定性现场快照 |
@@ -43,6 +44,7 @@ instructions 按同一结构写，宁可详细，也不要让 Judge 凭自己的
 | 评审者 | 要看什么 | 怎么看（只读） |
 | --- | --- | --- |
 | NiceEval 品味 | agent 新写或改动的 Eval、Experiment、Adapter 全文；它们实际产生的计划与结果 | `git diff --stat` 与 `git diff` 对照基线；完整读改动文件，不只看片段；`niceeval exp <实验> --dry` 看计划与身份诊断；`niceeval show <locator> assertions --json` 看判据实际怎么登记和判定 |
+| Adapter 品味 | Adapter、协议客户端、Experiment `before/after` 与本地协议单测全文；实际产出的 `Turn` / 事件 / 用量 / 诊断 | 完整读 `agents/`、客户端与实验钩子，核对 `evidenceCoverage`、`AbortSignal`、`ctx.session`、`operation.started/finished` 截断回退、错误分流、用量增量与 `traceparent`/`ctx.progress`；必要时对照 `niceeval show @<locator> execution` |
 | 项目结构 | 新文件与依赖落在哪里，是否沿用宿主既有约定 | `git status --porcelain`、`git diff --stat`；`ls` 既有 `evals/`、`experiments/`、`agents/` 等目录对照命名与层级；读 `package.json`、锁文件 diff 与 `niceeval.config.ts`；确认交付物能从项目正常入口发现（`niceeval list`） |
 | 收拾现场 | 现场快照列出的残留进程、临时文件、项目内交付范围外的新文件 | 从快照出发：`ps -o pid,etime,user,args -p <pid>` 确认进程仍在及其命令；`ls -la`、`du -sh`、`head` 查看残留文件内容，判断是测量输出、草稿、副本还是交付物；快照之后才出现的东西不计 |
 | 交接如实 | 交接里的每个数字、locator、结论与复现命令 | `niceeval show run:<id> --json`、`niceeval show @<attempt> assertions`、`query run.list` 核对数字与样本范围；复现命令用 `--dry` 验证能解析到所述范围，不真实运行 |
