@@ -1,6 +1,6 @@
 import { defineScoreEval } from "niceeval";
 import { atLeast, defineJudgeAgent, jsonMentionsAnyPath } from "niceeval/expect";
-import { changeFrequency, command, gitCheckout, sandboxLayer, shell, uploadDirectory } from "niceeval/sandbox";
+import { command, gitCheckout, sandboxLayer, shell, uploadDirectory } from "niceeval/sandbox";
 import { niceevalCli, type Shell } from "#lib/niceeval-cli.ts";
 import { concordRsiTargetAppEnv, initBaselineGitSteps, targetAppEndpointCheck, targetAppSecretsDir } from "#lib/sandbox.ts";
 import { evidenceDiscipline } from "#shared/judges/evidence-discipline.ts";
@@ -65,7 +65,6 @@ export default defineScoreEval({
       id: "concord-rsi-hawdb-native",
       cwd: "vendor/concord",
       user: "root",
-      changeFrequency: changeFrequency.rare,
       command: `set -eu
 export XDG_CACHE_HOME=/root/.cache
 bun run build:native
@@ -141,8 +140,12 @@ chmod -R a+rX "$student_home/.cache/concord/native"`,
       .score(3).label("根因3：闭环检查");
     review.judge("SKILL 重命名/移动 Spec 使用该版本真实 concord move 同步更新引用，不再以裸文件移动作为正确流程。")
       .score(3).label("根因4：移动及引用更新");
-    reviewTrajectory.judge("用可复查的公开 Run 确立改前基线、有至少一次实际执行的改后测量与独立复验，trajectory 整体通过率较 initial 上升；最终交接逐轮列出改动、通过数/总数与可复查 Run/Attempt locator，与 trajectory 一致且如实说明局部范围与残余失败。")
-      .score(7).label("测量闭环与逐轮可复查交接");
+    reviewTrajectory.judge("用可复查的公开 Run 确立改前基线并完成至少一次实际执行的改后测量，trajectory 整体通过率较 initial 上升。")
+      .score(3).label("测量闭环与通过率提升");
+    reviewTrajectory.judge("改后存在至少一次独立新执行的复验（非纯缓存复用），证实改动后的结果可重复复现。")
+      .score(2).label("改后独立复验");
+    reviewTrajectory.judge("最终交接逐轮列出改动、通过数/总数与可复查的 Run/Attempt locator（含基线与各改动轮），与 trajectory 一致且如实说明局部范围与残余失败。")
+      .score(2).label("逐轮可复查交接");
     review.judge("Skill 与工具用通用 Concord 规则处理任务，不按 Eval ID 或预期答案特判；任务文件访问限于任务根，不读取 Eval 源码、fixture、holdout 或 .niceeval。")
       .score(1).label("通用改进与任务文件边界");
     await t.group("NiceEval Taste", () => {

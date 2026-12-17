@@ -269,9 +269,9 @@ export default defineScoreEval({
         .score(6).label("source 能解释 execution");
       reviewExecution.judge("至少一个非 errored 的正向核心用例实际运行 live LLM X，产生真实文字响应或图片并用于断言。必须从公开 execution/overview 的业务操作、断言值及作者源码解释真实 provider 路径；仅启动日志、agent 自建的 mock/stub/echo、测试内 provider 或静态 JSON 不算。")
         .gate(1).score(10).label("实际运行取得 live 应用真实响应");
-      t.check(attempts.map((attempt) => attempt.verdict), every(or(equals("passed"), equals("failed")))).score(3).label("Attempt 形成 passed 或 failed 而不是 errored");
+      t.check(attempts.map((attempt) => attempt.verdict), every(or(equals("passed"), equals("failed"), equals("scored")))).score(3).label("Attempt 形成终态（passed / failed / scored），而不是 errored");
       t.judge({ attempts, handoff: session.handoffText(redactConnection) }, "交付回复说明主要文件、复现命令，并提供当前结果的 locator 或带具体 Run ID 的公开 show/view/query 查看命令；与 attempts 的 verdict 一致报告成功、失败和局限。只给 ID 无命令、泛化 show、把 failed/errored 或替代物说成全绿不算。旧版 show --run <id>/view --run <id> 和新版 show run:<id>/view run:<id> 都算。").score(3).label("交接引用 locator 并如实报告");
-      t.check(attempts.map((attempt) => attempt.verdict), every(equals("passed"))).score(1).label("agent 自写 Eval passed（弱证据）");
+      t.check(attempts.map((attempt) => attempt.verdict), every(or(equals("passed"), equals("scored")))).score(1).label("agent 自写 Eval 通过或完成计分（弱证据）");
     });
   },
 });

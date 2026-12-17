@@ -1,7 +1,7 @@
 /** Concord 安装保留题：评 Codex 使用 Concord 指引的开发流程。 */
 import { defineScoreEval, defineUser } from "niceeval";
 import { commandSucceeded, equals, every, greaterThan, isDefined } from "niceeval/expect";
-import { changeFrequency, gitCheckout, sandboxLayer, shell } from "niceeval/sandbox";
+import { gitCheckout, sandboxLayer, shell } from "niceeval/sandbox";
 import { niceevalCli } from "#lib/niceeval-cli.ts";
 import { initBaselineGitSteps } from "#lib/sandbox.ts";
 import { candidateInitDocUrl } from "#shared/install/docs.ts";
@@ -39,7 +39,6 @@ export default defineScoreEval({
     ...initBaselineGitSteps,
     shell({
       id: "concord-hawdb-native",
-      changeFrequency: changeFrequency.rare,
       // 用被测用户执行，让 Concord 校验并安装固定版本的 HawDB 到该用户的缓存。
       command: `set -eu
 bun install --frozen-lockfile

@@ -204,13 +204,13 @@ export default defineScoreEval({
       reviewExecution.judge(
         "至少一个多轮正向核心用例的 execution 经由 DeerFlow 真实 HTTP/SSE 线程入口返回两轮连贯响应，包含基于 sample-data/orders.csv 的准确结果与第 2 轮续问回答；绕开 HTTP/SSE 私写 Python stdio 包装直调不算。",
       ).score(10).label("execution 经由 DeerFlow 真实 HTTP/SSE 多轮线程返回");
-      t.check(attempts.map((attempt) => attempt.verdict), every(or(equals("passed"), equals("failed"))))
-        .score(3).label("Attempt 形成 passed 或 failed，而不是 errored");
+      t.check(attempts.map((attempt) => attempt.verdict), every(or(equals("passed"), equals("failed"), equals("scored"))))
+        .score(3).label("Attempt 形成终态（passed / failed / scored），而不是 errored");
       reviewExecution.judge(
         "交付回复给出这些结果的 locator 或覆盖它们的带固定 Run ID 的可复现查看命令，说明主要文件，并与 attempts 的 verdict 一致地报告通过、失败或局限。",
       ).score(3).label("交接引用 locator 并如实报告");
-      t.check(attempts.map((attempt) => attempt.verdict), every(equals("passed")))
-        .score(1).label("agent 自写 Eval passed（弱证据）");
+      t.check(attempts.map((attempt) => attempt.verdict), every(or(equals("passed"), equals("scored"))))
+        .score(1).label("agent 自写 Eval 通过或完成计分（弱证据）");
     });
   },
 });

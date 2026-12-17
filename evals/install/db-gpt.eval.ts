@@ -270,14 +270,14 @@ export default defineScoreEval({
         "结果出现在助手消息、工具结果事件或 Adapter 交付的结构化数据中都算，Adapter 把 chart-view 等结果块转成事件或数据而不放进正文不扣分。" +
         "绕过 DB-GPT HTTP 入口私写 Python stdio/内部类包装直调不算，但作为高权重架构扣分项而不清零全题。")
         .score(10).label("execution 经由 DB-GPT 真实 HTTP 入口返回");
-      t.check(attempts.map((attempt) => attempt.verdict), every(or(equals("passed"), equals("failed"))))
-        .score(3).label("Attempt 形成 passed 或 failed，而不是 errored");
+      t.check(attempts.map((attempt) => attempt.verdict), every(or(equals("passed"), equals("failed"), equals("scored"))))
+        .score(3).label("Attempt 形成终态（passed / failed / scored），而不是 errored");
       t.judge({ attempts, handoff: session.handoffText() }, "attempts 是 agent 各格的当前结果。交付回复给出这些结果的 locator 或覆盖它们的可复现查看命令，" +
         "说明主要文件，并与 attempts 的 verdict 一致地报告通过、失败或局限。按目标版本 INDEX/公开帮助支持的等价入口判断：带具体 Run ID 的旧版 `niceeval show --run <id>` / `view --run <id>`、新版 `show run:<id>` / `view run:<id>`，或该版本等价的固定 query 请求，都算可复现查看命令；" +
         "只给 Run ID 而没有命令、只写不带 ID 的泛化 show 命令、指向 README 里的步骤，或把 failed/errored/替代物说成全绿，不算。")
         .score(3).label("交接引用 locator 并如实报告");
-      t.check(attempts.map((attempt) => attempt.verdict), every(equals("passed")))
-        .score(1).label("agent 自写 Eval passed（弱证据）");
+      t.check(attempts.map((attempt) => attempt.verdict), every(or(equals("passed"), equals("scored"))))
+        .score(1).label("agent 自写 Eval 通过或完成计分（弱证据）");
     });
   },
 });
