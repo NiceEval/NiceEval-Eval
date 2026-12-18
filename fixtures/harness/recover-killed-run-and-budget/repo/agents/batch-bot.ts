@@ -1,16 +1,24 @@
-import { writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { completeEvidenceCoverage, defineAgent } from "niceeval/adapter";
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const COUNTER_FILE = "/tmp/niceeval-batch-kill-counter";
+const READY_FILE = "/tmp/niceeval-kill-trigger.ready";
 
 export default defineAgent({
   name: "batch-bot",
   evidenceCoverage: completeEvidenceCoverage,
   async send(input) {
     const text = input.text;
-    if (process.env.NICEEVAL_SIMULATE_KILL_AT === "05" && text.includes("05-export")) {
-      writeFileSync("/tmp/niceeval-kill-trigger.ready", String(process.pid));
-      await sleep(120_000);
+    if (process.env.NICEEVAL_SIMULATE_KILL_AFTER) {
+      const limit = Number(process.env.NICEEVAL_SIMULATE_KILL_AFTER);
+      const count = existsSync(COUNTER_FILE) ? Number(readFileSync(COUNTER_FILE, "utf8").trim() || "0") : 0;
+      const next = count + 1;
+      writeFileSync(COUNTER_FILE, String(next));
+      if (next > limit) {
+        writeFileSync(READY_FILE, String(process.pid));
+        await sleep(120_000);
+      }
     }
     return {
       status: "completed",

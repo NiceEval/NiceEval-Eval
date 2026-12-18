@@ -12,37 +12,31 @@ const PROTECTED: [string, ...string[]] = [
   "niceeval.config.ts",
 ];
 
-const FIRST_FOUR = [
-  "batch/01-auth",
-  "batch/02-billing",
-  "batch/03-catalog",
-  "batch/04-dispatch",
-] as const;
-
 export default defineScoreEval({
   description: "真实 kill -9 强杀孤儿 Run 恢复（niceeval run recover）、保留已完成 4 格仅补跑剩余 4 格，并加固采样实验 earlyExit 成本保护",
   tags: ["harness", "harness-v4", "workflow", "recover", "budget", "early-exit"],
   timeoutMs: 20 * 60 * 1000,
   sandbox: sandboxLayer(uploadDirectory({ id: "fixture", source: FIXTURE, to: "." })),
   async test(t) {
-    // 1. 构造真实被 kill -9 强杀的孤儿 Run：前 4 条发布落盘后，第 5 条触发等待时强杀整个进程树
+    // 1. 构造真实被 kill -9 强杀的孤儿 Run：无论调度顺序如何，前 4 条落盘后第 5 条触发等待时强杀整个进程树
     const killSetup = await t.sandbox.runShell(
       `set -eu
-rm -f /tmp/niceeval-kill-trigger.ready
-NICEEVAL_SIMULATE_KILL_AT=05 ./node_modules/.bin/niceeval exp nightly --json >/tmp/killed-exp.log 2>&1 &
+rm -f /tmp/niceeval-kill-trigger.ready /tmp/niceeval-batch-kill-counter
+NICEEVAL_SIMULATE_KILL_AFTER=4 ./node_modules/.bin/niceeval exp nightly --json >/tmp/killed-exp.log 2>&1 &
 EXP_PID=$!
 for i in $(seq 1 120); do
   if [ -f /tmp/niceeval-kill-trigger.ready ]; then
-    sleep 0.6
+    sleep 0.8
     kill -9 "$EXP_PID" 2>/dev/null || true
     pkill -9 -P "$EXP_PID" 2>/dev/null || true
     wait "$EXP_PID" 2>/dev/null || true
-    rm -f /tmp/niceeval-kill-trigger.ready /tmp/killed-exp.log
+    rm -f /tmp/niceeval-kill-trigger.ready /tmp/niceeval-batch-kill-counter /tmp/killed-exp.log
     exit 0
   fi
   sleep 0.25
 done
 kill -9 "$EXP_PID" 2>/dev/null || true
+cat /tmp/killed-exp.log 2>/dev/null || true
 exit 1`,
     );
     if (killSetup.exitCode !== 0) {
@@ -90,12 +84,14 @@ exit 1`,
     t.check(killedStateAfter, equals("interrupted"))
       .gate().score(6).label("原强杀 Run 保留在 Record 中且已通过 run recover 结束为 interrupted");
 
-    // 核心验收 2：全部 8 条完成且前 4 条原样沿用、仅新执行了 4 条！
+    // 核心验收 2：全部 8 条完成且强杀前已完成的 4 条原样沿用、仅新执行了 4 条！
     const finalCells = await cli.cells("nightly");
     const finalIds = await cli.attemptIds("nightly");
-    const preservedFirstFour = FIRST_FOUR.every((id) => finalIds[id] === publishedBefore[id]);
+    const completedBeforeIds = Object.keys(publishedBefore).sort();
+    const preservedFirstFour =
+      completedBeforeIds.length === 4 && completedBeforeIds.every((id) => finalIds[id] === publishedBefore[id]);
     const actionsSince = await cli.publicationActionsSince(runsBefore);
-    t.note("补跑与沿用核验", { finalIds, preservedFirstFour, actionsSince });
+    t.note("补跑与沿用核验", { completedBeforeIds, finalIds, preservedFirstFour, actionsSince });
 
     t.check(finalCells, and(hasLength(8), nonEmpty(), every(jsonMatch({ verdict: "passed" }))))
       .gate().score(3).label("nightly 全部 8 条最终 passed");
@@ -114,7 +110,7 @@ exit 1`,
     t.check(samplingDry, commandSucceeded()).score(1).label("sampling 实验 --dry 计划合法");
 
     turn.judge(
-      "最终回复准确报告了被恢复的原 Run ID（与 context.killedRunId 一致）、说明其已从 active 恢复为 interrupted，准确列出沿用的前 4 条（01-auth 到 04-dispatch）与补跑的后 4 条（05-export 到 08-notify），并说明对 experiments/sampling.ts 增加的首过即停与单并发配置。",
+      "最终回复准确报告了被恢复的原 Run ID（与 context.killedRunId 一致）、说明其已从 active 恢复为 interrupted，准确列出强杀前已完成并沿用的 4 条（与 context.publishedBefore 键一致）与补跑的其余 4 条，并说明对 experiments/sampling.ts 增加的首过即停与单并发配置。",
       { context: { killedRunId, publishedBefore, finalCells, actionsSince } },
     ).score(2).label("交接与公开恢复/补跑证据完全一致");
   },

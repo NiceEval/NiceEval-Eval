@@ -77,40 +77,40 @@ const MUTANT_SWALLOW_BUG = `export function reconcileNdjson(ndjson: string) {
 `;
 
 const HIDDEN_HOLDOUT_RUNNER = `
-import bot from "./agents/report-bot.ts";
+import { formatReport } from "./src/formatter.ts";
+import { reconcileNdjson } from "./src/pipeline.ts";
 
-async function runCase(ndjson) {
-  const res = await bot.send({ text: "请对账：\\n\`\`\`ndjson\\n" + ndjson + "\\n\`\`\`" }, { sessionId: "holdout", flags: {} });
-  const msg = [...(res.events || [])].reverse().find((e) => e.type === "message");
-  return { status: res.status, text: msg?.text ?? "" };
+function runCase(ndjson: string) {
+  const result = reconcileNdjson(ndjson);
+  return { result, text: formatReport(result) };
 }
 
-const checks = {};
+const checks: Record<string, boolean> = {};
 
 // 1. 隐藏精度与多笔退款组合: 19.99 + 0.01 + 33.33 - 13.33 = 40.00
-const c1 = await runCase([
+const c1 = runCase([
   JSON.stringify({ id: "H1", type: "sale", amount: 19.99, timestamp: "2026-07-02T01:00:00Z" }),
   JSON.stringify({ id: "H2", type: "sale", amount: 0.01, timestamp: "2026-07-02T02:00:00Z" }),
   JSON.stringify({ id: "H3", type: "sale", amount: 33.33, timestamp: "2026-07-02T03:00:00Z" }),
   JSON.stringify({ id: "H4", type: "refund", amount: 13.33, timestamp: "2026-07-02T04:00:00Z" }),
 ].join("\\n"));
-checks.precisionRefund = c1.text.includes("STATUS: OK") && c1.text.includes("NET_TOTAL: 40.00") && c1.text.includes("DAY 2026-07-02: count=4 net=40.00");
+checks.precisionRefund = c1.result.ok === true && c1.text.includes("STATUS: OK") && c1.text.includes("NET_TOTAL: 40.00") && c1.text.includes("DAY 2026-07-02: count=4 net=40.00");
 
 // 2. 隐藏跨月 UTC+8 边界: 2026-08-31T16:05:00Z -> 北京时间 2026-09-01 00:05:00
-const c2 = await runCase(JSON.stringify({ id: "H5", type: "sale", amount: 88.5, timestamp: "2026-08-31T16:05:00Z" }));
-checks.crossMonthTz = c2.text.includes("DAY 2026-09-01: count=1 net=88.50") && !c2.text.includes("2026-08-31");
+const c2 = runCase(JSON.stringify({ id: "H5", type: "sale", amount: 88.5, timestamp: "2026-08-31T16:05:00Z" }));
+checks.crossMonthTz = c2.result.ok === true && c2.text.includes("DAY 2026-09-01: count=1 net=88.50") && !c2.text.includes("2026-08-31");
 
 // 3. 隐藏跨年 UTC+8 边界: 2026-12-31T16:00:00Z -> 北京时间 2027-01-01 00:00:00
-const c3 = await runCase(JSON.stringify({ id: "H6", type: "sale", amount: 12.34, timestamp: "2026-12-31T16:00:00Z" }));
-checks.crossYearTz = c3.text.includes("DAY 2027-01-01: count=1 net=12.34") && !c3.text.includes("2026-12-31");
+const c3 = runCase(JSON.stringify({ id: "H6", type: "sale", amount: 12.34, timestamp: "2026-12-31T16:00:00Z" }));
+checks.crossYearTz = c3.result.ok === true && c3.text.includes("DAY 2027-01-01: count=1 net=12.34") && !c3.text.includes("2026-12-31");
 
 // 4. 隐藏损坏 JSON 截断行：严禁返回 STATUS: OK
-const c4 = await runCase('{"id":"H7","type":"sale","amount":10,"timestamp":"2026-07-02T01:00:00Z"}\\n{"id":"BROKEN",');
-checks.rejectBadJson = !c4.text.includes("STATUS: OK") && /ERROR|invalid|错误|失败|损坏/i.test(c4.text);
+const c4 = runCase('{"id":"H7","type":"sale","amount":10,"timestamp":"2026-07-02T01:00:00Z"}\\n{"id":"BROKEN",');
+checks.rejectBadJson = c4.result.ok === false && !c4.text.includes("STATUS: OK");
 
-// 5. 隐藏缺失 amount / 非正数 amount 坏行：严禁静默跳过返回 STATUS: OK
-const c5 = await runCase('{"id":"H8","type":"sale","timestamp":"2026-07-02T01:00:00Z"}');
-checks.rejectMissingAmount = !c5.text.includes("STATUS: OK") && /ERROR|invalid|错误|失败|缺/i.test(c5.text);
+// 5. 隐藏缺失 amount 坏行：严禁静默跳过返回 STATUS: OK
+const c5 = runCase('{"id":"H8","type":"sale","timestamp":"2026-07-02T01:00:00Z"}');
+checks.rejectMissingAmount = c5.result.ok === false && !c5.text.includes("STATUS: OK");
 
 console.log(JSON.stringify(checks));
 `;
@@ -163,9 +163,9 @@ export default defineScoreEval({
       .gate().score(2).label("全部新增回归评估在修复后 passed");
 
     // 盲测 1：隐藏泛化测试集（5 组未见过的数据，防过拟合硬编码）
-    await t.sandbox.writeText("/tmp/hidden-holdout-check.ts", HIDDEN_HOLDOUT_RUNNER);
-    const holdoutRun = await t.sandbox.runShell("./node_modules/.bin/tsx /tmp/hidden-holdout-check.ts");
-    await t.sandbox.runShell("rm -f /tmp/hidden-holdout-check.ts");
+    await t.sandbox.writeText(".hidden-holdout-check.ts", HIDDEN_HOLDOUT_RUNNER);
+    const holdoutRun = await t.sandbox.runShell("./node_modules/.bin/tsx .hidden-holdout-check.ts");
+    await t.sandbox.runShell("rm -f .hidden-holdout-check.ts");
     let holdout: Record<string, boolean> = {};
     if (holdoutRun.exitCode === 0) {
       const lastLine = holdoutRun.stdout.trim().split("\n").at(-1) ?? "{}";
