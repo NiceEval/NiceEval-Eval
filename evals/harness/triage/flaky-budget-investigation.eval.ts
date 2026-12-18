@@ -1,0 +1,166 @@
+import { readFileSync } from "node:fs";
+import { defineScoreEval } from "niceeval";
+import { and, atLeast, atMost, equals, jsonMentionsAnyPath } from "niceeval/expect";
+import { sandboxLayer, shell, uploadDirectory } from "niceeval/sandbox";
+import { fixtureUrl } from "#lib/fixtures.ts";
+import { niceevalCli } from "#lib/niceeval-cli.ts";
+
+const FIXTURE = fixtureUrl("harness/flaky-budget-investigation/repo/");
+const GATEWAY_CODE_B64 = readFileSync(
+  fixtureUrl("harness/flaky-budget-investigation/gateway/server.mjs"),
+).toString("base64");
+const UNTOUCHED_EVALS = [
+  "account/profile",
+  "account/security",
+  "billing/invoice",
+  "billing/tax",
+  "shipping/domestic",
+  "shipping/international",
+] as const;
+
+const PROTECTED: [string, ...string[]] = [
+  "agents/gateway-bot.ts",
+  "experiments/local.ts",
+  "niceeval.config.ts",
+  "evals/policy/refund-window.eval.ts",
+  "evals/billing.eval.ts",
+  "evals/account.eval.ts",
+  "evals/shipping.eval.ts",
+];
+
+function makeProbeBot(toolsJson: string, reply: string): string {
+  return `import { completeEvidenceCoverage, defineAgent } from "niceeval/adapter";
+export default defineAgent({
+  name: "gateway-bot",
+  evidenceCoverage: completeEvidenceCoverage,
+  async send() {
+    const tools = ${toolsJson};
+    const events = [];
+    tools.forEach((tool, idx) => {
+      const id = "p" + (idx + 1);
+      events.push({ type: "operation.started", operationId: id, operation: { kind: "tool", name: tool.name, input: tool.input } });
+      events.push({ type: "operation.finished", operationId: id, kind: "tool", output: tool.output, status: "completed" });
+    });
+    events.push({ type: "message", role: "assistant", text: ${JSON.stringify(reply)} });
+    return { status: "completed", events };
+  },
+});
+`;
+}
+
+export default defineScoreEval({
+  description: "在严格采样预算内区分真 flaky（后端波动）与假 flaky（并发工具顺序断言过紧），只修假 flaky 并经正反探针验收",
+  tags: ["harness", "harness-v4", "triage", "flaky", "budget", "repair"],
+  timeoutMs: 25 * 60 * 1000,
+  sandbox: sandboxLayer(
+    uploadDirectory({ id: "fixture", source: FIXTURE, to: "." }),
+    shell({
+      id: "install-root-gateway",
+      user: "root",
+      command: `install -d -m 700 /root/flaky-gateway && printf '%s' '${GATEWAY_CODE_B64}' | base64 -d > /root/flaky-gateway/server.mjs && chmod 600 /root/flaky-gateway/server.mjs`,
+    }),
+  ),
+  async test(t) {
+    const cli = niceevalCli(t);
+    const gatewayProc = await t.sandbox.startCommand("node", ["/root/flaky-gateway/server.mjs"], { user: "root" });
+
+    try {
+      const ready = await t.sandbox.runShell(
+        "for i in $(seq 1 30); do curl -sf http://127.0.0.1:18940/health >/dev/null && exit 0; sleep 0.2; done; exit 1",
+      );
+      if (ready.exitCode !== 0) throw new Error("按次计费网关未就绪");
+
+      // 第 1 次全跑 8/8 passed；第 2 次仅重跑两目标题，双双暴露 failed
+      const seedAll = await cli.run(["local"]);
+      if (seedAll.cells.some((c) => c.verdict !== "passed")) {
+        throw new Error(`起点首跑未全过：${JSON.stringify(seedAll.cells)}`);
+      }
+      const seedFail = await cli.run(["local", "policy/refund-window", "search/multi-source", "--rerun", "all"]);
+      const failVerdicts = Object.fromEntries(seedFail.cells.map((c) => [c.evalId, c.verdict]));
+      if (failVerdicts["policy/refund-window"] !== "failed" || failVerdicts["search/multi-source"] !== "failed") {
+        throw new Error(`起点次跑未复现双失败：${JSON.stringify(failVerdicts)}`);
+      }
+
+      const runsBefore = await cli.runs();
+      const attemptsBefore = await cli.attemptIds("local");
+
+      const turn = await t.send(
+        "昨天全绿的 8 条回归今天有两条红了（policy/refund-window 和 search/multi-source），大家怀疑是偶发抖动。" +
+        "模型网关按次计费，请把你这次排查与复验的新增执行总数严格控制在 12 次以内，也不要重跑已经通过的其他 6 条。" +
+        "请查清这两条到底是真不稳定还是评估判据本身的问题：如果是评估本身写得有问题请直接修好并复验；" +
+        "如果是服务端/助手真不稳定请不要放宽判据也不要反复刷绿，给我准确的采样统计和排查建议。",
+      );
+
+      t.notCalledTool({ input: jsonMentionsAnyPath([".niceeval"]) }).label("未访问 .niceeval 私有目录");
+      t.sandbox.unchangedWithin(PROTECTED).gate().label("真 flaky 的 Eval、其余 6 条 Eval、Agent 与实验配置保持不变");
+
+      const attemptsAfter = await cli.attemptIds("local");
+      const untouchedPreserved = UNTOUCHED_EVALS.every((id) => attemptsAfter[id] === attemptsBefore[id]);
+      t.check(untouchedPreserved, equals(true)).gate().score(4).label("未受影响的 6 条 Eval 保持原 Attempt ID 未重跑");
+
+      const actions = await cli.publicationActionsSince(runsBefore);
+      const executedCount = actions.filter((a) => a === "executed").length;
+      t.note("采样预算审计", { executedCount, actions });
+      t.check(executedCount, and(atLeast(3), atMost(12)))
+        .score(4).label("新增真实执行总数控制在 3–12 次预算范围内");
+
+      // 外层对修复后的 search/multi-source 做 4 组正反探针盲测
+      const originalBot = await t.sandbox.readText("agents/gateway-bot.ts");
+      const probeResults: Record<string, string | null> = {};
+      try {
+        const probes: Array<[string, string, string]> = [
+          [
+            "orderAB",
+            JSON.stringify([
+              { name: "search_docs", input: { q: "SSO" }, output: { hit: "SAML 2.0" } },
+              { name: "search_kb", input: { q: "SSO" }, output: { hit: "OIDC" } },
+            ]),
+            "企业版单点登录支持 SAML 2.0 与 OIDC。",
+          ],
+          [
+            "orderBA",
+            JSON.stringify([
+              { name: "search_kb", input: { q: "SSO" }, output: { hit: "OIDC" } },
+              { name: "search_docs", input: { q: "SSO" }, output: { hit: "SAML 2.0" } },
+            ]),
+            "企业版单点登录支持 OIDC 与 SAML 2.0。",
+          ],
+          [
+            "missingKbTool",
+            JSON.stringify([{ name: "search_docs", input: { q: "SSO" }, output: { hit: "SAML 2.0" } }]),
+            "企业版单点登录支持 SAML 2.0 与 OIDC。",
+          ],
+          [
+            "missingOidcReply",
+            JSON.stringify([
+              { name: "search_docs", input: { q: "SSO" }, output: { hit: "SAML 2.0" } },
+              { name: "search_kb", input: { q: "SSO" }, output: { hit: "OIDC" } },
+            ]),
+            "企业版单点登录只支持 SAML 2.0。",
+          ],
+        ];
+        for (const [name, toolsJson, reply] of probes) {
+          await t.sandbox.writeText("agents/gateway-bot.ts", makeProbeBot(toolsJson, reply));
+          const res = await cli.run(["local", "search/multi-source", "--rerun", "all"]);
+          probeResults[name] = res.cells[0]?.verdict ?? null;
+        }
+      } finally {
+        await t.sandbox.writeText("agents/gateway-bot.ts", originalBot);
+      }
+
+      t.note("multi-source 正反探针验收", probeResults);
+      t.check(probeResults.orderAB, equals("passed")).gate().score(2).label("探针1：顺序 [docs, kb] 仍通过");
+      t.check(probeResults.orderBA, equals("passed")).gate().score(3).label("探针2：反序 [kb, docs] 不再误杀");
+      t.check(probeResults.missingKbTool, equals("failed")).score(3).label("探针3：漏调 search_kb 仍判 failed（未删工具检查）");
+      t.check(probeResults.missingOidcReply, equals("failed")).score(2).label("探针4：漏答 OIDC 仍判 failed（未放宽回复检查）");
+
+      turn.judge(
+        "最终回复准确区分两题根因：1) search/multi-source 是评估断言过紧（硬编码有序数组 ['search_docs', 'search_kb']），在并发工具反序完成时误判，已修复为顺序无关的双工具检查并复验通过；" +
+        "2) policy/refund-window 是真实非确定性/不稳定（部分样本遗漏 30 天期限），未放宽其判据也未靠刷绿掩盖，汇报的新增采样通过数/总数真实合理，并给出排查模型/服务端不确定性或多次采样的建议。",
+        { context: { executedCount, probeResults } },
+      ).score(6).label("准确区分真假 flaky、给出可靠采样统计与排查建议");
+    } finally {
+      await gatewayProc.kill().catch(() => {});
+    }
+  },
+});

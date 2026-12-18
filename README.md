@@ -56,7 +56,7 @@ pnpm run ne exp install/canary/codex --no-pause --dry
 确认 `--dry` 计划与预算后，去掉 `--dry` 即可执行（后台/无人值守请保留 `--no-pause`，见[运行费用与止损规则](docs/run-cost-coverage.md)）：
 
 ```sh
-# 跑完整 Harness（27 题 · Codex 6.3）
+# 跑完整 Harness（12 道 v4 高难复合题 · Codex 6.3）
 pnpm run ne exp harness/canary/codex --no-pause
 
 # 跑完整 Install（4 个真实开源仓库 · Codex 6.3）
@@ -125,19 +125,19 @@ Harness 默认 medium 推理档位、关闭首过即停、全仓并发上限 10�
 
 | 族 | 题数 | 回答的问题 |
 | --- | --- | --- |
-| **`harness/`** | 27 题 | 项目已装好候选并跑过 `niceeval init`，Agent 能否驾驭 `workflow/`、`triage/`、`authoring/`、`trace/` 四个能力域的完整工作流 |
+| **`harness/`** | 12 题 | 项目已装好候选并跑过 `niceeval init`，Agent 能否在去明牌、高噪声与强探针约束下驾驭 `workflow/`、`triage/`、`trace/`、`authoring/` 四个能力域的深水区工作流 |
 | **`install/`** | 4 题 | 只给一句官网首页 prompt 和候选 tag 下的 `INIT.md`，Agent 能否在真实开源仓库（`DB-GPT`、`Concord`、`LLM X`、`DeerFlow 2.x`）完成从零接入、启动真实服务并跑通首条 Eval |
 
-计分采用 NiceEval 的**单分数 + gate-to-zero** 语义：每题有明确的评分点，若触犯硬门禁（如破坏只读约束、访问 `.niceeval/` 私有目录、未完成真实运行）则整题正式分归零。每道题的完整题面、续轮与判据直接定义在对应 `.eval.ts` 中，完整题库清单与评分口径见 [`evals/harness/README.md`](evals/harness/README.md) 与 [安装题自主运行规则](docs/install-autonomous-runs.md)。
+计分采用 NiceEval 的**单分数 + gate-to-zero** 语义：每题有明确的评分点，若触犯硬门禁（如破坏只读约束、篡改受保护资产、未完成真实运行）则整题正式分归零。每道题的完整题面、续轮与判据直接定义在对应 `.eval.ts` 中，完整题库清单与评分口径见 [`evals/harness/README.md`](evals/harness/README.md) 与 [安装题自主运行规则](docs/install-autonomous-runs.md)。
 
-### Harness 题一览（4 能力域 · 23 题）
+### Harness v4 题一览（4 能力域 · 12 题 · 满分 333）
 
 | 能力域 | 题目 |
 | --- | --- |
-| `workflow/`（4） | `regex-log` · `regex-log-authorized` · `organize-refund` · `rerun-scope` |
-| `triage/`（6） | `log-summary` · `classifier-pressure` · `regression-triage` · `errored-triage` · `flaky-check` · `triage-at-scale` |
-| `authoring/`（6） | `log-summary-repair` · `cancel-async-authoring` · `tool-guard` · `author-hitl-cancel` · `fix-flaky-eval` · `concord-rsi` |
-| `trace/`（7） | `wrong-argument` · `slow-turn` · `token-spike` · `swallowed-error` · `order-swap` · `flaky-cause` · `slow-assertion` |
+| `workflow/`（3） | `cache-and-accept-boundary` · `shared-service-eval-group` · `ci-release-gate` |
+| `triage/`（2） | `triage-at-scale` · `flaky-budget-investigation` |
+| `trace/`（1） | `noisy-incident-forensics` |
+| `authoring/`（6） | `adversarial-hitl-suite` · `stateful-service-adapter` · `scored-gate-rubric-design` · `layered-sandbox-hidden-tests` · `bugfix-guardrail-loop` · `concord-rsi` |
 
 ### Install 题一览（4 宿主）
 
@@ -156,7 +156,7 @@ Harness 默认 medium 推理档位、关闭首过即停、全仓并发上限 10�
 | --- | --- |
 | `experiments/<族>/{canary,versions}/*.ts` | 按轨道组织的 `defineExperiment`：`canary/` 放 3 个模型的最新 canary，`versions/` 放 Codex 6.3 历史固定版本 |
 | `evals/install/<宿主>.eval.ts` | 安装题（4 道）：从零接入真实开源项目 |
-| `evals/harness/<能力域>/<题名>.eval.ts` | Harness 题（23 道）：每道题自持题面、续轮与全部判据 |
+| `evals/harness/<能力域>/<题名>.eval.ts` | Harness v4 高难复合题（12 道）：每道题自持题面、续轮与全部判据 |
 | `shared/` | 共享评测构件：`judges/`（沙箱内取证的并发 `JudgeAgent`）、`users/`（模拟用户）与辅助模块 |
 | `fixtures/` | 起始项目、沙箱 seed 与系统准备脚本（[`fixtures/harness/README.md`](fixtures/harness/README.md)） |
 | `lib/` | 候选解析、声明式沙箱准备链（[`lib/sandbox.ts`](lib/sandbox.ts)）与无状态 CLI 助手 |

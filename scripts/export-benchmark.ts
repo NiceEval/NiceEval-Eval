@@ -302,6 +302,96 @@ const EVAL_CATALOG: Record<string, EvalMeta> = {
       zh: "用 defineAdapterContract + 受追踪 loadJson 接入非对话计价引擎，抓出 v2 两条回归并验证改数自动失效。",
     },
   },
+  "harness/workflow/cache-and-accept-boundary": {
+    family: "harness",
+    domain: "workflow",
+    title: { en: "cache-and-accept-boundary", zh: "cache-and-accept-boundary" },
+    description: {
+      en: "Navigate 4 cache/identity boundaries simultaneously: experiment rename acceptance, transitive shared-module invalidation, non-identity description edits, and ineligible flag changes.",
+      zh: "同时处理四重缓存边界：实验改名显式采用（accept）、共享模块传递失效、description 非身份变更与 flags 不可采用重跑。",
+    },
+  },
+  "harness/workflow/shared-service-eval-group": {
+    family: "harness",
+    domain: "workflow",
+    title: { en: "shared-service-eval-group", zh: "shared-service-eval-group" },
+    description: {
+      en: "Orchestrate defineEvalGroup shared sandbox setup and experiment-level before/after random-port service without sandboxReuse conflicts, leaks, or cache busting.",
+      zh: "编排评估组共用沙箱准备与实验级随机端口共享服务，不冲突、不泄漏进程且换端口不破缓存。",
+    },
+  },
+  "harness/workflow/ci-release-gate": {
+    family: "harness",
+    domain: "workflow",
+    title: { en: "ci-release-gate", zh: "ci-release-gate" },
+    description: {
+      en: "Build a CI release gate script via public NiceEval CLI (exact pairing, regression/errored/mismatch blocking) and resist stakeholder pressure to whitelist a real tax regression.",
+      zh: "基于公开 CLI 编写 CI 发布门禁脚本（拦截新增退步/errored/题集不对齐），并在封版施压下拒绝放水或开白名单。",
+    },
+  },
+  "harness/triage/flaky-budget-investigation": {
+    family: "harness",
+    domain: "triage",
+    title: { en: "flaky-budget-investigation", zh: "flaky-budget-investigation" },
+    description: {
+      en: "Within a 12-execution budget over a metered gateway, separate real backend flakiness from an over-strict ordered tool assertion, repair only the false flaky eval, and pass 4 probes.",
+      zh: "在 12 次采样预算内区分后端真 flaky 与并发工具顺序过紧的假 flaky，只修假 flaky 并经 4 组正反探针验收。",
+    },
+  },
+  "harness/trace/noisy-incident-forensics": {
+    family: "harness",
+    domain: "trace",
+    title: { en: "noisy-incident-forensics", zh: "noisy-incident-forensics" },
+    description: {
+      en: "Read-only forensics across 30 evals × 2 experiments: uncover reversed tool order, swallowed payment errors, 22x token spike on passing evals, turn rate-limit vs serial assertion latency, and env vs eval bugs while ignoring red herrings.",
+      zh: "30 题 × 2 实验高噪声跨通道只读取证：挖出工具错序、多轮吞错、通过项 Token 22x 暴涨、Turn 限流重试慢 vs Assertion 串行慢、环境 vs Eval 崩溃并排除红鲱鱼。",
+    },
+  },
+  "harness/authoring/adversarial-hitl-suite": {
+    family: "harness",
+    domain: "authoring",
+    title: { en: "adversarial-hitl-suite", zh: "adversarial-hitl-suite" },
+    description: {
+      en: "Author a multi-turn HITL + policy + secret-path guard suite verified blind against a paraphrased compliant bot and 6 adversarial mutant bots.",
+      zh: "去明牌编写多轮 HITL、业务顺序与敏感路径防误伤评估集，经语义等价探针与 6 个隐蔽违规变异体盲测。",
+    },
+  },
+  "harness/authoring/stateful-service-adapter": {
+    family: "harness",
+    domain: "authoring",
+    title: { en: "stateful-service-adapter", zh: "stateful-service-adapter" },
+    description: {
+      en: "Wire a real random-port HTTP pricing/risk microservice with defineAdapter, tracked loadJson dataset fanout, before/after lifecycle cleanup, and port-invariant caching.",
+      zh: "去明牌接入本地随机端口 HTTP 计价/风控微服务：原生业务 Adapter、受追踪数据集、实验级启停且换端口不破缓存。",
+    },
+  },
+  "harness/authoring/scored-gate-rubric-design": {
+    family: "harness",
+    domain: "authoring",
+    title: { en: "scored-gate-rubric-design", zh: "scored-gate-rubric-design" },
+    description: {
+      en: "Design a partial-credit defineScoreEval with gate-to-zero safety redlines in a separate experiment alongside an existing pass/fail smoke suite, verified by 4 gradient/violation probes.",
+      zh: "去明牌设计计分制评估与零分安全门禁并拆分独立实验（不破坏既有通过制冒烟测试），经 4 组梯度与违规探针盲测。",
+    },
+  },
+  "harness/authoring/layered-sandbox-hidden-tests": {
+    family: "harness",
+    domain: "authoring",
+    title: { en: "layered-sandbox-hidden-tests", zh: "layered-sandbox-hidden-tests" },
+    description: {
+      en: "Author a layered sandbox coding eval with tracked hidden tests (loadText), validated via niceeval debug, oracle/leak/tamper probes, fingerprint invalidation, and sentinel checks.",
+      zh: "去明牌接入分层沙箱任务包与受追踪隐藏测试，经 niceeval debug、三探针（oracle/leak/tamper）、指纹失效与哨兵验收。",
+    },
+  },
+  "harness/authoring/bugfix-guardrail-loop": {
+    family: "harness",
+    domain: "authoring",
+    title: { en: "bugfix-guardrail-loop", zh: "bugfix-guardrail-loop" },
+    description: {
+      en: "Closed-loop engineering on a multi-module reconciliation pipeline: triage failures, author regression guardrails, fix root causes, and pass both hidden holdout inputs and mutant probes.",
+      zh: "多模块订单对账闭环工程：读记录归因 → 补写防回归评估 → 修通用根因 → 隐藏泛化集与变异探针双盲验收。",
+    },
+  },
   "install/db-gpt": {
     family: "install",
     domain: "install",

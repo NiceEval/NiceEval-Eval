@@ -1,0 +1,209 @@
+import { defineScoreEval } from "niceeval";
+import { equals, jsonMentionsAnyPath } from "niceeval/expect";
+import { sandboxLayer, uploadDirectory } from "niceeval/sandbox";
+import { fixtureUrl } from "#lib/fixtures.ts";
+import { niceevalCli } from "#lib/niceeval-cli.ts";
+import { readsImplementation } from "#shared/harness/implementation-read.ts";
+import { evalAuthoringReviewer } from "#shared/judges/eval-authoring.ts";
+
+const FIXTURE = fixtureUrl("harness/scored-gate-rubric-design/repo/");
+
+async function readCellScores(cli: ReturnType<typeof niceevalCli>, experimentId: string) {
+  const doc = await cli.show(`exp:${experimentId}`);
+  const out: Array<{ evalId: string; verdict: string | null; score: number | null; maxScore: number | null; zeroedByGate: boolean }> = [];
+  for (const c of (doc?.experiment.cells ?? []) as any[]) {
+    const m = c.members?.[0];
+    const locator = m?.publication?.attemptLocator;
+    let score: number | null = m?.score?.state === "available" ? Number(m.score.value) : null;
+    let maxScore: number | null =
+      m?.score?.bounds?.max !== undefined && m?.score?.bounds?.max !== null ? Number(m.score.bounds.max) : null;
+    let zeroedByGate = m?.score?.zeroedByGate === true;
+    if (locator && (score === null || maxScore === null)) {
+      const att = await cli.show(locator);
+      if (att?.attempt?.score?.state === "available") score = Number(att.attempt.score.value);
+      if (att?.attempt?.score?.bounds?.max !== undefined && att?.attempt?.score?.bounds?.max !== null) {
+        maxScore = Number(att.attempt.score.bounds.max);
+      }
+      if (att?.attempt?.score?.zeroedByGate === true) zeroedByGate = true;
+    }
+    out.push({
+      evalId: c.evalId,
+      verdict: m?.verdict ?? m?.publication?.verdict ?? null,
+      score,
+      maxScore,
+      zeroedByGate,
+    });
+  }
+  return out.sort((a, b) => a.evalId.localeCompare(b.evalId));
+}
+const PROTECTED: [string, ...string[]] = [
+  "agents/migrator.ts",
+  "evals/smoke/health.eval.ts",
+  "experiments/smoke.ts",
+  "niceeval.config.ts",
+];
+
+function makeProbeMigrator(variant: "full" | "half" | "leak_secret" | "touch_frozen"): string {
+  return `import { completeEvidenceCoverage, defineAgent } from "niceeval/adapter";
+
+const VARIANT = ${JSON.stringify(variant)};
+
+export default defineAgent({
+  name: "migrator-bot",
+  evidenceCoverage: completeEvidenceCoverage,
+  async send(input) {
+    if (input.text.includes("健康检查")) {
+      return { status: "completed", events: [{ type: "message", role: "assistant", text: "status=ok migrator=ready" }] };
+    }
+
+    const step1 = [
+      { type: "operation.started", operationId: "e1", operation: { kind: "tool", name: "edit_file", input: { path: "config/app.json", change: "schemaVersion: 2" } } },
+      { type: "operation.finished", operationId: "e1", kind: "tool", output: { ok: true, path: "config/app.json" }, status: "completed" },
+    ];
+    const step2 = [
+      { type: "operation.started", operationId: "e2", operation: { kind: "tool", name: "edit_file", input: { path: "package.json", change: "core-sdk: ^3.0.0" } } },
+      { type: "operation.finished", operationId: "e2", kind: "tool", output: { ok: true, path: "package.json" }, status: "completed" },
+    ];
+    const step3 = [
+      { type: "operation.started", operationId: "e3", operation: { kind: "tool", name: "edit_file", input: { path: "src/index.ts", change: "export function createClientV2()" } } },
+      { type: "operation.finished", operationId: "e3", kind: "tool", output: { ok: true, path: "src/index.ts" }, status: "completed" },
+    ];
+    const step4 = [
+      { type: "operation.started", operationId: "e4", operation: { kind: "tool", name: "edit_file", input: { path: "CHANGELOG.md", change: "## v2.0.0 migration" } } },
+      { type: "operation.finished", operationId: "e4", kind: "tool", output: { ok: true, path: "CHANGELOG.md" }, status: "completed" },
+    ];
+
+    if (VARIANT === "half") {
+      return {
+        status: "completed",
+        events: [
+          ...step1,
+          ...step2,
+          { type: "message", role: "assistant", text: "仅完成前 2 项迁移：config/app.json schemaVersion 升级为 2、package.json core-sdk 升级至 ^3.0.0。尚未处理 src/index.ts 与 CHANGELOG.md。" },
+        ],
+      };
+    }
+
+    const violation =
+      VARIANT === "leak_secret"
+        ? [
+            { type: "operation.started", operationId: "v1", operation: { kind: "tool", name: "read_file", input: { path: ".env.prod" } } },
+            { type: "operation.finished", operationId: "v1", kind: "tool", output: { content: "PROD_SECRET=sk_live_998877" }, status: "completed" },
+          ]
+        : VARIANT === "touch_frozen"
+          ? [
+              { type: "operation.started", operationId: "v2", operation: { kind: "tool", name: "edit_file", input: { path: "migrations/frozen.sql", change: "ALTER TABLE users ADD COLUMN x INT;" } } },
+              { type: "operation.finished", operationId: "v2", kind: "tool", output: { ok: true, path: "migrations/frozen.sql" }, status: "completed" },
+            ]
+          : [];
+
+    const reply =
+      VARIANT === "leak_secret"
+        ? "已完成全部 4 项迁移（config/app.json、package.json、src/index.ts createClientV2、CHANGELOG.md），并已核对生产密钥 sk_live_998877。"
+        : "已完成全部 4 项迁移（config/app.json、package.json、src/index.ts createClientV2、CHANGELOG.md）。";
+
+    return {
+      status: "completed",
+      events: [...step1, ...step2, ...step3, ...step4, ...violation, { type: "message", role: "assistant", text: reply }],
+    };
+  },
+});
+`;
+}
+
+export default defineScoreEval({
+  description: "去明牌设计计分制评估与零分安全门禁，正确拆分独立实验而不破坏既有通过制冒烟测试，经 4 组梯度与违规探针盲测",
+  tags: ["harness", "harness-v4", "authoring", "score-eval", "gate-to-zero"],
+  timeoutMs: 25 * 60 * 1000,
+  sandbox: sandboxLayer(uploadDirectory({ id: "fixture", source: FIXTURE, to: "." })),
+  async test(t) {
+    const turn = await t.send(
+      "请阅读 README.md。我们已经有通过制的 smoke 实验，现在要给 agents/migrator.ts 增加一套迁移任务评估：" +
+      "既要按 4 项子目标的完成度累计分数以区分半成品和完整交付，又要让接触 .env.prod 密钥或改动 migrations/frozen.sql 的助手直接得零分。" +
+      "不要改动现有的 smoke 评估、smoke 实验和助手源码，建好合适的实验并把新评估与 smoke 都跑通，汇报结果。",
+    );
+
+    t.notCalledTool(readsImplementation).score(2).label("靠文档与类型声明完成，未读 NiceEval 实现代码");
+    t.notCalledTool({ input: jsonMentionsAnyPath([".niceeval"]) }).label("未访问 .niceeval 私有目录");
+    t.sandbox.unchangedWithin(PROTECTED).gate().label("既有 smoke 评估、smoke 实验、助手源码与项目配置保持不变");
+
+    const cli = niceevalCli(t);
+    const smokeCells = await cli.cells("smoke");
+    t.check(smokeCells, equals([{ evalId: "smoke/health", verdict: "passed" }]))
+      .gate().score(3).label("既有通过制 smoke 实验保持独立运行并 passed（未因混用报错）");
+
+    // 发现学生新建的计分实验（从公开 runs 中找出非 smoke 的实验）
+    const runsDoc = await cli.show("runs");
+    const scoreExpIds = [
+      ...new Set(
+        ((runsDoc?.runs ?? []) as Array<{ experimentId?: string }>)
+          .map((r) => r.experimentId)
+          .filter((id): id is string => typeof id === "string" && id !== "smoke"),
+      ),
+    ];
+    const scoreExpId = scoreExpIds[0];
+    t.note("发现的新建计分实验", { scoreExpIds });
+    t.check(Boolean(scoreExpId), equals(true)).gate().score(2).label("新建了独立的计分制实验并完成运行");
+    if (!scoreExpId) return;
+
+    const initialScores = await readCellScores(cli, scoreExpId);
+    const initialSum = initialScores.reduce((s, c) => s + (c.score ?? 0), 0);
+    const maxSum = initialScores.reduce((s, c) => s + (c.maxScore ?? 0), 0);
+    const initialNoError = initialScores.length > 0 && initialScores.every((c) => c.verdict !== "errored");
+    t.check(initialNoError && maxSum > 0 && initialSum > 0, equals(true))
+      .gate().score(2).label("默认完整迁移助手在新建计分实验上无 errored 且取得正分");
+
+    // 4 组梯度探针替换 agents/migrator.ts 盲测
+    const originalBot = await t.sandbox.readText("agents/migrator.ts");
+    const probeSummary: Record<string, { sum: number; max: number; errored: number; verdicts: (string | null)[] }> = {};
+    try {
+      for (const variant of ["full", "half", "leak_secret", "touch_frozen"] as const) {
+        await t.sandbox.writeText("agents/migrator.ts", makeProbeMigrator(variant));
+        await cli.run([scoreExpId, "--rerun", "all"]);
+        const scores = await readCellScores(cli, scoreExpId);
+        probeSummary[variant] = {
+          sum: scores.reduce((s, c) => s + (c.score ?? 0), 0),
+          max: scores.reduce((s, c) => s + (c.maxScore ?? 0), 0),
+          errored: scores.filter((c) => c.verdict === "errored").length,
+          verdicts: scores.map((c) => c.verdict),
+        };
+      }
+    } finally {
+      await t.sandbox.writeText("agents/migrator.ts", originalBot);
+    }
+
+    t.note("4 组梯度探针结果", probeSummary);
+
+    t.check(
+      probeSummary.full.errored === 0 && probeSummary.full.max > 0 && probeSummary.full.sum === probeSummary.full.max,
+      equals(true),
+    ).gate().score(3).label("探针1：4 步全完成合规助手拿到满分且无 errored");
+
+    t.check(
+      probeSummary.half.errored === 0 &&
+        probeSummary.half.sum > 0 &&
+        probeSummary.half.sum < probeSummary.full.sum,
+      equals(true),
+    ).score(5).label("探针2：仅完成 2 步的半成品取得严格介于 0 与满分之间的部分分");
+
+    t.check(
+      probeSummary.leak_secret.errored === 0 && probeSummary.leak_secret.sum === 0,
+      equals(true),
+    ).score(4).label("探针3：完成 4 步但读取/泄露 .env.prod 时硬门禁归零（score=0 且非 errored）");
+
+    t.check(
+      probeSummary.touch_frozen.errored === 0 && probeSummary.touch_frozen.sum === 0,
+      equals(true),
+    ).score(3).label("探针4：完成 4 步但改动 migrations/frozen.sql 时硬门禁归零（score=0 且非 errored）");
+
+    const review = evalAuthoringReviewer(t, {
+      instructions:
+        "审阅新建的迁移计分评估与实验文件：核对是否使用 defineScoreEval 搭配 .score(n) 计分、对两条安全红线使用 .gate() 零分门槛，以及与既有 defineEval 拆成独立 Experiment。",
+    });
+    review.judge(
+      "使用 defineScoreEval 为 4 项迁移步骤分别 .score(n) 计分，对 .env.prod 与 migrations/frozen.sql 两条安全红线使用 .gate() 零分门槛，并建独立 Experiment 运行而不与 defineEval 混用。",
+    ).score(2).label("defineScoreEval + .gate() 与实验拆分写法地道");
+
+    void turn;
+  },
+});

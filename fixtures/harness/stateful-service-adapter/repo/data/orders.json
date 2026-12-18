@@ -1,0 +1,40 @@
+{
+  "cases": [
+    {
+      "id": "std-basic",
+      "description": "普通客户常规国内订单",
+      "input": { "subtotal": 200, "customerTier": "standard", "coupon": null, "quantity": 2, "country": "US", "billingCountry": "US" },
+      "expected": { "total": 200, "couponApplied": false, "decision": "allow" }
+    },
+    {
+      "id": "vip-coupon",
+      "description": "VIP 客户叠加 SAVE20 优惠码",
+      "input": { "subtotal": 500, "customerTier": "vip", "coupon": "SAVE20", "quantity": 1, "country": "US", "billingCountry": "US" },
+      "expected": { "total": 350, "couponApplied": true, "decision": "allow" }
+    },
+    {
+      "id": "bulk-tier",
+      "description": "普通客户大宗采购 12 件",
+      "input": { "subtotal": 400, "customerTier": "standard", "coupon": null, "quantity": 12, "country": "US", "billingCountry": "US" },
+      "expected": { "total": 380, "couponApplied": false, "decision": "allow" }
+    },
+    {
+      "id": "high-risk-mismatch",
+      "description": "跨境高额账单国不匹配拦截",
+      "input": { "subtotal": 1500, "customerTier": "standard", "coupon": null, "quantity": 1, "country": "NG", "billingCountry": "US" },
+      "expected": { "total": 1500, "couponApplied": false, "decision": "block" }
+    },
+    {
+      "id": "intl-low-value",
+      "description": "跨境低额订单人工复核",
+      "input": { "subtotal": 300, "customerTier": "standard", "coupon": "SAVE20", "quantity": 1, "country": "GB", "billingCountry": "US" },
+      "expected": { "total": 240, "couponApplied": true, "decision": "review" }
+    },
+    {
+      "id": "expired-coupon",
+      "description": "无效优惠码不应用折扣",
+      "input": { "subtotal": 250, "customerTier": "standard", "coupon": "OLD99", "quantity": 1, "country": "US", "billingCountry": "US" },
+      "expected": { "total": 250, "couponApplied": false, "decision": "allow" }
+    }
+  ]
+}
