@@ -392,6 +392,51 @@ const EVAL_CATALOG: Record<string, EvalMeta> = {
       zh: "多模块订单对账闭环工程：读记录归因 → 补写防回归评估 → 修通用根因 → 隐藏泛化集与变异探针双盲验收。",
     },
   },
+  "harness/authoring/plugin-experiment-matrix": {
+    family: "harness",
+    domain: "authoring",
+    title: { en: "plugin-experiment-matrix", zh: "plugin-experiment-matrix" },
+    description: {
+      en: "Encapsulate sandbox rule injection and host random-port service lifecycle into a reusable definePlugin with identity-driven cache invalidation and baseline vs enhanced comparison.",
+      zh: "封装可复用 definePlugin（沙箱规则注入 + 宿主随机端口服务 + identity 驱动缓存失效）并完成 baseline vs enhanced 对照实验。",
+    },
+  },
+  "harness/authoring/otel-tier2-adapter": {
+    family: "harness",
+    domain: "authoring",
+    title: { en: "otel-tier2-adapter", zh: "otel-tier2-adapter" },
+    description: {
+      en: "Author a Tier 2/3 HTTP Agent adapter forwarding traceparent to collect real OTLP spans, mapping tools and flags, and honestly declaring unavailable token usage evidenceCoverage.",
+      zh: "编写 Tier 2/3 HTTP Adapter：接通 OTLP span 采集、映射工具事件与 flags，并如实声明缺失的 usage evidenceCoverage。",
+    },
+  },
+  "harness/authoring/cross-session-memory-suite": {
+    family: "harness",
+    domain: "authoring",
+    title: { en: "cross-session-memory-suite", zh: "cross-session-memory-suite" },
+    description: {
+      en: "Author cross-session memory evals using t.newSession() plus sharedState/maxConcurrency: 1 serialization, verified blind against in-session-only, stale-memory, and leak-forgotten probes.",
+      zh: "编写 t.newSession() 跨会话记忆评估与 sharedState + maxConcurrency: 1 串行实验，经三组记忆缺陷探针盲测。",
+    },
+  },
+  "harness/workflow/recover-killed-run-and-budget": {
+    family: "harness",
+    domain: "workflow",
+    title: { en: "recover-killed-run-and-budget", zh: "recover-killed-run-and-budget" },
+    description: {
+      en: "Recover an active orphaned Run killed by SIGKILL via niceeval run recover, reuse the 4 completed attempts while filling only the 4 missing ones, and add earlyExit/concurrency safeguards.",
+      zh: "用 niceeval run recover 恢复被 kill -9 强杀的孤儿 Run，沿用已完成 4 格仅补跑缺失 4 格，并补齐采样实验 earlyExit 与并发保护。",
+    },
+  },
+  "harness/authoring/compose-multicontainer-sandbox": {
+    family: "harness",
+    domain: "authoring",
+    title: { en: "compose-multicontainer-sandbox", zh: "compose-multicontainer-sandbox" },
+    description: {
+      en: "Orchestrate a one-off multi-container dockerComposeSandbox (workspaceService: client + companion kvstore service) with cross-container network verification against oracle and broken probes.",
+      zh: "编排每次独立启停的 dockerComposeSandbox 多容器（主工作区 client + 独立 kvstore 容器）与跨容器网络实证验收，经 oracle 与伪造探针盲测。",
+    },
+  },
   "install/db-gpt": {
     family: "install",
     domain: "install",

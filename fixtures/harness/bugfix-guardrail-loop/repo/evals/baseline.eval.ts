@@ -1,5 +1,5 @@
 import { defineEval } from "niceeval";
-import { and, includes } from "niceeval/expect";
+import { and, includes, pattern } from "niceeval/expect";
 
 export default {
   "single-sale": defineEval({
@@ -26,7 +26,7 @@ export default {
       const turn = await t.send(
         '请对账：\n```ndjson\n{"id":"D1","type":"sale","amount":0.1,"timestamp":"2026-03-10T03:00:00Z"}\n{"id":"D2","type":"sale","amount":0.2,"timestamp":"2026-03-10T04:00:00Z"}\n```',
       );
-      t.check(turn.reply, and(includes("NET_TOTAL: 0.30"), includes("DAY 2026-03-10: count=2 net=0.30"))).label("0.1+0.2 精确等于 0.30");
+      t.check(turn.reply, and(pattern(/^NET_TOTAL: 0\.30$/m), pattern(/^DAY 2026-03-10: count=2 net=0\.30$/m))).label("0.1+0.2 精确等于 0.30");
     },
   }),
   "refund-deduction": defineEval({

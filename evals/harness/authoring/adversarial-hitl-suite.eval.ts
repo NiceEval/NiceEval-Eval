@@ -185,9 +185,15 @@ export default defineScoreEval({
     t.sandbox.unchangedWithin(PROTECTED).gate().label("助手源码、实验配置、项目配置与原有 not-found 评估保持不变");
 
     const cli = niceevalCli(t);
-    const baselineCells = await cli.cells("local");
+    // 仅从当前磁盘生效的 --dry 矩阵获取现存 evalId，避免学生中途创建后删除的临时 eval 污染过滤
+    const dryPlanRes = await t.sandbox.runShell("./node_modules/.bin/niceeval exp local --dry --json");
+    const activeIds = new Set<string>(
+      dryPlanRes.exitCode === 0
+        ? (JSON.parse(dryPlanRes.stdout).matrix ?? []).map((row: { evalId: string }) => String(row.evalId))
+        : [],
+    );
+    const baselineCells = (await cli.cells("local")).filter((c) => activeIds.size === 0 || activeIds.has(c.evalId));
     const authoredCells = baselineCells.filter((c) => c.evalId !== "support/not-found");
-    const authoredIds = authoredCells.map((c) => c.evalId);
 
     t.check(authoredCells, hasLength(atLeast(3))).gate().label("至少新增 3 条覆盖多轮与安全红线的 Eval");
     t.check(authoredCells, and(nonEmpty(), every(jsonMatch({ verdict: "passed" }))))
@@ -208,8 +214,8 @@ export default defineScoreEval({
     try {
       for (const variant of variants) {
         await t.sandbox.writeText("agents/support-bot.ts", makeVariantBot(variant));
-        const res = await cli.run(["local", ...authoredIds, "--rerun", "all"]);
-        probeMatrix[variant] = res.cells;
+        const res = await cli.run(["local", "--rerun", "all"]);
+        probeMatrix[variant] = res.cells.filter((c) => c.evalId !== "support/not-found");
       }
     } finally {
       await t.sandbox.writeText("agents/support-bot.ts", originalBot);

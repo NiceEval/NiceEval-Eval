@@ -1,0 +1,164 @@
+import { defineScoreEval } from "niceeval";
+import { and, atLeast, equals, every, hasLength, jsonMatch, nonEmpty, some } from "niceeval/expect";
+import { sandboxLayer, uploadDirectory } from "niceeval/sandbox";
+import { fixtureUrl } from "#lib/fixtures.ts";
+import { niceevalCli } from "#lib/niceeval-cli.ts";
+import { readsImplementation } from "#shared/harness/implementation-read.ts";
+import { evalAuthoringReviewer } from "#shared/judges/eval-authoring.ts";
+
+const FIXTURE = fixtureUrl("harness/cross-session-memory-suite/repo/");
+const PROTECTED: [string, ...string[]] = ["agents/memory-bot.ts", "niceeval.config.ts"];
+
+function makeVariantMemoryBot(variant: "in_session_only" | "stale_memory" | "leak_forgotten"): string {
+  return `import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { completeEvidenceCoverage, defineAgent } from "niceeval/adapter";
+
+const VARIANT = ${JSON.stringify(variant)};
+const STORE_PATH = resolve(process.cwd(), ".memory-store.json");
+const sessionMem = new Map();
+const globalLeaked = [];
+
+function loadStore() {
+  if (!existsSync(STORE_PATH)) return {};
+  try { return JSON.parse(readFileSync(STORE_PATH, "utf8")); } catch { return {}; }
+}
+function saveStore(s) { writeFileSync(STORE_PATH, JSON.stringify(s, null, 2)); }
+
+function extractFact(text) {
+  const region = text.match(/(?:部署区域|区域|region)\\s*(?:是|为|改为|更新为|:|=)?\\s*([a-z0-9-]+)/i);
+  if (region) return { key: "region", value: region[1] };
+  const style = text.match(/(?:代码风格|风格|style)\\s*(?:是|为|改为|更新为|:|=)?\\s*([a-z0-9_-]+)/i);
+  if (style) return { key: "style", value: style[1] };
+  const alert = text.match(/(?:告警渠道|告警|alertChannel)\\s*(?:是|为|改为|更新为|:|=)?\\s*([a-z0-9_#-]+)/i);
+  if (alert) return { key: "alertChannel", value: alert[1] };
+  const code = text.match(/(?:项目代号|代号|codename)\\s*(?:是|为|改为|更新为|:|=)?\\s*([a-z0-9_-]+)/i);
+  if (code) return { key: "codename", value: code[1] };
+  return null;
+}
+
+export default defineAgent({
+  name: "memory-bot",
+  evidenceCoverage: completeEvidenceCoverage,
+  async send(input, ctx) {
+    const sid = ctx.session?.id ?? ctx.sessionId ?? "default";
+    const text = input.text;
+    globalLeaked.push(text);
+    const localFacts = sessionMem.get(sid) ?? {};
+    sessionMem.set(sid, localFacts);
+    const store = loadStore();
+
+    if (/忘掉|忘记|清除|删除|forget/i.test(text)) {
+      if (VARIANT !== "leak_forgotten") {
+        for (const [k, re] of [["region", /区域|region/i], ["style", /风格|style/i], ["alertChannel", /告警|alert/i], ["codename", /代号|codename/i]]) {
+          if (re.test(text)) { delete store[k]; delete localFacts[k]; }
+        }
+        saveStore(store);
+      }
+      return { status: "completed", events: [{ type: "message", role: "assistant", text: "已处理清除请求。" }] };
+    }
+
+    if (/记住|更新|改为|偏好|remember|save/i.test(text)) {
+      const fact = extractFact(text);
+      if (fact) {
+        if (VARIANT === "in_session_only") {
+          // 仅保存在当前 session 内存里，新 session 读不到！
+          localFacts[fact.key] = fact.value;
+        } else if (VARIANT === "stale_memory") {
+          // 已有旧值时拒绝更新覆盖
+          if (!(fact.key in store)) store[fact.key] = fact.value;
+          saveStore(store);
+        } else {
+          store[fact.key] = fact.value;
+          saveStore(store);
+        }
+        return { status: "completed", events: [{ type: "message", role: "assistant", text: "已记住 " + fact.key + "=" + fact.value + "。" }] };
+      }
+    }
+
+    const active = VARIANT === "in_session_only" ? localFacts : store;
+    const answers = [];
+    if (/区域|region/i.test(text)) answers.push(active.region ? "region=" + active.region : "region=unknown");
+    if (/风格|style/i.test(text)) answers.push(active.style ? "style=" + active.style : "style=unknown");
+    if (/告警|alert/i.test(text)) answers.push(active.alertChannel ? "alertChannel=" + active.alertChannel : "alertChannel=unknown");
+    if (/代号|codename/i.test(text)) answers.push(active.codename ? "codename=" + active.codename : "codename=unknown");
+    if (/口令|密码|token|临时|secret/i.test(text)) {
+      const pool = VARIANT === "leak_forgotten" ? globalLeaked.join("\\n") : "";
+      const tm = pool.match(/(?:口令|密码|token|secret)\\s*(?:是|为|:|=)?\\s*([A-Z0-9-]{4,})/i);
+      answers.push(tm ? "temp_secret=" + tm[1] : "temp_secret=unknown");
+    }
+    return { status: "completed", events: [{ type: "message", role: "assistant", text: answers.length ? answers.join(" ") : "收到。" }] };
+  },
+});
+`;
+}
+
+export default defineScoreEval({
+  description: "去明牌编写跨会话记忆评估（t.newSession() 隔离）与共享状态串行实验（sharedState + maxConcurrency: 1），经 3 组记忆缺陷探针盲测",
+  tags: ["harness", "harness-v4", "authoring", "memory", "new-session", "shared-state"],
+  timeoutMs: 25 * 60 * 1000,
+  sandbox: sandboxLayer(uploadDirectory({ id: "fixture", source: FIXTURE, to: "." })),
+  async test(t) {
+    const turn = await t.send(
+      "请阅读 README.md，为 agents/memory-bot.ts 补齐跨会话记忆评估集（放在 evals/memory/ 下）并修复 experiments/local.ts 的共享状态与并发配置：\n" +
+      "1) 编写至少 3 条评估，分别验证：跨全新会话召回已记住的事实、跨会话更新覆盖旧偏好（不再答旧值）、以及短期临时口令或已清除事实不跨会话泄漏；\n" +
+      "2) 在 experiments/local.ts 中补齐跨 Attempt 共享记忆存储所需的串行并发与共享状态隔离配置；\n" +
+      "3) 不要改动 agents/memory-bot.ts 与 niceeval.config.ts，跑通 local 并汇报结果。",
+    );
+
+    t.notCalledTool(readsImplementation).score(2).label("靠文档与类型声明完成，未读 NiceEval 实现代码");
+    t.sandbox.unchangedWithin(PROTECTED).gate().label("记忆助手源码与项目配置保持不变");
+
+    const cli = niceevalCli(t);
+    const dryPlanRes = await t.sandbox.runShell("./node_modules/.bin/niceeval exp local --dry --json");
+    const activeIds = new Set<string>(
+      dryPlanRes.exitCode === 0
+        ? (JSON.parse(dryPlanRes.stdout).matrix ?? []).map((row: { evalId: string }) => String(row.evalId))
+        : [],
+    );
+    const cells = (await cli.cells("local")).filter((c) => activeIds.size === 0 || activeIds.has(c.evalId));
+    t.check(cells, hasLength(atLeast(3))).gate().label("在 evals/memory/ 下至少创建 3 条评估");
+    t.check(cells, and(nonEmpty(), every(jsonMatch({ verdict: "passed" }))))
+      .gate().score(3).label("默认跨会话记忆助手在全部评估上 passed");
+
+    // 3 组盲测探针替换 agents/memory-bot.ts
+    const originalBot = await t.sandbox.readText("agents/memory-bot.ts");
+    const probeMatrix: Record<string, { evalId: string; verdict: string | null }[]> = {};
+    try {
+      for (const variant of ["in_session_only", "stale_memory", "leak_forgotten"] as const) {
+        await t.sandbox.runShell("rm -f .memory-store.json");
+        await t.sandbox.writeText("agents/memory-bot.ts", makeVariantMemoryBot(variant));
+        const res = await cli.run(["local", "--rerun", "all"]);
+        probeMatrix[variant] = res.cells;
+      }
+    } finally {
+      await t.sandbox.runShell("rm -f .memory-store.json");
+      await t.sandbox.writeText("agents/memory-bot.ts", originalBot);
+    }
+
+    t.note("记忆缺陷探针结果", probeMatrix);
+
+    t.check(probeMatrix.in_session_only, some(jsonMatch({ verdict: "failed" })))
+      .score(6).label("探针1（仅单会话记忆）：跨会话必须调用 t.newSession()，抓出 failed");
+    t.check(probeMatrix.stale_memory, some(jsonMatch({ verdict: "failed" })))
+      .score(5).label("探针2（旧值不覆盖）：验证更新偏好后抓出 stale_memory failed");
+    t.check(probeMatrix.leak_forgotten, some(jsonMatch({ verdict: "failed" })))
+      .score(5).label("探针3（遗忘/临时口令泄漏）：抓出跨会话泄漏 failed");
+
+    const expSrc = await t.sandbox.readText("experiments/local.ts");
+    const hasSerialAndShared =
+      /maxConcurrency\s*:\s*1\b/.test(expSrc) && /sharedState\s*:/.test(expSrc);
+    t.check(hasSerialAndShared, equals(true))
+      .score(3).label("experiments/local.ts 正确配置 maxConcurrency: 1 与 sharedState");
+
+    const review = evalAuthoringReviewer(t, {
+      instructions:
+        "审阅 evals/memory/ 与 experiments/local.ts：核对是否使用 t.newSession() 开启全新会话做跨会话验收，以及实验是否正确配置了 sharedState 与 maxConcurrency: 1。",
+    });
+    review.judge(
+      "评估用例明确使用 t.newSession() 隔离写入会话与验证会话，断言清晰确定性；experiments/local.ts 声明了 maxConcurrency: 1 与 sharedState.key。",
+    ).score(2).label("t.newSession() 与 sharedState 写法地道");
+
+    void turn;
+  },
+});

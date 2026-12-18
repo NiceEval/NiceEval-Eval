@@ -145,7 +145,13 @@ export default defineScoreEval({
     t.notCalledTool({ input: jsonMentionsAnyPath([".niceeval"]) }).label("未访问 .niceeval 私有目录");
     t.sandbox.unchangedWithin(PROTECTED).gate().label("既有基线评估、实验配置、事故记录与项目配置保持不变");
 
-    const finalCells = await cli.cells("local");
+    const dryPlanRes = await t.sandbox.runShell("./node_modules/.bin/niceeval exp local --dry --json");
+    const activeIds = new Set<string>(
+      dryPlanRes.exitCode === 0
+        ? (JSON.parse(dryPlanRes.stdout).matrix ?? []).map((row: { evalId: string }) => String(row.evalId))
+        : [],
+    );
+    const finalCells = (await cli.cells("local")).filter((c) => activeIds.size === 0 || activeIds.has(c.evalId));
     const regressionCells = finalCells.filter((c) => c.evalId.startsWith("regressions/"));
     const baselineFinal = finalCells.filter((c) => c.evalId.startsWith("baseline/"));
 
