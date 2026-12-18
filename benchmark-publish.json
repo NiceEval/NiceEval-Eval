@@ -10,43 +10,43 @@
   },
   "runs": [
     {
-      "runId": "d2f78982-5acf-4f8d-bb12-b1ebcf74f0f3",
+      "runId": "1899a043-cb35-4498-b175-ac7a412493c6",
       "family": "harness",
       "label": {
-        "en": "Codex · gpt-6.3-astra (0.23.1-canary.168 · 27 evals)",
-        "zh": "Codex · gpt-6.3-astra（0.23.1-canary.168 · 27 题）"
+        "en": "Codex · gpt-6.3-astra (0.23.1-canary.168 · 17 evals)",
+        "zh": "Codex · gpt-6.3-astra（0.23.1-canary.168 · 17 题）"
       },
       "agent": "Codex CLI",
       "model": "gpt-6.3-astra",
       "reasoningEffort": "medium",
       "candidateVersion": "0.23.1-canary.168",
-      "tags": ["codex", "0.23.1-canary.168", "canary", "harness-v3"]
+      "tags": ["codex", "0.23.1-canary.168", "canary", "harness-v4"]
     },
     {
-      "runId": "ccfeeb81-3e1e-45e4-b4be-af77af5645c4",
+      "runId": "fe95716e-4ed4-4d72-a1ee-0ea01d37e5b1",
       "family": "harness",
       "label": {
-        "en": "Codex · gpt-6.3-astra (v0.23.0 · 27 evals)",
-        "zh": "Codex · gpt-6.3-astra（v0.23.0 · 27 题）"
+        "en": "Codex · gpt-6.3-astra (v0.23.0 · 17 evals)",
+        "zh": "Codex · gpt-6.3-astra（v0.23.0 · 17 题）"
       },
       "agent": "Codex CLI",
       "model": "gpt-6.3-astra",
       "reasoningEffort": "medium",
       "candidateVersion": "0.23.0",
-      "tags": ["codex", "0.23.0", "versions", "harness-v3"]
+      "tags": ["codex", "0.23.0", "versions", "harness-v4"]
     },
     {
-      "runId": "5404863a-73e2-4d98-9af2-461f7910debe",
+      "runId": "1797784f-ca6c-44f9-ae6b-97e023597063",
       "family": "harness",
       "label": {
-        "en": "Codex · gpt-6.3-astra (v0.21.0 · 27 evals)",
-        "zh": "Codex · gpt-6.3-astra（v0.21.0 · 27 题）"
+        "en": "Codex · gpt-6.3-astra (v0.21.0 · 17 evals)",
+        "zh": "Codex · gpt-6.3-astra（v0.21.0 · 17 题）"
       },
       "agent": "Codex CLI",
       "model": "gpt-6.3-astra",
       "reasoningEffort": "medium",
       "candidateVersion": "0.21.0",
-      "tags": ["codex", "0.21.0", "versions", "harness-v3"]
+      "tags": ["codex", "0.21.0", "versions", "harness-v4"]
     },
     {
       "runId": "bc6fa6b7-1e5a-4e84-b40a-ec8371e8b9d1",
