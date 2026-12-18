@@ -22,10 +22,8 @@ export default defineAgent({
     }
     return {
       status: "completed",
-      events: [
-        { type: "usage", inputTokens: 800, outputTokens: 80, requests: 1 },
-        { type: "message", role: "assistant", text: `batch_ok:${text}` },
-      ],
+      usage: { inputTokens: 800, outputTokens: 80 },
+      events: [{ type: "message", role: "assistant", text: `batch_ok:${text}` }],
     };
   },
 });
