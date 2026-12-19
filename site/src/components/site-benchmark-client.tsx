@@ -35,6 +35,18 @@ const PARETO_VIEW = {
   bottom: 334,
 } as const;
 
+const MODEL_FALLBACK_COLORS = ["#58a6ff", "#f0883e", "#a371f7", "#3ddc97", "#39c5cf", "#f778ba", "#e8b84a"] as const;
+
+function getModelColor(model: string, fallbackIndex: number): string {
+  const lower = model.toLowerCase();
+  if (lower.includes("claude")) return "#f0883e";
+  if (lower.includes("gemini")) return "#a371f7";
+  if (lower.includes("gpt") || lower.includes("codex") || lower.includes("o1") || lower.includes("o3")) return "#58a6ff";
+  if (lower.includes("deepseek")) return "#39c5cf";
+  if (lower.includes("qwen")) return "#f778ba";
+  return MODEL_FALLBACK_COLORS[fallbackIndex % MODEL_FALLBACK_COLORS.length]!;
+}
+
 function shortModelName(model: string): string {
   const slash = model.lastIndexOf("/");
   return slash >= 0 ? model.slice(slash + 1) : model;
@@ -118,6 +130,7 @@ export default function BenchmarkClient({
   const [taskFilter, setTaskFilter] = useState<TaskFilter>("all");
   const [search, setSearch] = useState("");
   const [hoveredRunId, setHoveredRunId] = useState<string | null>(null);
+  const [hoveredModel, setHoveredModel] = useState<string | null>(null);
   const [activeCell, setActiveCell] = useState<BenchmarkCell | null>(null);
 
   const availableVersions = useMemo(() => {
@@ -217,6 +230,7 @@ export default function BenchmarkClient({
         points: [],
         frontier: [],
         trajectories: [],
+        legend: [] as Array<{ model: string; shortName: string; agent: string; color: string; count: number }>,
         xTicks: [] as number[],
         yTicks: [] as number[],
         xStep: 1,
@@ -227,8 +241,22 @@ export default function BenchmarkClient({
       };
     }
 
+    const modelColorMap = new Map<string, string>();
+    const legend: Array<{ model: string; shortName: string; agent: string; color: string; count: number }> = [];
+    for (const run of valid) {
+      const existing = legend.find((e) => e.model === run.model);
+      if (existing) {
+        existing.count += 1;
+      } else {
+        const color = getModelColor(run.model, modelColorMap.size);
+        modelColorMap.set(run.model, color);
+        legend.push({ model: run.model, shortName: shortModelName(run.model), agent: run.agent, color, count: 1 });
+      }
+    }
+
     const rawPoints = valid.map((run) => ({
       run,
+      color: modelColorMap.get(run.model) ?? "#58a6ff",
       xVal: paretoAxis === "cost" ? (run.costUSD ?? 0) : getRunTotalTokens(run),
       ratio: run.score.ratio ?? 0,
       pct: (run.score.ratio ?? 0) * 100,
@@ -281,14 +309,15 @@ export default function BenchmarkClient({
       );
       const cx = toX(pt.xVal);
       const cy = toY(pt.pct);
-      const shortLabel = `${shortModelName(pt.run.model)} · ${shortVersionLabel(pt.run.candidateVersion)}`;
+      // Color encodes the model (shown in the legend below), so on-canvas labels stay ultra-clean with just the version.
+      const shortLabel = shortVersionLabel(pt.run.candidateVersion);
       return {
         ...pt,
         isFrontier,
         cx,
         cy,
         shortLabel,
-        box: { x: cx, y: cy, w: 0, h: 22 } as LabelBox,
+        box: { x: cx, y: cy, w: 0, h: 18 } as LabelBox,
         leader: { x: cx, y: cy },
       };
     });
@@ -298,27 +327,25 @@ export default function BenchmarkClient({
     const placedBoxes: LabelBox[] = [];
     const minBx = PARETO_VIEW.left + 8;
     const maxBx = PARETO_VIEW.right - 8;
-    const minBy = PARETO_VIEW.top + 6;
+    const minBy = PARETO_VIEW.top + 18;
     const maxBy = PARETO_VIEW.bottom - 6;
 
     for (const pt of order) {
-      const w = Math.max(92, Math.ceil(pt.shortLabel.length * 6.7) + 16);
-      const h = 22;
+      const w = Math.max(54, Math.ceil(pt.shortLabel.length * 6.8) + 12);
+      const h = 18;
       const candidates: Array<{ x: number; y: number }> = [
-        { x: pt.cx + 14, y: pt.cy - h - 8 }, // top-right
-        { x: pt.cx + 14, y: pt.cy + 10 }, // bottom-right
-        { x: pt.cx - w - 14, y: pt.cy - h - 8 }, // top-left
-        { x: pt.cx - w - 14, y: pt.cy + 10 }, // bottom-left
-        { x: pt.cx - w / 2, y: pt.cy - h - 14 }, // top-center
-        { x: pt.cx - w / 2, y: pt.cy + 14 }, // bottom-center
-        { x: pt.cx + 18, y: pt.cy - h / 2 }, // right
-        { x: pt.cx - w - 18, y: pt.cy - h / 2 }, // left
-        { x: pt.cx + 26, y: pt.cy - h - 34 }, // far top-right
-        { x: pt.cx - w - 26, y: pt.cy - h - 34 }, // far top-left
-        { x: pt.cx + 26, y: pt.cy + 34 }, // far bottom-right
-        { x: pt.cx - w - 26, y: pt.cy + 34 }, // far bottom-left
-        { x: pt.cx - w / 2, y: pt.cy - h - 46 }, // far top
-        { x: pt.cx - w / 2, y: pt.cy + 44 }, // far bottom
+        { x: pt.cx + 12, y: pt.cy - h / 2 }, // right
+        { x: pt.cx - w / 2, y: pt.cy - h - 10 }, // top-center
+        { x: pt.cx + 12, y: pt.cy - h - 6 }, // top-right
+        { x: pt.cx + 12, y: pt.cy + 8 }, // bottom-right
+        { x: pt.cx - w - 12, y: pt.cy - h / 2 }, // left
+        { x: pt.cx - w / 2, y: pt.cy + 12 }, // bottom-center
+        { x: pt.cx - w - 12, y: pt.cy - h - 6 }, // top-left
+        { x: pt.cx - w - 12, y: pt.cy + 8 }, // bottom-left
+        { x: pt.cx + 22, y: pt.cy - h - 24 }, // far top-right
+        { x: pt.cx - w - 22, y: pt.cy - h - 24 }, // far top-left
+        { x: pt.cx + 22, y: pt.cy + 24 }, // far bottom-right
+        { x: pt.cx - w - 22, y: pt.cy + 24 }, // far bottom-left
       ];
 
       let bestBox: LabelBox = {
@@ -378,7 +405,7 @@ export default function BenchmarkClient({
       }
     }
 
-    return { points: positioned, frontier, trajectories, xTicks, yTicks, xStep, xMin, xMax, yMin, yMax };
+    return { points: positioned, frontier, trajectories, legend, xTicks, yTicks, xStep, xMin, xMax, yMin, yMax };
   }, [familyRuns, paretoAxis]);
 
   const hoveredPoint = useMemo(
@@ -683,6 +710,15 @@ export default function BenchmarkClient({
                     </g>
                   );
                 })}
+                <text x={PARETO_VIEW.left + 8} y={PARETO_VIEW.top - 10} className="bench-pareto-corner-hint">
+                  {locale === "zh"
+                    ? paretoAxis === "cost"
+                      ? "↖ 更高分 · 更低成本"
+                      : "↖ 更高分 · 更少 Tokens"
+                    : paretoAxis === "cost"
+                      ? "↖ Higher score · Lower cost"
+                      : "↖ Higher score · Fewer tokens"}
+                </text>
                 <text
                   x={(PARETO_VIEW.left + PARETO_VIEW.right) / 2}
                   y={PARETO_VIEW.height - 14}
@@ -692,104 +728,230 @@ export default function BenchmarkClient({
                   {paretoAxis === "cost" ? bp.paretoAxisCost : bp.paretoAxisTokens}
                 </text>
 
-                {paretoData.trajectories.map((traj, idx) => (
-                  <polyline
-                    key={`traj-${idx}`}
-                    fill="none"
-                    stroke="var(--line-strong)"
-                    strokeWidth="1.25"
-                    strokeDasharray="3 4"
-                    points={traj.map((pt) => `${pt.cx},${pt.cy}`).join(" ")}
-                  />
-                ))}
-
-                {paretoData.frontier.length > 1 && (
-                  <polyline
-                    fill="none"
-                    stroke="var(--good)"
-                    strokeWidth="1.5"
-                    strokeOpacity="0.65"
-                    points={paretoData.frontier.map((pt) => `${pt.cx},${pt.cy}`).join(" ")}
-                  />
-                )}
-
-                {paretoData.points.map((pt) => {
-                  const isHovered = hoveredRunId === pt.run.runId;
+                {paretoData.trajectories.map((traj, idx) => {
+                  const model = traj[0]?.run.model;
+                  const dimmed = hoveredModel !== null && hoveredModel !== model;
                   return (
-                    <line
-                      key={`leader-${pt.run.runId}`}
-                      x1={pt.cx}
-                      y1={pt.cy}
-                      x2={pt.leader.x}
-                      y2={pt.leader.y}
-                      stroke={isHovered ? "var(--text)" : "var(--line-strong)"}
-                      strokeWidth="1"
+                    <polyline
+                      key={`traj-${idx}`}
+                      fill="none"
+                      stroke={traj[0]?.color ?? "var(--line-strong)"}
+                      strokeOpacity={dimmed ? 0.14 : 0.45}
+                      strokeWidth="1.5"
+                      strokeDasharray="3 4"
+                      points={traj.map((pt) => `${pt.cx},${pt.cy}`).join(" ")}
                     />
                   );
                 })}
 
+                {paretoData.frontier.length > 1 && (
+                  <polyline
+                    fill="none"
+                    stroke="var(--text)"
+                    strokeWidth="1.5"
+                    strokeOpacity={hoveredModel !== null ? 0.18 : 0.45}
+                    points={paretoData.frontier.map((pt) => `${pt.cx},${pt.cy}`).join(" ")}
+                  />
+                )}
+
+                {hoveredPoint && (
+                  <g className="bench-pareto-crosshair" aria-hidden="true">
+                    <line
+                      x1={PARETO_VIEW.left}
+                      y1={hoveredPoint.cy}
+                      x2={hoveredPoint.cx}
+                      y2={hoveredPoint.cy}
+                      stroke={hoveredPoint.color}
+                      strokeOpacity="0.35"
+                      strokeWidth="1"
+                      strokeDasharray="3 3"
+                    />
+                    <line
+                      x1={hoveredPoint.cx}
+                      y1={hoveredPoint.cy}
+                      x2={hoveredPoint.cx}
+                      y2={PARETO_VIEW.bottom}
+                      stroke={hoveredPoint.color}
+                      strokeOpacity="0.35"
+                      strokeWidth="1"
+                      strokeDasharray="3 3"
+                    />
+                  </g>
+                )}
+
                 {paretoData.points.map((pt) => {
                   const isHovered = hoveredRunId === pt.run.runId;
+                  const isModelSpotlit = hoveredModel === pt.run.model;
+                  const dimmed =
+                    (hoveredModel !== null && !isModelSpotlit) ||
+                    (hoveredRunId !== null && !isHovered && hoveredModel === null);
                   return (
                     <g
                       key={pt.run.runId}
                       className={`bench-scatter-pt ${pt.isFrontier ? "is-frontier" : ""} ${isHovered ? "is-hovered" : ""}`}
+                      style={{ opacity: dimmed ? 0.35 : 1 }}
                       onMouseEnter={() => setHoveredRunId(pt.run.runId)}
                       onMouseLeave={() => setHoveredRunId(null)}
                       onClick={() => openRunTasks(pt.run.runId)}
                     >
+                      {/* Invisible generous hit target for effortless hover */}
+                      <circle cx={pt.cx} cy={pt.cy} r={14} fill="transparent" />
+                      {pt.isFrontier && (
+                        <circle
+                          cx={pt.cx}
+                          cy={pt.cy}
+                          r={isHovered ? 11.5 : 9}
+                          fill="none"
+                          stroke={pt.color}
+                          strokeOpacity={isHovered ? 0.85 : 0.45}
+                          strokeWidth="1.25"
+                        />
+                      )}
                       <circle
                         cx={pt.cx}
                         cy={pt.cy}
-                        r={isHovered ? 7.5 : pt.isFrontier ? 5.5 : 4.5}
-                        fill={pt.isFrontier ? "var(--good)" : "var(--muted)"}
+                        r={isHovered ? 7 : pt.isFrontier ? 5.5 : 5}
+                        fill={pt.color}
                         stroke="var(--bg)"
                         strokeWidth="2"
                       />
-                      <rect
-                        x={pt.box.x}
-                        y={pt.box.y}
-                        width={pt.box.w}
-                        height={pt.box.h}
-                        className={`bench-pareto-tag-bg ${isHovered ? "is-hovered" : pt.isFrontier ? "is-frontier" : ""}`}
-                      />
-                      <text
-                        x={pt.box.x + pt.box.w / 2}
-                        y={pt.box.y + pt.box.h / 2 + 4}
-                        textAnchor="middle"
-                        className={`bench-pareto-label ${isHovered ? "is-hovered" : pt.isFrontier ? "is-frontier" : ""}`}
-                      >
-                        {pt.shortLabel}
-                      </text>
+                      {/* Show lightweight version tags only when spotlighting a model from the legend */}
+                      {isModelSpotlit && !isHovered && (
+                        <>
+                          {Math.hypot(pt.leader.x - pt.cx, pt.leader.y - pt.cy) > 18 && (
+                            <line
+                              x1={pt.cx}
+                              y1={pt.cy}
+                              x2={pt.leader.x}
+                              y2={pt.leader.y}
+                              stroke={pt.color}
+                              strokeOpacity="0.4"
+                              strokeWidth="1"
+                            />
+                          )}
+                          <text
+                            x={pt.box.x + pt.box.w / 2}
+                            y={pt.box.y + pt.box.h / 2 + 4}
+                            textAnchor="middle"
+                            className="bench-pareto-label is-hovered"
+                          >
+                            {pt.shortLabel}
+                          </text>
+                        </>
+                      )}
                     </g>
                   );
                 })}
+
+                {hoveredPoint &&
+                  (() => {
+                    const line1 = `${shortModelName(hoveredPoint.run.model)} · ${shortVersionLabel(hoveredPoint.run.candidateVersion)}`;
+                    const line2 = `${formatPct(hoveredPoint.ratio)} (${formatScore(hoveredPoint.run.score.earned)}/${formatScore(hoveredPoint.run.score.possible)}) · ${formatCost(hoveredPoint.run.costUSD)} · ${formatTokens(getRunTotalTokens(hoveredPoint.run))}`;
+                    const tipW = Math.max(line1.length * 7.0 + 34, line2.length * 6.3 + 22, 180);
+                    const tipH = 48;
+                    const preferRight = hoveredPoint.cx + 16 + tipW <= PARETO_VIEW.right - 6;
+                    const tipX = Math.max(
+                      PARETO_VIEW.left + 8,
+                      Math.min(
+                        preferRight ? hoveredPoint.cx + 16 : hoveredPoint.cx - tipW - 16,
+                        PARETO_VIEW.right - tipW - 8,
+                      ),
+                    );
+                    const preferAbove = hoveredPoint.cy - tipH - 12 >= PARETO_VIEW.top + 6;
+                    const tipY = Math.max(
+                      PARETO_VIEW.top + 6,
+                      Math.min(
+                        preferAbove ? hoveredPoint.cy - tipH - 12 : hoveredPoint.cy + 14,
+                        PARETO_VIEW.bottom - tipH - 6,
+                      ),
+                    );
+                    return (
+                      <g className="bench-pareto-tooltip" style={{ pointerEvents: "none" }}>
+                        <rect
+                          x={tipX}
+                          y={tipY}
+                          width={tipW}
+                          height={tipH}
+                          fill="var(--panel-2)"
+                          stroke={hoveredPoint.color}
+                          strokeWidth="1"
+                        />
+                        <circle cx={tipX + 13.5} cy={tipY + 14.5} r={3.5} fill={hoveredPoint.color} />
+                        <text x={tipX + 23} y={tipY + 18} className="bench-pareto-tip-title">
+                          {line1}
+                        </text>
+                        <text x={tipX + 10} y={tipY + 37} className="bench-pareto-tip-meta">
+                          {line2}
+                        </text>
+                      </g>
+                    );
+                  })()}
               </svg>
 
+              {/* Model color legend below the chart */}
+              <div className="bench-pareto-legend-bar" aria-label="Models">
+                <div className="bench-pareto-legend">
+                  {paretoData.legend.map((entry) => {
+                    const isSpotlit = hoveredModel === entry.model;
+                    const dimmed = hoveredModel !== null && !isSpotlit;
+                    return (
+                      <button
+                        type="button"
+                        key={entry.model}
+                        className={`bench-legend-item is-interactive ${isSpotlit ? "is-active" : ""}`}
+                        style={{ opacity: dimmed ? 0.35 : 1 }}
+                        onMouseEnter={() => setHoveredModel(entry.model)}
+                        onMouseLeave={() => setHoveredModel(null)}
+                        onFocus={() => setHoveredModel(entry.model)}
+                        onBlur={() => setHoveredModel(null)}
+                      >
+                        <span className="bench-legend-dot" style={{ background: entry.color }} aria-hidden="true" />
+                        <span className="bench-legend-name">{entry.shortName}</span>
+                        <span className="bench-legend-agent">{entry.agent}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="bench-pareto-key">
+                  {paretoData.frontier.length > 1 && (
+                    <span className="bench-legend-item">
+                      <span className="bench-legend-line" aria-hidden="true" />
+                      <span>{locale === "zh" ? "帕累托前沿" : "Pareto frontier"}</span>
+                    </span>
+                  )}
+                  {paretoData.trajectories.length > 0 && (
+                    <span className="bench-legend-item">
+                      <span className="bench-legend-dash" aria-hidden="true" />
+                      <span>{locale === "zh" ? "同模型版本线" : "Version trajectory"}</span>
+                    </span>
+                  )}
+                </div>
+              </div>
+
               <div className="bench-scatter-readout" aria-live="polite">
-                {hoveredPoint ? (
-                  <>
-                    <strong>
-                      {hoveredPoint.run.model} ({hoveredPoint.run.agent}) · v{hoveredPoint.run.candidateVersion}
-                    </strong>
-                    <span>
-                      {formatPct(hoveredPoint.ratio)} ({formatScore(hoveredPoint.run.score.earned)}/
-                      {formatScore(hoveredPoint.run.score.possible)}) · {formatCost(hoveredPoint.run.costUSD)} ·{" "}
-                      {formatTokens(getRunTotalTokens(hoveredPoint.run))}
-                    </span>
-                  </>
-                ) : activeRun ? (
-                  <>
-                    <strong>
-                      {activeRun.model} ({activeRun.agent}) · v{activeRun.candidateVersion}
-                    </strong>
-                    <span>
-                      {formatPct(activeRun.score.ratio)} ({formatScore(activeRun.score.earned)}/
-                      {formatScore(activeRun.score.possible)}) · {formatCost(activeRun.costUSD)} ·{" "}
-                      {formatTokens(getRunTotalTokens(activeRun))}
-                    </span>
-                  </>
-                ) : null}
+                {(() => {
+                  const pt =
+                    hoveredPoint ??
+                    (activeRun ? paretoData.points.find((p) => p.run.runId === activeRun.runId) : null) ??
+                    paretoData.points[0] ??
+                    null;
+                  if (!pt) return null;
+                  return (
+                    <>
+                      <strong className="bench-readout-model">
+                        <span className="bench-legend-dot" style={{ background: pt.color }} aria-hidden="true" />
+                        <span>
+                          {pt.run.model} ({pt.run.agent}) · v{pt.run.candidateVersion}
+                        </span>
+                      </strong>
+                      <span>
+                        {formatPct(pt.ratio)} ({formatScore(pt.run.score.earned)}/{formatScore(pt.run.score.possible)})
+                        {" · "}
+                        {formatCost(pt.run.costUSD)} · {formatTokens(getRunTotalTokens(pt.run))}
+                      </span>
+                    </>
+                  );
+                })()}
               </div>
             </div>
           </section>
