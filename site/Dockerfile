@@ -1,9 +1,9 @@
-FROM node:24-slim AS builder
+FROM node:26.15.1-slim AS builder
 
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
 
-RUN corepack enable && corepack prepare pnpm@11.12.0 --activate
+RUN npm install -g pnpm@11.12.0
 
 WORKDIR /app/site
 

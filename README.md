@@ -169,7 +169,7 @@ Harness 默认 medium 推理档位、关闭首过即停、全仓并发上限 10�
 
 ## 沙箱与边界
 
-- **沙箱隔离**：每条 Attempt 独立创建 Instabox `minimal`（`instabox-medium`，TTL 90 分钟，Node 24.22.2，Docker 数据目录在 `/data/docker`），准备步骤通过 Instabox BeforeCache 远端快照按层复用；本地默认失败挂起便于排障，后台运行加 `--no-pause`。
+- **沙箱隔离**：每条 Attempt 独立创建 Instabox `minimal`（`instabox-medium`，TTL 90 分钟，Node 26.15.1，Docker 数据目录在 `/data/docker`），准备步骤通过 Instabox BeforeCache 远端快照按层复用；本地默认失败挂起便于排障，后台运行加 `--no-pause`。
 - **目标应用凭据**：安装题目标应用凭据在缓存准备之后写入 `/opt/fixture-secrets/target-app.env`，随实例销毁；默认经 DeepSeek 中转使用 `deepseek-v4.1-flash`，LLM X 生图使用 `gpt-image-1`。
 - **评估边界**：
   - 始终评估已发布 npm 版本；不验证 NiceEval 核心实现本身，发现核心/CLI/文档缺口直接回到 `NiceEval` 仓库修复。

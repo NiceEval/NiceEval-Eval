@@ -1,7 +1,7 @@
 /**
  * Instabox 沙箱的准备步骤。每一步是一个 `.before()` action，按书写顺序执行，内容变了只重做这一步及之后；
  * 可缓存的步骤由 Instabox 远端快照复用。minimal 模板提供 Node 22、Python 3、git 与 curl；这里补齐
- * Docker/Compose、Python 工具、Node 24、pnpm 与锁定的 Codex CLI。Experiment 文件继续追加各族的准备步骤。
+ * Docker/Compose、Python 工具、Node 26.15.1、pnpm 与锁定的 Codex CLI。Experiment 文件继续追加各族的准备步骤。
  */
 
 import { codexAgent } from "niceeval/adapter";
@@ -32,10 +32,10 @@ const instaboxBase = instaboxSandbox({
   changeFrequency: changeFrequency.rare,
   script: new URL("../fixtures/sandbox/prepare-system.sh", import.meta.url),
 })).before(shell({
-  id: "node-24",
+  id: "node-26.15.1",
   user: "root",
   changeFrequency: changeFrequency.rare,
-  command: "rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack && curl -fsSL https://nodejs.org/dist/v24.22.2/node-v24.22.2-linux-x64.tar.xz | tar -xJf - -C /usr/local --strip-components=1",
+  command: "rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack && curl -fsSL https://nodejs.org/dist/v26.15.1/node-v26.15.1-linux-x64.tar.xz | tar -xJf - -C /usr/local --strip-components=1",
 })).before(shell({
   id: "pnpm-12-20-0",
   user: "root",
@@ -54,7 +54,7 @@ export const instabox = instaboxBase.before(shell({
   command: "set -eu; d=$(mktemp -d); curl -fsSL https://registry.npmjs.org/@openai/codex/-/codex-0.178.0-linux-x64.tgz -o \"$d/codex.tgz\"; echo \"ffc85ecfa99925ddfb8b5c35b15ea407ad3b0e6b  $d/codex.tgz\" | sha1sum -c -; rm -rf /usr/local/lib/codex; mkdir -p /usr/local/lib/codex; tar -xzf \"$d/codex.tgz\" -C /usr/local/lib/codex --strip-components=1; rm -rf \"$d\"; bin=/usr/local/lib/codex/vendor/x86_64-unknown-linux-musl/bin/codex; chmod +x \"$bin\"; ln -sfn \"$bin\" /usr/local/bin/codex; ln -sfn \"$bin\" /usr/local/bin/apply_patch; codex --version",
 }));
 
-/** Amp 实验专用 Instabox 基线：复用 minimal-system-tools / node-24 / pnpm 快照，预装锁定版本的原生 Amp CLI。 */
+/** Amp 实验专用 Instabox 基线：复用 minimal-system-tools / node-26.15.1 / pnpm 快照，预装锁定版本的原生 Amp CLI。 */
 export const instaboxAmp = instaboxBase.before(shell({
   id: `amp-cli-${AMP_CLI_VERSION}`,
   user: "root",
