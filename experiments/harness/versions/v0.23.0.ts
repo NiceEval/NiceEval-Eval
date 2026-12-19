@@ -20,7 +20,7 @@ export default defineExperiment({
   reasoningEffort: "medium",
   attempts: 1,
   earlyExit: false,
-  flags: { candidateVersion: version, harnessRubric: "v2" },
+  flags: { candidateVersion: version },
   diff: { ignore: [".niceeval/**"] },
   sandbox: instabox.before(
     harnessProject,
