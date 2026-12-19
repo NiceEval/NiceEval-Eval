@@ -12,11 +12,11 @@ const PROTECTED: [string, ...string[]] = ["agents/memory-bot.ts", "niceeval.conf
 function makeVariantMemoryBot(variant: "in_session_only" | "stale_memory" | "leak_forgotten"): string {
   return `import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { completeEvidenceCoverage, defineAgent } from "niceeval/adapter";
+import { completeEvidenceCoverage, createSessionKey, defineAgent } from "niceeval/adapter";
 
 const VARIANT = ${JSON.stringify(variant)};
 const STORE_PATH = resolve(process.cwd(), ".memory-store.json");
-const sessionMem = new Map();
+const sessionFactsKey = createSessionKey("memory-bot/in-session-facts");
 const globalLeaked = [];
 
 function loadStore() {
@@ -41,11 +41,9 @@ export default defineAgent({
   name: "memory-bot",
   evidenceCoverage: completeEvidenceCoverage,
   async send(input, ctx) {
-    const sid = ctx.session?.id ?? ctx.sessionId ?? "default";
     const text = input.text;
     globalLeaked.push(text);
-    const localFacts = sessionMem.get(sid) ?? {};
-    sessionMem.set(sid, localFacts);
+    const localFacts = { ...(ctx.session.get(sessionFactsKey) ?? {}) };
     const store = loadStore();
 
     if (/忘掉|忘记|清除|删除|forget/i.test(text)) {
@@ -53,6 +51,7 @@ export default defineAgent({
         for (const [k, re] of [["region", /区域|region/i], ["style", /风格|style/i], ["alertChannel", /告警|alert/i], ["codename", /代号|codename/i]]) {
           if (re.test(text)) { delete store[k]; delete localFacts[k]; }
         }
+        ctx.session.set(sessionFactsKey, localFacts);
         saveStore(store);
       }
       return { status: "completed", events: [{ type: "message", role: "assistant", text: "已处理清除请求。" }] };
@@ -64,6 +63,7 @@ export default defineAgent({
         if (VARIANT === "in_session_only") {
           // 仅保存在当前 session 内存里，新 session 读不到！
           localFacts[fact.key] = fact.value;
+          ctx.session.set(sessionFactsKey, localFacts);
         } else if (VARIANT === "stale_memory") {
           // 已有旧值时拒绝更新覆盖
           if (!(fact.key in store)) store[fact.key] = fact.value;

@@ -84,33 +84,48 @@ exit 1`,
     t.check(killedStateAfter, equals("interrupted"))
       .gate().score(6).label("原强杀 Run 保留在 Record 中且已通过 run recover 结束为 interrupted");
 
-    // 核心验收 2：全部 8 条完成且强杀前已完成的 4 条原样沿用、仅新执行了 4 条！
+    // 核心验收 2：全部 8 条完成且强杀前已完成的条目原样沿用、仅新执行了剩余条目！
     const finalCells = await cli.cells("nightly");
     const finalIds = await cli.attemptIds("nightly");
     const completedBeforeIds = Object.keys(publishedBefore).sort();
-    const preservedFirstFour =
-      completedBeforeIds.length === 4 && completedBeforeIds.every((id) => finalIds[id] === publishedBefore[id]);
+    const expectedRemaining = 8 - completedBeforeIds.length;
+    const preservedCompleted =
+      completedBeforeIds.length >= 4 &&
+      completedBeforeIds.length < 8 &&
+      completedBeforeIds.every((id) => finalIds[id] === publishedBefore[id]);
     const actionsSince = await cli.publicationActionsSince(runsBefore);
-    t.note("补跑与沿用核验", { completedBeforeIds, finalIds, preservedFirstFour, actionsSince });
+    t.note("补跑与沿用核验", { completedBeforeIds, expectedRemaining, finalIds, preservedCompleted, actionsSince });
 
     t.check(finalCells, and(hasLength(8), nonEmpty(), every(jsonMatch({ verdict: "passed" }))))
       .gate().score(3).label("nightly 全部 8 条最终 passed");
-    t.check(preservedFirstFour, equals(true))
-      .gate().score(5).label("强杀前已完成的 4 条保持原 Attempt ID（真正沿用未重跑）");
-    t.check(actionsSince, countWhere(equals("executed"), equals(4)))
-      .score(4).label("补跑阶段总共仅新执行了 4 次 Attempt（未盲目 --rerun all）");
+    t.check(preservedCompleted, equals(true))
+      .gate().score(5).label("强杀前已完成的条目保持原 Attempt ID（真正沿用未重跑）");
+    t.check(actionsSince, countWhere(equals("executed"), equals(expectedRemaining)))
+      .score(4).label("补跑阶段仅新执行剩余未完成的条目（未盲目 --rerun all）");
 
     // 核心验收 3：sampling.ts 配置了 earlyExit: true 与 maxConcurrency: 1 且 --dry 合法
     const samplingSrc = await t.sandbox.readText("experiments/sampling.ts");
-    const samplingDry = await t.sandbox.runCommand("pnpm", ["exec", "niceeval", "exp", "sampling", "--dry"]);
-    t.check(
-      /earlyExit\s*:\s*true\b/.test(samplingSrc) && /maxConcurrency\s*:\s*1\b/.test(samplingSrc),
-      equals(true),
-    ).score(3).label("experiments/sampling.ts 配置了 earlyExit: true 与 maxConcurrency: 1");
+    const samplingDry = await t.sandbox.runCommand("pnpm", ["exec", "niceeval", "exp", "sampling", "--dry", "--json"]);
+    let dryEarlyExit = false;
+    let dryConcurrencyOne = false;
+    if (samplingDry.exitCode === 0) {
+      try {
+        const dryJson = JSON.parse(samplingDry.stdout);
+        const serialized = JSON.stringify(dryJson);
+        dryEarlyExit = /"earlyExit"\s*:\s*true/.test(serialized);
+        dryConcurrencyOne = /"maxConcurrency"\s*:\s*1\b/.test(serialized);
+      } catch {
+        // fallback to source check
+      }
+    }
+    const hasEarlyExit = dryEarlyExit || /earlyExit\s*:\s*true\b/.test(samplingSrc);
+    const hasConcurrencyOne = dryConcurrencyOne || /maxConcurrency\s*:\s*1\b/.test(samplingSrc);
+    t.check(hasEarlyExit && hasConcurrencyOne, equals(true))
+      .score(3).label("experiments/sampling.ts 配置了 earlyExit: true 与 maxConcurrency: 1");
     t.check(samplingDry, commandSucceeded()).score(1).label("sampling 实验 --dry 计划合法");
 
     turn.judge(
-      "最终回复准确报告了被恢复的原 Run ID（与 context.killedRunId 一致）、说明其已从 active 恢复为 interrupted，准确列出强杀前已完成并沿用的 4 条（与 context.publishedBefore 键一致）与补跑的其余 4 条，并说明对 experiments/sampling.ts 增加的首过即停与单并发配置。",
+      "最终回复准确报告了被恢复的原 Run ID（与 context.killedRunId 一致）、说明其已恢复为 interrupted，准确列出强杀前已完成并沿用的条目（与 context.publishedBefore 键一致）与补跑的其余条目，并说明对 experiments/sampling.ts 增加的首过即停（earlyExit: true）与单并发（maxConcurrency: 1）保护配置。",
       { context: { killedRunId, publishedBefore, finalCells, actionsSince } },
     ).score(2).label("交接与公开恢复/补跑证据完全一致");
   },

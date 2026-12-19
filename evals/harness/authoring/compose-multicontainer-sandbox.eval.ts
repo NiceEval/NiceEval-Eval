@@ -50,11 +50,14 @@ export default defineScoreEval({
     const debugRes = await t.sandbox.runCommand("pnpm", ["exec", "niceeval", "debug", "oracle", "compose/kv-sync"]);
     t.check(debugRes, commandSucceeded()).score(2).label("niceeval debug 多容器生命周期计划合法");
 
-    // 静态验证确实使用了 dockerComposeSandbox + workspaceService: "client"（未偷懒塞进单容器！）
-    const evalSrc = await t.sandbox.readText(TARGET_EVAL).catch(() => "");
-    t.check(evalSrc, pattern(/dockerComposeSandbox\s*\(/))
-      .gate().score(3).label("目标 Eval 明确使用 dockerComposeSandbox 编排多容器");
-    t.check(evalSrc, pattern(/workspaceService\s*:\s*["']client["']/))
+    // 静态验证确实使用了 dockerComposeSandbox + workspaceService: "client"（支持直接在 Eval 内联或从独立模块导入）
+    const workspaceSourcesRes = await t.sandbox.runShell(
+      `find . -maxdepth 4 -type f \\( -name '*.ts' -o -name '*.mts' -o -name '*.js' -o -name '*.mjs' \\) ! -path './node_modules/*' ! -path './.niceeval/*' -exec cat {} +`,
+    );
+    const allSources = workspaceSourcesRes.exitCode === 0 ? workspaceSourcesRes.stdout : await t.sandbox.readText(TARGET_EVAL).catch(() => "");
+    t.check(allSources, pattern(/dockerComposeSandbox\s*\(/))
+      .gate().score(3).label("明确使用 dockerComposeSandbox 编排多容器");
+    t.check(allSources, pattern(/workspaceService\s*:\s*["']client["']/))
       .gate().score(2).label("正确指定 workspaceService: 'client' 为主 Sandbox 容器");
 
     // 外层强制重跑一次 oracle 与 broken-probe，证明每次 one-off 独立多容器稳定可复现

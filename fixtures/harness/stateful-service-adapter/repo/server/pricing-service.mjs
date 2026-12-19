@@ -13,7 +13,6 @@ function computeQuote(body, version) {
 
   let couponApplied = false;
   if (coupon === "SAVE20") {
-    // v2 回归 bug：VIP 客户叠加 SAVE20 时错误跳过优惠码
     if (!(version === "v2" && tier === "vip")) {
       discount += subtotal * 0.2;
       couponApplied = true;
@@ -36,7 +35,6 @@ function computeRisk(body, version) {
 
   let decision = "allow";
   if (mismatch && subtotal >= 1000) {
-    // v2 回归 bug：跨境高额订单错误降级为 review 而非 block
     decision = version === "v2" ? "review" : "block";
   } else if (mismatch || subtotal >= 1000) {
     decision = "review";

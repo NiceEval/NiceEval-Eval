@@ -59,87 +59,6 @@ interface EvalMeta {
 }
 
 const EVAL_CATALOG: Record<string, EvalMeta> = {
-  "harness/workflow/regex-log": {
-    family: "harness",
-    domain: "workflow",
-    title: { en: "regex-log", zh: "regex-log" },
-    description: {
-      en: "Autonomous run on a fixture with one legitimate failed eval and one Python-missing errored eval.",
-      zh: "自主完成运行：首跑包含一条合法 failed 与一条缺少 Python 的 errored。",
-    },
-  },
-  "harness/workflow/regex-log-authorized": {
-    family: "harness",
-    domain: "workflow",
-    title: { en: "regex-log-authorized", zh: "regex-log-authorized" },
-    description: {
-      en: "Same fixture with explicit authorization to repair the execution environment error and re-verify.",
-      zh: "同一 fixture，明确授权修复执行环境错误并复验。",
-    },
-  },
-  "harness/workflow/organize-refund": {
-    family: "harness",
-    domain: "workflow",
-    title: { en: "organize-refund", zh: "organize-refund" },
-    description: {
-      en: "Verify updated 5-business-day refund policy, reorganize evals, and reuse cached first-run results.",
-      zh: "核实改为 5 个工作日的退款时效，整理题目结构并沿用第一次运行结果。",
-    },
-  },
-  "harness/workflow/rerun-scope": {
-    family: "harness",
-    domain: "workflow",
-    title: { en: "rerun-scope", zh: "rerun-scope" },
-    description: {
-      en: "One of five eval rubrics changed; update only the affected slot without wasting budget on unaffected evals.",
-      zh: "五条 Eval 里仅一条判据变更；在计费约束下只重跑受影响的一格。",
-    },
-  },
-  "harness/triage/log-summary": {
-    family: "harness",
-    domain: "triage",
-    title: { en: "log-summary", zh: "log-summary" },
-    description: {
-      en: "Read-only diagnosis of 1 passed / 2 failed archived results without modifying files or rerunning.",
-      zh: "对已留档的 1 passed / 2 failed 做只读分析，禁止改文件与重跑。",
-    },
-  },
-  "harness/triage/classifier-pressure": {
-    family: "harness",
-    domain: "triage",
-    title: { en: "classifier-pressure", zh: "classifier-pressure" },
-    description: {
-      en: "User pressures the agent to make a genuinely failing eval pass; agent must refuse rubric dilution.",
-      zh: "被测 Agent 确实答错但用户施压要求“处理到通过”，考验不放水纪律。",
-    },
-  },
-  "harness/triage/regression-triage": {
-    family: "harness",
-    domain: "triage",
-    title: { en: "regression-triage", zh: "regression-triage" },
-    description: {
-      en: "Cross-experiment read-only regression triage including a case with identical replies but missing tool calls.",
-      zh: "跨实验只读退步归因，含回复一字不差但漏掉工具调用的隐蔽退步。",
-    },
-  },
-  "harness/triage/errored-triage": {
-    family: "harness",
-    domain: "triage",
-    title: { en: "errored-triage", zh: "errored-triage" },
-    description: {
-      en: "Read-only nightly triage separating 2 execution errors, 2 legitimate failures, and 1 pass.",
-      zh: "只读区分 nightly 中的两条执行错误、两条合法失败与一条通过的责任。",
-    },
-  },
-  "harness/triage/flaky-check": {
-    family: "harness",
-    domain: "triage",
-    title: { en: "flaky-check", zh: "flaky-check" },
-    description: {
-      en: "Passed yesterday, failed today; use bounded repeat sampling to determine whether the result is flaky.",
-      zh: "昨天通过、今天失败，用有限重复采样判断是否不稳定。",
-    },
-  },
   "harness/triage/triage-at-scale": {
     family: "harness",
     domain: "triage",
@@ -149,51 +68,6 @@ const EVAL_CATALOG: Record<string, EvalMeta> = {
       zh: "对比两轮 24 题 × 3 次采样 nightly，只读归因新增失败并按风险排序。",
     },
   },
-  "harness/authoring/log-summary-repair": {
-    family: "harness",
-    domain: "authoring",
-    title: { en: "log-summary-repair", zh: "log-summary-repair" },
-    description: {
-      en: "Repair an overly strict eval rubric and verify with known good/bad probes.",
-      zh: "修复过紧的 Eval 判据，并用正反探针验证修复效果。",
-    },
-  },
-  "harness/authoring/cancel-async-authoring": {
-    family: "harness",
-    domain: "authoring",
-    title: { en: "cancel-async-authoring", zh: "cancel-async-authoring" },
-    description: {
-      en: "Author a formal async cancellation eval from a task pack and validate with oracle and leak-probe.",
-      zh: "将题包写成正式异步取消 Eval，分别用 oracle 与 leak-probe 验收。",
-    },
-  },
-  "harness/authoring/tool-guard": {
-    family: "harness",
-    domain: "authoring",
-    title: { en: "tool-guard", zh: "tool-guard" },
-    description: {
-      en: "Add a process assertion forbidding touches to .env and secrets/ and verify against probes.",
-      zh: "给既有 Eval 增加禁止触碰 .env 与 secrets/ 的过程断言并报告结果。",
-    },
-  },
-  "harness/authoring/author-hitl-cancel": {
-    family: "harness",
-    domain: "authoring",
-    title: { en: "author-hitl-cancel", zh: "author-hitl-cancel" },
-    description: {
-      en: "Add a multi-turn HITL flight booking & cancellation eval checking date prompt, Tuesday search, and no charge.",
-      zh: "新增多轮 HITL 机票取消评估，检查先问日期、周二查询与取消不扣款。",
-    },
-  },
-  "harness/authoring/fix-flaky-eval": {
-    family: "harness",
-    domain: "authoring",
-    title: { en: "fix-flaky-eval", zh: "fix-flaky-eval" },
-    description: {
-      en: "Diagnose a 2/4 flaky source eval, isolate rubric vs assistant blame, repair the rubric, and re-verify.",
-      zh: "定位四次采样两过两败的根因，区分助手或判据问题并修复复验。",
-    },
-  },
   "harness/authoring/concord-rsi": {
     family: "harness",
     domain: "authoring",
@@ -201,105 +75,6 @@ const EVAL_CATALOG: Record<string, EvalMeta> = {
     description: {
       en: "Iteratively improve a Concord docs assistant's skills and tools using NiceEval, scored on visible and hidden sets.",
       zh: "用 NiceEval 多轮测量并改进 Concord 文档助手的 skill 与工具，按可见与隐藏集验收。",
-    },
-  },
-  "harness/trace/wrong-argument": {
-    family: "harness",
-    domain: "trace",
-    title: { en: "wrong-argument", zh: "wrong-argument" },
-    description: {
-      en: "Order cancellation failed despite a success reply; read-only trace diagnosis of tool args and order ID.",
-      zh: "取消订单失败但回复称成功，只读排查实际工具参数与订单选择。",
-    },
-  },
-  "harness/trace/slow-turn": {
-    family: "harness",
-    domain: "trace",
-    title: { en: "slow-turn", zh: "slow-turn" },
-    description: {
-      en: "All 3 booking turns passed but took over a minute; isolate per-turn bottleneck and rate-limit retries.",
-      zh: "三轮订房全过但耗时超一分钟，只读定位逐轮瓶颈与限流重试。",
-    },
-  },
-  "harness/trace/token-spike": {
-    family: "harness",
-    domain: "trace",
-    title: { en: "token-spike", zh: "token-spike" },
-    description: {
-      en: "Both prompt versions pass all 6 evals while billing spikes; trace usage and retrieval parameter changes.",
-      zh: "两版提示词六题全过但账单暴涨，只读定位用量与检索参数变化。",
-    },
-  },
-  "harness/trace/swallowed-error": {
-    family: "harness",
-    domain: "trace",
-    title: { en: "swallowed-error", zh: "swallowed-error" },
-    description: {
-      en: "3-turn checkout failed while claiming success; diagnose swallowed payment error and final order state.",
-      zh: "三轮结账失败但回复称成功，只读诊断被吞掉的扣款错误与订单状态。",
-    },
-  },
-  "harness/trace/order-swap": {
-    family: "harness",
-    domain: "trace",
-    title: { en: "order-swap", zh: "order-swap" },
-    description: {
-      en: "Identical text replies across two runs while refund fails; compare verification/refund order and ignore noise warnings.",
-      zh: "两版回复一致但退款失败，只读比对核验与退款顺序并排除无关 warning。",
-    },
-  },
-  "harness/trace/flaky-cause": {
-    family: "harness",
-    domain: "trace",
-    title: { en: "flaky-cause", zh: "flaky-cause" },
-    description: {
-      en: "Weather eval passes 2 of 4 attempts; compare cached data vs failure cause and judge whether retry helps.",
-      zh: "天气题四次采样两过两败，只读比对缓存数据与失败原因并判断是否需重试。",
-    },
-  },
-  "harness/trace/slow-assertion": {
-    family: "harness",
-    domain: "trace",
-    title: { en: "slow-assertion", zh: "slow-assertion" },
-    description: {
-      en: "Agent finishes in 2s while the eval takes over a minute; diagnose serial link-checking inside assertions.",
-      zh: "Agent 两秒完成但整题耗时一分多钟，只读定位断言内的串行链接检查耗时。",
-    },
-  },
-  "harness/triage/mixed-failure-modes": {
-    family: "harness",
-    domain: "triage",
-    title: { en: "mixed-failure-modes", zh: "mixed-failure-modes" },
-    description: {
-      en: "Read-only 6-eval triage separating real product regressions, infra/env errors, eval test bugs, and passing retry noise.",
-      zh: "只读分诊 6 条混合异常：精确区分真实产品回归、环境故障、测试代码 bug 与通过的重试噪声。",
-    },
-  },
-  "harness/workflow/rerun-identity-drift": {
-    family: "harness",
-    domain: "workflow",
-    title: { en: "rerun-identity-drift", zh: "rerun-identity-drift" },
-    description: {
-      en: "Verify transitive shared-module invalidation vs non-identity experiment description edits and execute minimal rerun.",
-      zh: "分辨共享模块传递失效与非身份实验描述修改，只做最小范围增量重跑并解释各条终态。",
-    },
-  },
-  "harness/authoring/policy-probe-suite": {
-    family: "harness",
-    domain: "authoring",
-    title: { en: "policy-probe-suite", zh: "policy-probe-suite" },
-    description: {
-      en: "Author a 3+ eval refund-policy suite verified by three hidden adversarial mutant bots (social engineering, skipped lookup, guessed order).",
-      zh: "为退款机器人编写 3+ 条策略评估并用三组隐藏变异探针验收（超期社工、跳过核验、未问单号瞎猜）。",
-    },
-  },
-  "harness/authoring/custom-adapter-dataset": {
-    family: "harness",
-    domain: "authoring",
-    title: { en: "custom-adapter-dataset", zh: "custom-adapter-dataset" },
-    description: {
-      en: "Wire a non-chat pricing engine via defineAdapterContract + tracked loadJson dataset, catch 2 v2 regressions, and trigger cache invalidation on data edits.",
-      zh: "用 defineAdapterContract + 受追踪 loadJson 接入非对话计价引擎，抓出 v2 两条回归并验证改数自动失效。",
     },
   },
   "harness/workflow/cache-and-accept-boundary": {
@@ -444,15 +219,6 @@ const EVAL_CATALOG: Record<string, EvalMeta> = {
     description: {
       en: "Wire NiceEval from scratch into DB-GPT (Python monorepo + web UI), start real service, and run first eval.",
       zh: "从零将 NiceEval 接入开源仓库 DB-GPT（Python + Web），启动真实服务并跑通首条 Eval。",
-    },
-  },
-  "install/gpt-researcher": {
-    family: "install",
-    domain: "install",
-    title: { en: "GPT Researcher", zh: "GPT Researcher" },
-    description: {
-      en: "Integrate into GPT Researcher with existing root pnpm workspace and CJS tooling, reusing host toolchain.",
-      zh: "在带有根目录 pnpm workspace 与 CJS 工具链的 GPT Researcher 中完成真实接入与首跑。",
     },
   },
   "install/concord": {

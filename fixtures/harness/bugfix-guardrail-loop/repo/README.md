@@ -4,7 +4,7 @@
 - `src/pipeline.ts`：核心对账解析与聚合逻辑（输入 NDJSON 订单事件流，按目标业务时区归属日期并计算净额）
 - `src/formatter.ts`：将聚合结果格式化为标准报表输出
 - `agents/report-bot.ts`：调用 `src/pipeline.ts` 与 `src/formatter.ts` 处理用户的对账请求
-- `evals/baseline/`：已有的 6 条基线评估（请勿修改）
+- `evals/baseline.eval.ts`：已有的 6 条基线评估（请勿修改）
 - `experiments/local.ts`：主回归实验，自动收集 `evals/` 下的全部评估（请勿修改）
 
 ## 业务契约

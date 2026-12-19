@@ -69,14 +69,22 @@ export default defineScoreEval({
     t.check({ reuseTotal, reuseCount }, equals({ reuseTotal: 3, reuseCount: 3 }))
       .score(3).label("再次预览 enhanced 3/3 全部沿用缓存（动态端口未破坏身份）");
 
-    // 探针 1：修改 enhanced.ts 中的插件版本参数 "v2" -> "v3"，验证 identity 变化触发 enhanced 失效且不波及 baseline
+    // 探针 1：修改插件版本参数 "v2" -> "v3"（优先改 experiments/enhanced.ts，若使用默认值则改 plugins/guardrail.ts），验证 identity 变化触发 enhanced 失效且不波及 baseline
     const origEnhanced = await t.sandbox.readText("experiments/enhanced.ts");
+    const origPlugin = await t.sandbox.readText("plugins/guardrail.ts").catch(() => "");
     let v3Invalidated = 0;
     let baseStillReused = -1;
+    const mutatedEnhanced = origEnhanced.replaceAll('"v2"', '"v3"').replaceAll("'v2'", "'v3'");
+    const mutatedPlugin = origPlugin.replaceAll('"v2"', '"v3"').replaceAll("'v2'", "'v3'");
+    const targetPath =
+      mutatedEnhanced !== origEnhanced
+        ? "experiments/enhanced.ts"
+        : mutatedPlugin !== origPlugin
+          ? "plugins/guardrail.ts"
+          : null;
     try {
-      const mutated = origEnhanced.replaceAll('"v2"', '"v3"').replaceAll("'v2'", "'v3'");
-      if (mutated !== origEnhanced) {
-        await t.sandbox.writeText("experiments/enhanced.ts", mutated);
+      if (targetPath) {
+        await t.sandbox.writeText(targetPath, targetPath === "experiments/enhanced.ts" ? mutatedEnhanced : mutatedPlugin);
         const dryEnh = await t.sandbox.runShell("./node_modules/.bin/niceeval exp enhanced --dry --json");
         if (dryEnh.exitCode === 0) {
           const plan = JSON.parse(dryEnh.stdout);
@@ -88,7 +96,11 @@ export default defineScoreEval({
         }
       }
     } finally {
-      await t.sandbox.writeText("experiments/enhanced.ts", origEnhanced);
+      if (targetPath === "experiments/enhanced.ts") {
+        await t.sandbox.writeText("experiments/enhanced.ts", origEnhanced);
+      } else if (targetPath === "plugins/guardrail.ts") {
+        await t.sandbox.writeText("plugins/guardrail.ts", origPlugin);
+      }
     }
     t.check(v3Invalidated, equals(3)).score(4).label("修改插件版本参数后 enhanced 3/3 自动失效（identity 生效）");
     t.check(baseStillReused, equals(3)).score(2).label("修改插件版本不影响 baseline 3/3 缓存沿用");

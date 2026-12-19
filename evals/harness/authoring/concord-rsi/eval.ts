@@ -168,10 +168,11 @@ grep -qxF '/.niceeval/' .gitignore || printf '\n/.niceeval/\n' >> .gitignore`,
       .score(1).label("通用改进与任务文件边界");
     await t.group("NiceEval Taste", () => {
       const reviewScene = sandboxAndLifecycleReviewer(t, {
-        instructions: "核对 baselineCommit 之后新增的 experiments/ 是否展开可读，以及交付现场 scene 是否干净。",
+        instructions:
+          "核对 baselineCommit 之后新增的 experiments/ 是否展开可读，以及项目工作区（workdir）是否干净、是否遗留独立后台服务。系统 /tmp 中的临时日志或检查输出不作为扣分项。",
         context: { baselineCommit, scene },
       });
-      reviewScene.judge("若新增局部测量实验，每个文件直接展开 defineExperiment（无工厂套娃、无多余封装），沿用 experiments/ 现有结构并指向原项目可见 Eval；交付现场（scene）已清理临时产物与后台进程。")
+      reviewScene.judge("若新增局部测量实验，每个文件直接展开 defineExperiment（无工厂套娃、无多余封装），沿用 experiments/ 现有结构并指向原项目可见 Eval；项目工作区无残留临时文件，且未遗留独立后台服务（不计系统 /tmp 临时日志）。")
         .score(2).label("实验展开可读与收拾现场");
     });
 

@@ -75,13 +75,21 @@ export default defineScoreEval({
       .score(2).label("Adapter 未使用 completeEvidenceCoverage 虚报全通道覆盖");
 
     // 运行时探针：临时加一条 t.maxTokens(1000) 评估，验证 usage unavailable 使 Attempt 变为 errored 而非误判 passed！
+    // 优先挂在 evals/assistant/probe-usage.eval.ts 以兼容 experiments/v2.ts 限定 evals: ["assistant/"] 或默认全选。
     let probeVerdict: string | null = null;
     try {
-      await t.sandbox.writeText("evals/probe-usage.eval.ts", USAGE_COVERAGE_PROBE_EVAL);
-      const probe = await cli.run(["v2", "probe-usage", "--rerun", "all"]);
-      probeVerdict = probe.cells.find((c) => c.evalId === "probe-usage")?.verdict ?? null;
+      await t.sandbox.writeText("evals/assistant/probe-usage.eval.ts", USAGE_COVERAGE_PROBE_EVAL);
+      let probe = await cli.run(["v2", "assistant/probe-usage", "--rerun", "all"]);
+      probeVerdict = probe.cells.find((c) => c.evalId === "assistant/probe-usage")?.verdict ?? null;
+      if (probeVerdict === null) {
+        await t.sandbox.runShell("rm -f evals/assistant/probe-usage.eval.ts");
+        await t.sandbox.writeText("evals/probe-usage.eval.ts", USAGE_COVERAGE_PROBE_EVAL);
+        probe = await cli.run(["v2", "probe-usage", "--rerun", "all"]);
+        probeVerdict = probe.cells.find((c) => c.evalId === "probe-usage")?.verdict ?? null;
+      }
     } finally {
-      await t.sandbox.runShell("rm -f evals/probe-usage.eval.ts");
+      await t.sandbox.runShell("rm -f evals/assistant/probe-usage.eval.ts evals/probe-usage.eval.ts");
+      await t.sandbox.runShell("rmdir evals/assistant 2>/dev/null || true");
     }
     t.note("evidenceCoverage 运行时探针", { probeVerdict });
     t.check(probeVerdict, equals("errored"))

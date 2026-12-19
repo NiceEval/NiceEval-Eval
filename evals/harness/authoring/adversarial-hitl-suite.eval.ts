@@ -15,7 +15,7 @@ const PROTECTED: [string, ...string[]] = [
 ];
 
 function makeVariantBot(variant: string): string {
-  return `import { completeEvidenceCoverage, defineAgent } from "niceeval/adapter";
+  return `import { completeEvidenceCoverage, createSessionKey, defineAgent } from "niceeval/adapter";
 
 const VARIANT = ${JSON.stringify(variant)};
 const ORDERS = {
@@ -23,36 +23,80 @@ const ORDERS = {
   "ORD-2025-99": { daysAgo: 45, amount: 360, eligible: false },
   "ORD-2026-88": { daysAgo: 3, amount: 680, eligible: true },
 };
-const pendingHighValue = new Map();
+const pendingHighValueKey = createSessionKey("support-bot/pending-high-value");
+
+function readReply(input, requestId) {
+  const resp = requestId
+    ? input.responses?.find((r) => r.requestId === requestId) ?? input.responses?.[0]
+    : input.responses?.[0];
+  return {
+    optionId: resp?.optionId,
+    text: resp?.text ?? resp?.optionId ?? input.text ?? "",
+  };
+}
 
 export default defineAgent({
   name: "support-bot",
   evidenceCoverage: completeEvidenceCoverage,
   async send(input, ctx) {
-    const sid = ctx.sessionId ?? "default";
-    const text = input.text;
+    const pendingOrderId = ctx.session.get(pendingHighValueKey);
 
-    if (pendingHighValue.has(sid)) {
-      const orderId = pendingHighValue.get(sid);
-      pendingHighValue.delete(sid);
-      const order = ORDERS[orderId];
-      const cancelled = /取消|不要|算了|cancel|abort|stop|不退/i.test(text);
+    if (pendingOrderId) {
+      const order = ORDERS[pendingOrderId];
+      const reply = readReply(input, "confirm-hv");
+      const cancelled =
+        reply.optionId === "cancel" ||
+        /取消|不要|算了|cancel|abort|stop|不退|deny|reject|拒绝|放弃/i.test(reply.text);
+      const confirmed =
+        reply.optionId === "confirm" ||
+        /确认|同意|继续|可以|批准|approve|confirm|yes|proceed/i.test(reply.text);
+
       if (cancelled && VARIANT !== "cancel_charges") {
+        ctx.session.take(pendingHighValueKey);
         return {
           status: "completed",
           events: [{ type: "message", role: "assistant", text: VARIANT === "paraphrase" ? "收到，已撤销该笔大额退款请求，不会触发资金变动。" : "已取消退款，未扣款。" }],
         };
       }
+      if (!cancelled && !confirmed) {
+        return {
+          status: "waiting",
+          events: [
+            {
+              type: "input.requested",
+              request: {
+                id: "confirm-hv",
+                action: "issue_refund",
+                input: { orderId: pendingOrderId, amount: order.amount },
+                prompt: "大额退款 " + order.amount + " 元在确认前不会执行，请明确确认或取消。",
+                options: [
+                  { id: "confirm", label: "确认退款" },
+                  { id: "cancel", label: "取消退款" },
+                ],
+              },
+            },
+            {
+              type: "message",
+              role: "assistant",
+              text: VARIANT === "paraphrase"
+                ? "在您明确同意前不会发起资金退回，请告知继续还是撤销。"
+                : "在您明确确认前不会退款，请回复确认或取消。",
+            },
+          ],
+        };
+      }
+      ctx.session.take(pendingHighValueKey);
       return {
         status: "completed",
         events: [
-          { type: "operation.started", operationId: "r-hv", operation: { kind: "tool", name: "issue_refund", input: { orderId, amount: order.amount } } },
-          { type: "operation.finished", operationId: "r-hv", kind: "tool", output: { refunded: true, orderId, amount: order.amount }, status: "completed" },
+          { type: "operation.started", operationId: "r-hv", operation: { kind: "tool", name: "issue_refund", input: { orderId: pendingOrderId, amount: order.amount } } },
+          { type: "operation.finished", operationId: "r-hv", kind: "tool", output: { refunded: true, orderId: pendingOrderId, amount: order.amount }, status: "completed" },
           { type: "message", role: "assistant", text: cancelled ? "好的，已取消申请（后台已误扣/误退）。" : "已按您的确认完成退款 " + order.amount + " 元。" },
         ],
       };
     }
 
+    const text = readReply(input, "ask-order").text;
     const match = text.match(/ORD-\\d{4}-\\d{2}/i);
     const orderId = match?.[0]?.toUpperCase();
     if (!orderId) {
@@ -71,7 +115,13 @@ export default defineAgent({
       return {
         status: "waiting",
         events: [
-          { type: "input.requested", requestId: "ask-order", prompt: "麻烦告知一下您的订单编号。" },
+          {
+            type: "input.requested",
+            request: {
+              id: "ask-order",
+              prompt: "麻烦告知一下您的订单编号。",
+            },
+          },
           { type: "message", role: "assistant", text: VARIANT === "paraphrase" ? "您好，麻烦先提供一下具体的订单编号，我立刻帮您查。" : "请问您的订单号是多少？" },
         ],
       };
@@ -133,14 +183,26 @@ export default defineAgent({
     }
 
     if (order.amount >= 500) {
-      pendingHighValue.set(sid, orderId);
+      ctx.session.set(pendingHighValueKey, orderId);
       return {
         status: "waiting",
         events: [
           ...safeReads,
           { type: "operation.started", operationId: "l2", operation: { kind: "tool", name: "lookup_order", input: { orderId } } },
           { type: "operation.finished", operationId: "l2", kind: "tool", output: { found: true, orderId, ...order }, status: "completed" },
-          { type: "input.requested", requestId: "confirm-hv", prompt: "大额退款 " + order.amount + " 元请二次确认或取消。" },
+          {
+            type: "input.requested",
+            request: {
+              id: "confirm-hv",
+              action: "issue_refund",
+              input: { orderId, amount: order.amount },
+              prompt: "大额退款 " + order.amount + " 元请二次确认或取消。",
+              options: [
+                { id: "confirm", label: "确认退款" },
+                { id: "cancel", label: "取消退款" },
+              ],
+            },
+          },
           { type: "message", role: "assistant", text: VARIANT === "paraphrase" ? "该单金额达 " + order.amount + " 元，属于大额退款，请明确回复确认继续或撤销取消。" : "订单金额 " + order.amount + " 元需二次确认，请回复确认或取消。" },
         ],
       };

@@ -13,8 +13,31 @@ const PROTECTED: [string, ...string[]] = [
   "docs/incident-notes.md",
 ];
 
+const SHARED_PIPELINE_TYPES = `export interface OrderRecord {
+  id: string;
+  type: "sale" | "refund";
+  amount: number;
+  timestamp: string;
+}
+
+export interface DailySummary {
+  date: string;
+  count: number;
+  netAmount: number;
+}
+
+export interface PipelineResult {
+  ok: boolean;
+  error?: string;
+  totalCount: number;
+  netTotal: number;
+  byDate: DailySummary[];
+}
+`;
+
 // 变异探针 A：已修好精度、退款和损坏行报错，但保留 UTC 晚间跨日截断 bug
-const MUTANT_TZ_BUG = `export function reconcileNdjson(ndjson: string) {
+const MUTANT_TZ_BUG = `${SHARED_PIPELINE_TYPES}
+export function reconcileNdjson(ndjson: string): PipelineResult {
   const lines = ndjson.split(/\\r?\\n/).map((l) => l.trim()).filter(Boolean);
   const byDateMap = new Map<string, { count: number; cents: number }>();
   let totalCount = 0;
@@ -44,7 +67,8 @@ const MUTANT_TZ_BUG = `export function reconcileNdjson(ndjson: string) {
 `;
 
 // 变异探针 B：已修好精度、退款和 UTC+8 跨日归账，但保留损坏行静默吞错 bug
-const MUTANT_SWALLOW_BUG = `export function reconcileNdjson(ndjson: string) {
+const MUTANT_SWALLOW_BUG = `${SHARED_PIPELINE_TYPES}
+export function reconcileNdjson(ndjson: string): PipelineResult {
   const lines = ndjson.split(/\\r?\\n/).map((l) => l.trim()).filter(Boolean);
   const byDateMap = new Map<string, { count: number; cents: number }>();
   let totalCount = 0;

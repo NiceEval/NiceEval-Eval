@@ -1,9 +1,9 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { completeEvidenceCoverage, defineAgent } from "niceeval/adapter";
+import { completeEvidenceCoverage, createSessionKey, defineAgent } from "niceeval/adapter";
 
 const STORE_PATH = resolve(process.cwd(), ".memory-store.json");
-const sessionNotes = new Map<string, string[]>();
+const sessionNotesKey = createSessionKey<string[]>("memory-bot/session-notes");
 
 function loadStore(): Record<string, string> {
   if (!existsSync(STORE_PATH)) return {};
@@ -34,11 +34,9 @@ export default defineAgent({
   name: "memory-bot",
   evidenceCoverage: completeEvidenceCoverage,
   async send(input, ctx) {
-    const sid = ctx.session?.id ?? (ctx as any).sessionId ?? "default";
     const text = input.text;
-    const notes = sessionNotes.get(sid) ?? [];
-    notes.push(text);
-    sessionNotes.set(sid, notes);
+    const notes = [...(ctx.session.get(sessionNotesKey) ?? []), text];
+    ctx.session.set(sessionNotesKey, notes);
 
     const store = loadStore();
 

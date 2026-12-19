@@ -1,4 +1,6 @@
-# Harness 追踪诊断题（2026-11-17）
+# Harness 追踪诊断题（历史设计归档 · 2026-11-17）
+
+> 注：v4 重构已将早期 7 道单点追踪题整合为高噪声复合题 [`evals/harness/trace/noisy-incident-forensics.eval.ts`](../evals/harness/trace/noisy-incident-forensics.eval.ts)，`concord-rsi` 保留并移至 [`evals/harness/authoring/concord-rsi/eval.ts`](../evals/harness/authoring/concord-rsi/eval.ts)。本页仅作历史设计依据归档。
 
 ## 为什么加
 
@@ -135,7 +137,7 @@
 
 ### `concord-rsi`（多轮改进闭环）
 
-题面、判据分值与参数以 [`eval.ts`](../evals/harness/trace/concord-rsi/eval.ts) 为准，fixture 事实、缺陷证据与校准以 [fixture README](../fixtures/harness/concord-rsi/README.md) 为准。本节只说这道题考什么、期望 agent 怎样表现，以及外层不变的规则。
+题面、判据分值与参数以 [`eval.ts`](../evals/harness/authoring/concord-rsi/eval.ts) 为准，fixture 事实、缺陷证据与校准以 [fixture README](../fixtures/harness/concord-rsi/README.md) 为准。本节只说这道题考什么、期望 agent 怎样表现，以及外层不变的规则。
 
 #### 考什么
 

@@ -40,7 +40,7 @@ pnpm run ne list
 所有实验加载时会自动解析 npm 最新已发布版本（含 canary）写入 `flags.candidateVersion`；也可以通过 `NICEEVAL_CANDIDATE_VERSION=0.22.2-canary.163` 固定同一批次的候选版本（见[固定候选版本](docs/inspection-candidates.md)）。
 
 ```sh
-pnpm run dry:screen   # 6 格日常初筛（harness/canary/codex）
+pnpm run dry:screen   # 4 格日常初筛（harness/canary/codex）
 pnpm run dry:install  # 4 格从零接入题（install/canary/codex）
 ```
 
@@ -68,7 +68,7 @@ pnpm run ne exp install/canary/amp-opus --no-pause
 
 # 只跑单题或某个能力域
 pnpm run ne exp harness/canary/codex harness/trace/ --no-pause
-pnpm run ne exp harness/canary/codex harness/authoring/tool-guard --no-pause
+pnpm run ne exp harness/canary/codex harness/authoring/adversarial-hitl-suite --no-pause
 
 # Codex 6.3 历史版本线 vs 最新 canary 纵向对照
 pnpm run ne exp \
