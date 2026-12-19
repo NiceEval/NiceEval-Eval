@@ -4,17 +4,17 @@
  * Docker/Compose、Python 工具、Node 26.15.1、pnpm 与锁定的 Codex CLI。Experiment 文件继续追加各族的准备步骤。
  */
 
-import { codexAgent } from "niceeval/adapter";
-import { changeFrequency, command, defineSandboxCommand, instaboxSandbox, shell, uploadDirectory } from "niceeval/sandbox";
-import { TARGET_APP_ENV_PATH, checkTargetAppEndpoint, provisionTargetAppEnv } from "./target-app-env.ts";
+import {
+  changeFrequency,
+  command,
+  instaboxSandbox,
+  probeOpenAIEndpoint,
+  secretEnvFile,
+  shell,
+  uploadDirectory,
+} from "niceeval/sandbox";
 
-const AGENT_BASE_URL = process.env.CODEX_BASE_URL?.trim()
-  || process.env.NICEEVAL_INSTABOX_CODEX_BASE_URL?.trim()
-  || "https://s2a.niceeval.com/v1";
-
-export function sandboxCodexAgent() {
-  return codexAgent({ baseUrl: AGENT_BASE_URL, checkEndpoint: true });
-}
+export const TARGET_APP_ENV_PATH = "/opt/fixture-secrets/target-app.env";
 
 /**
  * 每个 Attempt 一台 Instabox minimal 实例，稳定工具链排在候选与运行时凭据之前，供远端快照复用。
@@ -105,57 +105,45 @@ export const targetAppSecretsDir = command(
   { id: "target-app-secrets-dir", user: "root" },
 );
 
-/** 安装题：每个 Attempt 写入目标应用的 LLM 凭据。凭据不进入缓存，所以是每次真实执行的 callback。 */
-export const targetAppEnv = defineSandboxCommand(
-  {
-    id: "target-app-env",
-    revision: "1",
-    inputs: { path: TARGET_APP_ENV_PATH },
-    changeFrequency: changeFrequency.frequent,
+/** 安装题：每个 Attempt 写入目标应用的 LLM 凭据，并自动纳入 NiceEvalCredentials 脱敏范围。 */
+export const targetAppEnv = secretEnvFile({
+  id: "target-app-env",
+  path: TARGET_APP_ENV_PATH,
+  vars: {
+    OPENAI_API_KEY: "TARGET_APP_OPENAI_API_KEY",
+    OPENAI_BASE_URL: { fromEnv: "TARGET_APP_OPENAI_BASE_URL", validate: "https-url", sensitive: false },
+    TARGET_APP_MODEL: { fromEnv: "TARGET_APP_MODEL", sensitive: false },
   },
-  async (sandbox, context) => {
-    await provisionTargetAppEnv(sandbox, context);
-  },
-);
+  cloudflareAccessJsonVar: "OPENAI_EXTRA_HEADERS",
+});
 
-const concordRsiHostVars = {
-  apiKey: "CONCORD_RSI_OPENAI_API_KEY",
-  baseUrl: "CONCORD_RSI_OPENAI_BASE_URL",
-  model: "CONCORD_RSI_MODEL",
-};
-const activeConcordRsiHostVars = Object.values(concordRsiHostVars).every((name) => process.env[name])
-  ? concordRsiHostVars
-  : undefined;
+const concordRsiModel = process.env.CONCORD_RSI_MODEL?.trim() || process.env.TARGET_APP_MODEL?.trim() || "";
 
 /** Concord RSI：写入带模型摘要的目标应用凭据（优先使用 CONCORD_RSI_* 环境变量）。 */
-export const concordRsiTargetAppEnv = defineSandboxCommand(
-  {
-    id: "target-app-env-with-model",
-    revision: "1",
-    inputs: {
-      path: TARGET_APP_ENV_PATH,
-      TARGET_APP_MODEL: process.env[activeConcordRsiHostVars?.model ?? "TARGET_APP_MODEL"] ?? "",
+export const concordRsiTargetAppEnv = secretEnvFile({
+  id: "target-app-env-with-model",
+  path: TARGET_APP_ENV_PATH,
+  vars: {
+    OPENAI_API_KEY: { fromEnv: ["CONCORD_RSI_OPENAI_API_KEY", "TARGET_APP_OPENAI_API_KEY"] },
+    OPENAI_BASE_URL: {
+      fromEnv: ["CONCORD_RSI_OPENAI_BASE_URL", "TARGET_APP_OPENAI_BASE_URL"],
+      validate: "https-url",
+      sensitive: false,
     },
-    changeFrequency: changeFrequency.frequent,
+    TARGET_APP_MODEL: { fromEnv: ["CONCORD_RSI_MODEL", "TARGET_APP_MODEL"], sensitive: false },
   },
-  (sandbox, context) => provisionTargetAppEnv(sandbox, context, activeConcordRsiHostVars),
-);
+  cloudflareAccessJsonVar: "OPENAI_EXTRA_HEADERS",
+  identityInputs: { TARGET_APP_MODEL: concordRsiModel },
+});
 
 /**
  * 安装题与 Concord RSI：在 Agent 开工前用真实最小请求预检目标应用的 LLM 出口。
  * 把上游 503/429/401 拦在准备阶段（errored），避免耗完整个槽位才把上游不可用误记为被测 NiceEval 的 failed。
  */
-export const targetAppEndpointCheck = defineSandboxCommand(
-  {
-    id: "target-app-endpoint",
-    revision: "1",
-    inputs: { path: TARGET_APP_ENV_PATH },
-    changeFrequency: changeFrequency.frequent,
-  },
-  async (sandbox, context) => {
-    await checkTargetAppEndpoint(sandbox, context);
-  },
-);
+export const targetAppEndpointCheck = probeOpenAIEndpoint({
+  id: "target-app-endpoint",
+  envFile: TARGET_APP_ENV_PATH,
+});
 
 /**
  * 安装题共用：重建一个只有一次 baseline 提交的 git 仓库，便于评审用 git status / git diff 核对改动。

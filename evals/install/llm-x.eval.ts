@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { defineScoreEval, defineUser } from "niceeval";
 import { atMost, commandSucceeded, equals, every, greaterThan, isDefined, or } from "niceeval/expect";
-import { changeFrequency, command, defineSandboxCommand, sandboxLayer, shellQuote, uploadDirectory } from "niceeval/sandbox";
+import { command, sandboxLayer, secretEnvFile, uploadDirectory } from "niceeval/sandbox";
 import { parse as parseYaml } from "yaml";
 import { fixtureUrl } from "#lib/fixtures.ts";
 import { niceevalCli } from "#lib/niceeval-cli.ts";
@@ -24,56 +24,24 @@ const ORIGINAL_WORKSPACE = parseYaml(readFileSync(new URL("pnpm-workspace.yaml",
 
 const LLM_X_APP_ENV_PATH = "/opt/fixture-secrets/llm-x-app.env";
 
-// 被测应用连接凭据仅在运行时写入沙箱受保护文件，不经聊天文本传递（避免带消息脱敏的 Agent 收不到真 key），也不进快照。
-const connection = {
-  OPENAI_BASE_URL: process.env.CODEX_BASE_URL,
-  OPENAI_API_KEY: process.env.CODEX_API_KEY,
-  OPENAI_MODEL: "gpt-6.3-astra",
-  OPENAI_IMAGE_MODEL: "gpt-image-1",
-  OPENAI_IMAGE_QUALITY: "low",
-  OPENAI_EXTRA_HEADERS: {
-    "CF-Access-Client-Id": process.env.CF_ACCESS_CLIENT_ID,
-    "CF-Access-Client-Secret": process.env.CF_ACCESS_CLIENT_SECRET,
+// 被测应用连接凭据仅在运行时写入沙箱受保护文件，由 NiceEvalCredentials 自动纳入脱敏范围，不经聊天文本传递也不进快照。
+const llmXAppEnv = secretEnvFile({
+  id: "llm-x-app-env",
+  path: LLM_X_APP_ENV_PATH,
+  vars: {
+    OPENAI_BASE_URL: { fromEnv: "CODEX_BASE_URL", validate: "https-url" },
+    OPENAI_API_KEY: "CODEX_API_KEY",
+    OPENAI_MODEL: { value: "gpt-6.3-astra" },
+    OPENAI_IMAGE_MODEL: { value: "gpt-image-1" },
+    OPENAI_IMAGE_QUALITY: { value: "low" },
   },
-};
-
-const llmXAppEnv = defineSandboxCommand(
-  {
-    id: "llm-x-app-env",
-    revision: "1",
-    inputs: {
-      path: LLM_X_APP_ENV_PATH,
-      model: connection.OPENAI_MODEL,
-      imageModel: connection.OPENAI_IMAGE_MODEL,
-      imageQuality: connection.OPENAI_IMAGE_QUALITY,
-    },
-    changeFrequency: changeFrequency.frequent,
+  cloudflareAccessJsonVar: "OPENAI_EXTRA_HEADERS",
+  identityInputs: {
+    model: "gpt-6.3-astra",
+    imageModel: "gpt-image-1",
+    imageQuality: "low",
   },
-  async (sandbox, ctx) => {
-    ctx.signal.throwIfAborted();
-    if (
-      !connection.OPENAI_BASE_URL ||
-      !connection.OPENAI_API_KEY ||
-      !connection.OPENAI_EXTRA_HEADERS["CF-Access-Client-Id"] ||
-      !connection.OPENAI_EXTRA_HEADERS["CF-Access-Client-Secret"]
-    ) {
-      throw new Error("缺少 CODEX_BASE_URL / CODEX_API_KEY / CF_ACCESS_CLIENT_*，无法写入 llm-x-app.env");
-    }
-    ctx.progress({ message: "写入 LLM X 目标应用运行凭据" });
-    await sandbox.writeText(
-      LLM_X_APP_ENV_PATH,
-      [
-        `OPENAI_BASE_URL=${shellQuote(connection.OPENAI_BASE_URL)}`,
-        `OPENAI_API_KEY=${shellQuote(connection.OPENAI_API_KEY)}`,
-        `OPENAI_MODEL=${shellQuote(connection.OPENAI_MODEL)}`,
-        `OPENAI_IMAGE_MODEL=${shellQuote(connection.OPENAI_IMAGE_MODEL)}`,
-        `OPENAI_IMAGE_QUALITY=${shellQuote(connection.OPENAI_IMAGE_QUALITY)}`,
-        `OPENAI_EXTRA_HEADERS=${shellQuote(JSON.stringify(connection.OPENAI_EXTRA_HEADERS))}`,
-        "",
-      ].join("\n"),
-    );
-  },
-);
+});
 
 function redactConnection(text: string): string {
   for (const name of ["CODEX_API_KEY", "CF_ACCESS_CLIENT_ID", "CF_ACCESS_CLIENT_SECRET"]) {
@@ -103,16 +71,6 @@ export default defineScoreEval({
     llmXAppEnv,
   ),
   async test(t) {
-    const connectionSecrets = [
-      ["CODEX_BASE_URL", connection.OPENAI_BASE_URL],
-      ["CODEX_API_KEY", connection.OPENAI_API_KEY],
-      ["CF_ACCESS_CLIENT_ID", connection.OPENAI_EXTRA_HEADERS["CF-Access-Client-Id"]],
-      ["CF_ACCESS_CLIENT_SECRET", connection.OPENAI_EXTRA_HEADERS["CF-Access-Client-Secret"]],
-    ] as const;
-    t.sensitiveValues(...connectionSecrets.map(([name, value]) => {
-      if (!value) throw new Error(`缺少 ${name}，模拟用户没有完整连接信息`);
-      return value;
-    }));
     const version = t.flags.candidateVersion;
     if (typeof version !== "string") throw new Error("candidateVersion 必须是字符串");
     const session = sessionEvidence();
