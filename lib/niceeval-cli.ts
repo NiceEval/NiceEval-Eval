@@ -5,7 +5,7 @@
  * 与「证据损坏（抛错记 errored）」。不登记任何断言或判据，也不持有需要关闭的连接。
  */
 
-import { shellQuote } from "./shell.ts";
+import { shellQuote } from "niceeval/sandbox";
 
 export type ShellResult = { exitCode: number; stdout: string; stderr: string };
 export type Shell = (script: string, options?: { readonly env?: Record<string, string> }) => Promise<ShellResult>;

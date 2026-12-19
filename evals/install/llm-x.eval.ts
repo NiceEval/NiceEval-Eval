@@ -2,11 +2,10 @@
 import { readFileSync } from "node:fs";
 import { defineScoreEval, defineUser } from "niceeval";
 import { atMost, commandSucceeded, equals, every, greaterThan, isDefined, or } from "niceeval/expect";
-import { changeFrequency, command, defineSandboxCommand, sandboxLayer, uploadDirectory } from "niceeval/sandbox";
+import { changeFrequency, command, defineSandboxCommand, sandboxLayer, shellQuote, uploadDirectory } from "niceeval/sandbox";
 import { parse as parseYaml } from "yaml";
 import { fixtureUrl } from "#lib/fixtures.ts";
 import { niceevalCli } from "#lib/niceeval-cli.ts";
-import { shellQuote } from "#lib/shell.ts";
 import { candidateInitDocUrl } from "#shared/install/docs.ts";
 import { collectInstallSourceSnapshot } from "#shared/install/source-snapshot.ts";
 import { adapterReviewer } from "#shared/judges/adapter.ts";

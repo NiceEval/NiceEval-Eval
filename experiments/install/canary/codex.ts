@@ -1,7 +1,6 @@
 import { defineExperiment } from "niceeval";
 import { resolveCanaryCandidate } from "#lib/canary-candidate.ts";
 import {
-  agentEndpointCheck,
   instabox,
   sandboxCodexAgent,
   targetAppEndpointCheck,
@@ -21,7 +20,6 @@ export default defineExperiment({
   flags: { candidateVersion: version },
   sandbox: instabox.before(
     targetAppSecretsDir,
-    agentEndpointCheck,
     targetAppEnv,
     targetAppEndpointCheck,
   ),

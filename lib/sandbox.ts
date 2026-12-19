@@ -6,8 +6,6 @@
 
 import { codexAgent } from "niceeval/adapter";
 import { changeFrequency, command, defineSandboxCommand, instaboxSandbox, shell, uploadDirectory } from "niceeval/sandbox";
-import { AMP_CLI_SHA1, AMP_CLI_TARBALL_URL, AMP_CLI_VERSION } from "./amp.ts";
-import { cloudflareAccessHeaders } from "./env.ts";
 import { TARGET_APP_ENV_PATH, checkTargetAppEndpoint, provisionTargetAppEnv } from "./target-app-env.ts";
 
 const AGENT_BASE_URL = process.env.CODEX_BASE_URL?.trim()
@@ -15,7 +13,7 @@ const AGENT_BASE_URL = process.env.CODEX_BASE_URL?.trim()
   || "https://s2a.niceeval.com/v1";
 
 export function sandboxCodexAgent() {
-  return codexAgent({ baseUrl: AGENT_BASE_URL });
+  return codexAgent({ baseUrl: AGENT_BASE_URL, checkEndpoint: true });
 }
 
 /**
@@ -56,10 +54,10 @@ export const instabox = instaboxBase.before(shell({
 
 /** Amp 实验专用 Instabox 基线：复用 minimal-system-tools / node-26.15.1 / pnpm 快照，预装锁定版本的原生 Amp CLI。 */
 export const instaboxAmp = instaboxBase.before(shell({
-  id: `amp-cli-${AMP_CLI_VERSION}`,
+  id: "amp-cli-0.0.1797422445-g4c8a6f",
   user: "root",
   changeFrequency: changeFrequency.rare,
-  command: `set -eu; d=$(mktemp -d); curl -fsSL ${AMP_CLI_TARBALL_URL} -o "$d/amp.tgz"; echo "${AMP_CLI_SHA1}  $d/amp.tgz" | sha1sum -c -; rm -rf /usr/local/lib/amp; mkdir -p /usr/local/lib/amp; tar -xzf "$d/amp.tgz" -C /usr/local/lib/amp --strip-components=1; rm -rf "$d"; chmod +x /usr/local/lib/amp/amp; ln -sfn /usr/local/lib/amp/amp /usr/local/bin/amp; amp --version`,
+  command: "set -eu; d=$(mktemp -d); curl -fsSL https://registry.npmjs.org/@ampcode/cli-linux-x64/-/cli-linux-x64-0.0.1797422445-g4c8a6f.tgz -o \"$d/amp.tgz\"; echo \"884561023643de0dc78b82082bd807c59b2ce313  $d/amp.tgz\" | sha1sum -c -; rm -rf /usr/local/lib/amp; mkdir -p /usr/local/lib/amp; tar -xzf \"$d/amp.tgz\" -C /usr/local/lib/amp --strip-components=1; rm -rf \"$d\"; chmod +x /usr/local/lib/amp/amp; ln -sfn /usr/local/lib/amp/amp /usr/local/bin/amp; amp --version",
 }));
 
 /** Harness：上传项目 seed 到 workspace。 */
@@ -172,26 +170,3 @@ export const initBaselineGitSteps = [
     { id: "git-commit-baseline" },
   ),
 ] as const;
-
-/** Agent 启动前确认网关就绪（未鉴权请求应得到 401）。带 Cloudflare Access 凭据，所以是每次真实执行的 callback。 */
-export const agentEndpointCheck = defineSandboxCommand(
-  {
-    id: "agent-endpoint",
-    revision: "1",
-    inputs: { baseUrl: AGENT_BASE_URL },
-    changeFrequency: changeFrequency.frequent,
-  },
-  async (sandbox, context) => {
-    context.progress({ message: "检查被测 Codex 的模型网关" });
-    const cfHeaders = Object.entries(cloudflareAccessHeaders()).flatMap(([name, value]) => ["-H", `${name}: ${value}`]);
-    const probe = await sandbox.runCommand("curl", [
-      "--proto", "=https", "--tlsv1.2", "--connect-timeout", "5", "--max-time", "15",
-      "--silent", "--show-error", ...cfHeaders,
-      "--output", "/dev/null", "--write-out", "%{http_code}",
-      `${AGENT_BASE_URL.replace(/\/+$/u, "")}/models`,
-    ]);
-    if (probe.exitCode !== 0 || probe.stdout.trim() !== "401") {
-      throw new Error(`被测 Codex 的模型网关未就绪：curl exit=${probe.exitCode} http=${probe.stdout.trim() || "none"}`);
-    }
-  },
-);

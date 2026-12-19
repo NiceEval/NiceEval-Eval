@@ -1,7 +1,6 @@
 /** 目标应用直接连接 LLM 出口；凭据写入每个 Attempt 的独立 Sandbox。 */
-import type { SandboxCommandContext, SandboxCommandTarget } from "niceeval/sandbox";
+import { shellQuote, type SandboxCommandContext, type SandboxCommandTarget } from "niceeval/sandbox";
 import { cloudflareAccessHeaders, ENV_FILE } from "./env.ts";
-import { shellQuote } from "./shell.ts";
 
 const DEFAULT_HOST_VARS = {
   apiKey: "TARGET_APP_OPENAI_API_KEY",

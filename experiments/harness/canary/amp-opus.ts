@@ -1,5 +1,5 @@
 import { defineExperiment } from "niceeval";
-import { ampEndpointCheck, sandboxAmpAgent } from "#lib/amp.ts";
+import { ampAgent } from "niceeval/adapter";
 import { resolveCanaryCandidate } from "#lib/canary-candidate.ts";
 import {
   harnessProject,
@@ -14,7 +14,7 @@ const version = resolveCanaryCandidate();
 // Amp CLI + Claude Opus 5.5（经 Amp Model Routing 走账号的 Claude Subscription）。
 export default defineExperiment({
   description: `niceeval@${version}（Amp · Opus 5.5）：Harness 运行、反馈与 authoring 闭环`,
-  adapter: sandboxAmpAgent(),
+  adapter: ampAgent({ checkEndpoint: true }),
   model: "anthropic/claude-opus-5-5",
   reasoningEffort: "medium",
   attempts: 1,
@@ -26,7 +26,6 @@ export default defineExperiment({
     installCandidate(version),
     niceevalInit,
     removeInitExamples,
-    ampEndpointCheck,
   ),
   evals: ["harness/"],
 });

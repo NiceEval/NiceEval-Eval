@@ -1,7 +1,6 @@
 import { defineExperiment } from "niceeval";
 import { resolveCandidate } from "#lib/candidate.ts";
 import {
-  agentEndpointCheck,
   harnessProject,
   installCandidate,
   instabox,
@@ -27,7 +26,6 @@ export default defineExperiment({
     installCandidate(version),
     niceevalInit,
     removeInitExamples,
-    agentEndpointCheck,
   ),
   evals: ["harness/"],
 });
