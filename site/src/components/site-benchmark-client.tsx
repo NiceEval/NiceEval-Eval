@@ -26,6 +26,62 @@ type SortKey = "score" | "tokens" | "cost" | "duration";
 type ParetoAxis = "cost" | "tokens";
 type TaskFilter = "all" | "issues" | "perfect";
 
+const PARETO_VIEW = {
+  width: 920,
+  height: 400,
+  left: 68,
+  right: 888,
+  top: 30,
+  bottom: 334,
+} as const;
+
+function shortModelName(model: string): string {
+  const slash = model.lastIndexOf("/");
+  return slash >= 0 ? model.slice(slash + 1) : model;
+}
+
+function shortVersionLabel(version: string | null): string {
+  if (!version) return "—";
+  const canaryMatch = version.match(/canary\.(\d+)$/i);
+  if (canaryMatch) return `canary.${canaryMatch[1]}`;
+  return `v${version}`;
+}
+
+function niceStep(rawStep: number): number {
+  if (!Number.isFinite(rawStep) || rawStep <= 0) return 1;
+  const pow = 10 ** Math.floor(Math.log10(rawStep));
+  const norm = rawStep / pow;
+  const mult = norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 2.5 ? 2.5 : norm <= 5 ? 5 : 10;
+  return mult * pow;
+}
+
+function formatXAxisTick(val: number, axis: ParetoAxis, step: number): string {
+  if (axis === "cost") {
+    return step < 1 ? `$${val.toFixed(1)}` : `$${Math.round(val)}`;
+  }
+  return formatTokens(val);
+}
+
+interface LabelBox {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+function rectOverlapArea(a: LabelBox, b: LabelBox, pad = 6): number {
+  const ox = Math.max(0, Math.min(a.x + a.w + pad, b.x + b.w + pad) - Math.max(a.x - pad, b.x - pad));
+  const oy = Math.max(0, Math.min(a.y + a.h + pad, b.y + b.h + pad) - Math.max(a.y - pad, b.y - pad));
+  return ox * oy;
+}
+
+function nearestPointOnBox(px: number, py: number, box: LabelBox): { x: number; y: number } {
+  return {
+    x: Math.max(box.x, Math.min(px, box.x + box.w)),
+    y: Math.max(box.y, Math.min(py, box.y + box.h)),
+  };
+}
+
 function getRunMeanDuration(run: BenchmarkRun): number | null {
   const count = run.cells.filter((c) => c.durationMs !== null).length;
   if (count === 0) return null;
@@ -146,29 +202,172 @@ export default function BenchmarkClient({
     track("Inspect Benchmark Attempt", { evalId: cell.evalId, locator: cell.locator ?? "", locale });
   };
 
-  // Pareto scatter plot (full-width canvas)
+  // Pareto scatter plot (auto-scaled axes, true Pareto frontier, collision-free labels)
   const paretoData = useMemo(() => {
     const valid = familyRuns.filter((r) => {
       if (r.score.ratio === null) return false;
       return paretoAxis === "cost" ? r.costUSD !== null : getRunTotalTokens(r) > 0;
     });
-    const xValues = valid.map((r) => (paretoAxis === "cost" ? (r.costUSD ?? 0) : getRunTotalTokens(r)));
-    const maxX = Math.max(paretoAxis === "cost" ? 5 : 500_000, ...xValues) * 1.18;
 
-    const points = valid.map((run) => ({
+    const plotW = PARETO_VIEW.right - PARETO_VIEW.left;
+    const plotH = PARETO_VIEW.bottom - PARETO_VIEW.top;
+
+    if (valid.length === 0) {
+      return {
+        points: [],
+        frontier: [],
+        trajectories: [],
+        xTicks: [] as number[],
+        yTicks: [] as number[],
+        xStep: 1,
+        xMin: 0,
+        xMax: 1,
+        yMin: 0,
+        yMax: 100,
+      };
+    }
+
+    const rawPoints = valid.map((run) => ({
       run,
       xVal: paretoAxis === "cost" ? (run.costUSD ?? 0) : getRunTotalTokens(run),
       ratio: run.score.ratio ?? 0,
+      pct: (run.score.ratio ?? 0) * 100,
       agentKey: `${run.agent}::${run.model}`,
     }));
 
-    const byAgent = new Map<string, typeof points>();
-    for (const pt of points) {
+    // Auto-scaled Y domain (Score %) with clean 5% / 10% / 20% ticks
+    const minPct = Math.min(...rawPoints.map((p) => p.pct));
+    const maxPct = Math.max(...rawPoints.map((p) => p.pct));
+    const pctSpan = Math.max(maxPct - minPct, 6);
+    let yMin = Math.max(0, Math.floor((minPct - pctSpan * 0.45) / 5) * 5);
+    let yMax = Math.min(100, Math.ceil((maxPct + pctSpan * 0.3) / 5) * 5);
+    if (yMax - yMin < 15) {
+      yMax = Math.min(100, Math.max(yMax, yMin + 15));
+      yMin = Math.max(0, yMax - 15);
+    }
+    const yRange = yMax - yMin;
+    const yStep = yRange <= 25 ? 5 : yRange <= 50 ? 10 : 20;
+    yMin = Math.max(0, Math.floor(yMin / yStep) * yStep);
+    yMax = Math.min(100, Math.ceil(yMax / yStep) * yStep);
+    const yTicks: number[] = [];
+    for (let v = yMin; v <= yMax + 1e-6; v += yStep) {
+      yTicks.push(Math.round(v));
+    }
+
+    // Auto-scaled X domain (Cost / Tokens) with nice rounded ticks
+    const minXRaw = Math.min(...rawPoints.map((p) => p.xVal));
+    const maxXRaw = Math.max(...rawPoints.map((p) => p.xVal));
+    const xSpanRaw = Math.max(maxXRaw - minXRaw, maxXRaw * 0.25, paretoAxis === "cost" ? 2 : 100_000);
+    const xStep = niceStep((xSpanRaw * 1.45) / 4);
+    let xMin = Math.max(0, Math.floor((minXRaw - xSpanRaw * 0.25) / xStep) * xStep);
+    let xMax = Math.ceil((maxXRaw + xSpanRaw * 0.28) / xStep) * xStep;
+    if (xMax <= xMin) xMax = xMin + xStep * 4;
+    const xTicks: number[] = [];
+    for (let v = xMin; v <= xMax + xStep * 1e-6; v += xStep) {
+      xTicks.push(Number(v.toFixed(6)));
+    }
+
+    const toX = (val: number) => PARETO_VIEW.left + ((val - xMin) / Math.max(1e-9, xMax - xMin)) * plotW;
+    const toY = (pct: number) => PARETO_VIEW.bottom - ((pct - yMin) / Math.max(1e-9, yMax - yMin)) * plotH;
+
+    // Identify Pareto-optimal points (higher score, lower cost/tokens)
+    const positioned = rawPoints.map((pt) => {
+      const isFrontier = !rawPoints.some(
+        (other) =>
+          other.run.runId !== pt.run.runId &&
+          other.xVal <= pt.xVal + 1e-9 &&
+          other.ratio >= pt.ratio - 1e-9 &&
+          (other.xVal < pt.xVal - 1e-9 || other.ratio > pt.ratio + 1e-9),
+      );
+      const cx = toX(pt.xVal);
+      const cy = toY(pt.pct);
+      const shortLabel = `${shortModelName(pt.run.model)} · ${shortVersionLabel(pt.run.candidateVersion)}`;
+      return {
+        ...pt,
+        isFrontier,
+        cx,
+        cy,
+        shortLabel,
+        box: { x: cx, y: cy, w: 0, h: 22 } as LabelBox,
+        leader: { x: cx, y: cy },
+      };
+    });
+
+    // Collision-free greedy label placement (frontier + highest score placed first)
+    const order = [...positioned].sort((a, b) => Number(b.isFrontier) - Number(a.isFrontier) || a.cy - b.cy);
+    const placedBoxes: LabelBox[] = [];
+    const minBx = PARETO_VIEW.left + 8;
+    const maxBx = PARETO_VIEW.right - 8;
+    const minBy = PARETO_VIEW.top + 6;
+    const maxBy = PARETO_VIEW.bottom - 6;
+
+    for (const pt of order) {
+      const w = Math.max(92, Math.ceil(pt.shortLabel.length * 6.7) + 16);
+      const h = 22;
+      const candidates: Array<{ x: number; y: number }> = [
+        { x: pt.cx + 14, y: pt.cy - h - 8 }, // top-right
+        { x: pt.cx + 14, y: pt.cy + 10 }, // bottom-right
+        { x: pt.cx - w - 14, y: pt.cy - h - 8 }, // top-left
+        { x: pt.cx - w - 14, y: pt.cy + 10 }, // bottom-left
+        { x: pt.cx - w / 2, y: pt.cy - h - 14 }, // top-center
+        { x: pt.cx - w / 2, y: pt.cy + 14 }, // bottom-center
+        { x: pt.cx + 18, y: pt.cy - h / 2 }, // right
+        { x: pt.cx - w - 18, y: pt.cy - h / 2 }, // left
+        { x: pt.cx + 26, y: pt.cy - h - 34 }, // far top-right
+        { x: pt.cx - w - 26, y: pt.cy - h - 34 }, // far top-left
+        { x: pt.cx + 26, y: pt.cy + 34 }, // far bottom-right
+        { x: pt.cx - w - 26, y: pt.cy + 34 }, // far bottom-left
+        { x: pt.cx - w / 2, y: pt.cy - h - 46 }, // far top
+        { x: pt.cx - w / 2, y: pt.cy + 44 }, // far bottom
+      ];
+
+      let bestBox: LabelBox = {
+        x: Math.max(minBx, Math.min(pt.cx + 14, maxBx - w)),
+        y: Math.max(minBy, Math.min(pt.cy - h - 8, maxBy - h)),
+        w,
+        h,
+      };
+      let bestCost = Number.POSITIVE_INFINITY;
+
+      for (const cand of candidates) {
+        const clampedX = Math.max(minBx, Math.min(cand.x, maxBx - w));
+        const clampedY = Math.max(minBy, Math.min(cand.y, maxBy - h));
+        const box: LabelBox = { x: clampedX, y: clampedY, w, h };
+
+        let cost = 0;
+        for (const prev of placedBoxes) {
+          cost += rectOverlapArea(box, prev, 6) * 20;
+        }
+        for (const dot of positioned) {
+          const dotBox: LabelBox = { x: dot.cx - 10, y: dot.cy - 10, w: 20, h: 20 };
+          cost += rectOverlapArea(box, dotBox, 2) * 35;
+        }
+        // Small preference for shorter distance from the dot & minimal clamping distortion
+        const anchor = nearestPointOnBox(pt.cx, pt.cy, box);
+        const dist = Math.hypot(anchor.x - pt.cx, anchor.y - pt.cy);
+        const clampShift = Math.hypot(clampedX - cand.x, clampedY - cand.y);
+        cost += dist * 0.6 + clampShift * 2;
+
+        if (cost < bestCost) {
+          bestCost = cost;
+          bestBox = box;
+        }
+      }
+
+      pt.box = bestBox;
+      pt.leader = nearestPointOnBox(pt.cx, pt.cy, bestBox);
+      placedBoxes.push(bestBox);
+    }
+
+    const frontier = [...positioned].filter((p) => p.isFrontier).sort((a, b) => a.xVal - b.xVal);
+
+    const byAgent = new Map<string, typeof positioned>();
+    for (const pt of positioned) {
       const group = byAgent.get(pt.agentKey) ?? [];
       group.push(pt);
       byAgent.set(pt.agentKey, group);
     }
-    const trajectories: Array<typeof points> = [];
+    const trajectories: Array<typeof positioned> = [];
     for (const group of byAgent.values()) {
       if (group.length > 1) {
         trajectories.push(
@@ -179,7 +378,7 @@ export default function BenchmarkClient({
       }
     }
 
-    return { points, maxX, trajectories };
+    return { points: positioned, frontier, trajectories, xTicks, yTicks, xStep, xMin, xMax, yMin, yMax };
   }, [familyRuns, paretoAxis]);
 
   const hoveredPoint = useMemo(
@@ -435,74 +634,132 @@ export default function BenchmarkClient({
             </div>
 
             <div className="bench-pareto-canvas">
-              <svg viewBox="0 0 920 380" role="img" aria-label={bp.viewPareto} className="bench-pareto-svg">
-                {[0, 0.25, 0.5, 0.75, 1].map((tick) => {
-                  const y = 326 - tick * 284;
+              <svg
+                viewBox={`0 0 ${PARETO_VIEW.width} ${PARETO_VIEW.height}`}
+                role="img"
+                aria-label={bp.viewPareto}
+                className="bench-pareto-svg"
+              >
+                {paretoData.yTicks.map((tickPct) => {
+                  const y =
+                    PARETO_VIEW.bottom -
+                    ((tickPct - paretoData.yMin) / Math.max(1e-9, paretoData.yMax - paretoData.yMin)) *
+                      (PARETO_VIEW.bottom - PARETO_VIEW.top);
                   return (
-                    <g key={tick}>
-                      <line x1="64" y1={y} x2="890" y2={y} stroke="var(--line)" strokeWidth="1" />
-                      <text x="54" y={y + 4} textAnchor="end" className="bench-axis-text">
-                        {Math.round(tick * 100)}%
+                    <g key={tickPct}>
+                      <line
+                        x1={PARETO_VIEW.left}
+                        y1={y}
+                        x2={PARETO_VIEW.right}
+                        y2={y}
+                        stroke="var(--line)"
+                        strokeWidth="1"
+                      />
+                      <text x={PARETO_VIEW.left - 10} y={y + 4} textAnchor="end" className="bench-axis-text">
+                        {tickPct}%
                       </text>
                     </g>
                   );
                 })}
-                {[0, 0.25, 0.5, 0.75, 1].map((frac) => {
-                  const x = 64 + frac * 826;
-                  const val = paretoData.maxX * frac;
-                  const label = paretoAxis === "cost" ? `$${val.toFixed(1)}` : formatTokens(val);
+                {paretoData.xTicks.map((val) => {
+                  const x =
+                    PARETO_VIEW.left +
+                    ((val - paretoData.xMin) / Math.max(1e-9, paretoData.xMax - paretoData.xMin)) *
+                      (PARETO_VIEW.right - PARETO_VIEW.left);
                   return (
-                    <g key={frac}>
-                      <line x1={x} y1="42" x2={x} y2="326" stroke="var(--line)" strokeWidth="1" strokeDasharray="2 4" />
-                      <text x={x} y="348" textAnchor="middle" className="bench-axis-text">
-                        {label}
+                    <g key={val}>
+                      <line
+                        x1={x}
+                        y1={PARETO_VIEW.top}
+                        x2={x}
+                        y2={PARETO_VIEW.bottom}
+                        stroke="var(--line)"
+                        strokeWidth="1"
+                        strokeDasharray="2 4"
+                      />
+                      <text x={x} y={PARETO_VIEW.bottom + 22} textAnchor="middle" className="bench-axis-text">
+                        {formatXAxisTick(val, paretoAxis, paretoData.xStep)}
                       </text>
                     </g>
                   );
                 })}
-                <text x="477" y="372" textAnchor="middle" className="bench-axis-label">
+                <text
+                  x={(PARETO_VIEW.left + PARETO_VIEW.right) / 2}
+                  y={PARETO_VIEW.height - 14}
+                  textAnchor="middle"
+                  className="bench-axis-label"
+                >
                   {paretoAxis === "cost" ? bp.paretoAxisCost : bp.paretoAxisTokens}
                 </text>
 
                 {paretoData.trajectories.map((traj, idx) => (
                   <polyline
-                    key={idx}
+                    key={`traj-${idx}`}
                     fill="none"
-                    stroke="var(--soft)"
-                    strokeWidth="1.5"
-                    strokeDasharray="4 4"
-                    points={traj
-                      .map((pt) => {
-                        const x = 64 + (pt.xVal / paretoData.maxX) * 826;
-                        const y = 326 - pt.ratio * 284;
-                        return `${x},${y}`;
-                      })
-                      .join(" ")}
+                    stroke="var(--line-strong)"
+                    strokeWidth="1.25"
+                    strokeDasharray="3 4"
+                    points={traj.map((pt) => `${pt.cx},${pt.cy}`).join(" ")}
                   />
                 ))}
 
+                {paretoData.frontier.length > 1 && (
+                  <polyline
+                    fill="none"
+                    stroke="var(--good)"
+                    strokeWidth="1.5"
+                    strokeOpacity="0.65"
+                    points={paretoData.frontier.map((pt) => `${pt.cx},${pt.cy}`).join(" ")}
+                  />
+                )}
+
                 {paretoData.points.map((pt) => {
-                  const cx = 64 + (pt.xVal / paretoData.maxX) * 826;
-                  const cy = 326 - pt.ratio * 284;
+                  const isHovered = hoveredRunId === pt.run.runId;
+                  return (
+                    <line
+                      key={`leader-${pt.run.runId}`}
+                      x1={pt.cx}
+                      y1={pt.cy}
+                      x2={pt.leader.x}
+                      y2={pt.leader.y}
+                      stroke={isHovered ? "var(--text)" : "var(--line-strong)"}
+                      strokeWidth="1"
+                    />
+                  );
+                })}
+
+                {paretoData.points.map((pt) => {
                   const isHovered = hoveredRunId === pt.run.runId;
                   return (
                     <g
                       key={pt.run.runId}
-                      className="bench-scatter-pt"
+                      className={`bench-scatter-pt ${pt.isFrontier ? "is-frontier" : ""} ${isHovered ? "is-hovered" : ""}`}
                       onMouseEnter={() => setHoveredRunId(pt.run.runId)}
                       onMouseLeave={() => setHoveredRunId(null)}
                       onClick={() => openRunTasks(pt.run.runId)}
                     >
                       <circle
-                        cx={cx}
-                        cy={cy}
-                        r={isHovered ? 7.5 : 5.5}
-                        fill="var(--text)"
+                        cx={pt.cx}
+                        cy={pt.cy}
+                        r={isHovered ? 7.5 : pt.isFrontier ? 5.5 : 4.5}
+                        fill={pt.isFrontier ? "var(--good)" : "var(--muted)"}
                         stroke="var(--bg)"
                         strokeWidth="2"
                       />
-                      <text x={cx} y={Math.max(24, cy - 13)} textAnchor="middle" className="bench-pareto-label">
-                        {pt.run.model} · v{pt.run.candidateVersion ?? "—"}
+                      <rect
+                        x={pt.box.x}
+                        y={pt.box.y}
+                        width={pt.box.w}
+                        height={pt.box.h}
+                        className={`bench-pareto-tag-bg ${isHovered ? "is-hovered" : pt.isFrontier ? "is-frontier" : ""}`}
+                      />
+                      <text
+                        x={pt.box.x + pt.box.w / 2}
+                        y={pt.box.y + pt.box.h / 2 + 4}
+                        textAnchor="middle"
+                        className={`bench-pareto-label ${isHovered ? "is-hovered" : pt.isFrontier ? "is-frontier" : ""}`}
+                      >
+                        {pt.shortLabel}
                       </text>
                     </g>
                   );
