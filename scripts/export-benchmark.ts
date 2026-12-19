@@ -501,6 +501,9 @@ async function main() {
       let totalCostUSD = 0;
       let costSamples = 0;
       let totalInputTokens = 0;
+      let totalUncachedInputTokens = 0;
+      let totalCacheReadTokens = 0;
+      let totalCacheWriteTokens = 0;
       let totalOutputTokens = 0;
       let totalRequests = 0;
       let totalDurationMs = 0;
@@ -580,16 +583,14 @@ async function main() {
           planned.durationMs?.state === "available" || planned.durationMs?.state === "partial"
             ? Number(planned.durationMs.value)
             : null;
-        const inputTokens =
-          planned.usage?.totals?.inputTokens?.state === "available"
-            ? Number(planned.usage.totals.inputTokens.value)
-            : null;
-        const outputTokens =
-          planned.usage?.totals?.outputTokens?.state === "available"
-            ? Number(planned.usage.totals.outputTokens.value)
-            : null;
-        const requests =
-          planned.usage?.totals?.requests?.state === "available" ? Number(planned.usage.totals.requests.value) : null;
+        const readUsageTotal = (field: any): number | null =>
+          field?.state === "available" || field?.state === "partial" ? Number(field.value) : null;
+        const uncachedInputTokens = readUsageTotal(planned.usage?.totals?.inputTokens);
+        const cacheReadTokens = readUsageTotal(planned.usage?.totals?.cacheReadTokens);
+        const cacheWriteTokens = readUsageTotal(planned.usage?.totals?.cacheWriteTokens);
+        const inputTokens = readUsageTotal(planned.usage?.totals?.inputTotalTokens) ?? uncachedInputTokens;
+        const outputTokens = readUsageTotal(planned.usage?.totals?.outputTokens);
+        const requests = readUsageTotal(planned.usage?.totals?.requests);
 
         if (scoreEarned !== null) totalScoreEarned += scoreEarned;
         if (scoreMax !== null) totalScoreMax += scoreMax;
@@ -598,6 +599,9 @@ async function main() {
           costSamples += 1;
         }
         if (inputTokens !== null) totalInputTokens += inputTokens;
+        if (uncachedInputTokens !== null) totalUncachedInputTokens += uncachedInputTokens;
+        if (cacheReadTokens !== null) totalCacheReadTokens += cacheReadTokens;
+        if (cacheWriteTokens !== null) totalCacheWriteTokens += cacheWriteTokens;
         if (outputTokens !== null) totalOutputTokens += outputTokens;
         if (requests !== null) totalRequests += requests;
         if (durationMs !== null) totalDurationMs += durationMs;
@@ -881,7 +885,11 @@ async function main() {
             costUSD,
             durationMs,
             tokens: {
+              total: inputTokens !== null || outputTokens !== null ? (inputTokens ?? 0) + (outputTokens ?? 0) : null,
               input: inputTokens,
+              uncachedInput: uncachedInputTokens,
+              cacheRead: cacheReadTokens,
+              cacheWrite: cacheWriteTokens,
               output: outputTokens,
               requests,
             },
@@ -943,6 +951,9 @@ async function main() {
           costUSD,
           durationMs,
           inputTokens,
+          uncachedInputTokens,
+          cacheReadTokens,
+          cacheWriteTokens,
           outputTokens,
           requests,
           turnCount,
@@ -988,7 +999,11 @@ async function main() {
         },
         costUSD: costSamples > 0 ? Number(totalCostUSD.toFixed(4)) : null,
         tokens: {
+          total: totalInputTokens + totalOutputTokens,
           input: totalInputTokens,
+          uncachedInput: totalUncachedInputTokens,
+          cacheRead: totalCacheReadTokens,
+          cacheWrite: totalCacheWriteTokens,
           output: totalOutputTokens,
           requests: totalRequests,
         },
