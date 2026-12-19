@@ -14,7 +14,6 @@ import { join } from "node:path";
 import type { ExperimentHookContext } from "niceeval";
 import { ampAgent } from "niceeval/adapter";
 import { changeFrequency, defineSandboxCommand } from "niceeval/sandbox";
-import { loadRepoEnv } from "./env.ts";
 
 export const AMP_CLI_VERSION = "0.0.1797422445-g4c8a6f";
 export const AMP_CLI_TARBALL_URL =
@@ -48,7 +47,6 @@ function readLocalAmpApiKey(ampUrl: string): string | undefined {
  * 找不到时不抛错，留给 `ampAgent` 在实际执行 `before` 阶段按标准报错，不阻塞 `list` / `--dry`。
  */
 export function resolveAmpApiKey(): string | undefined {
-  loadRepoEnv();
   const fromEnv = process.env.AMP_API_KEY?.trim();
   if (fromEnv) return fromEnv;
   return readLocalAmpApiKey(normalizeAmpUrl(process.env.AMP_URL));

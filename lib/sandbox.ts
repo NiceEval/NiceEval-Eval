@@ -7,16 +7,15 @@
 import { codexAgent } from "niceeval/adapter";
 import { changeFrequency, command, defineSandboxCommand, instaboxSandbox, shell, uploadDirectory } from "niceeval/sandbox";
 import { AMP_CLI_SHA1, AMP_CLI_TARBALL_URL, AMP_CLI_VERSION } from "./amp.ts";
-import { cloudflareAccessHeaders, loadRepoEnv } from "./env.ts";
+import { cloudflareAccessHeaders } from "./env.ts";
 import { TARGET_APP_ENV_PATH, checkTargetAppEndpoint, provisionTargetAppEnv } from "./target-app-env.ts";
 
-loadRepoEnv();
 const AGENT_BASE_URL = process.env.CODEX_BASE_URL?.trim()
   || process.env.NICEEVAL_INSTABOX_CODEX_BASE_URL?.trim()
   || "https://s2a.niceeval.com/v1";
 
 export function sandboxCodexAgent() {
-  return codexAgent({ baseUrl: AGENT_BASE_URL, headers: cloudflareAccessHeaders() });
+  return codexAgent({ baseUrl: AGENT_BASE_URL });
 }
 
 /**

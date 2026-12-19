@@ -1,6 +1,6 @@
 /** 目标应用直接连接 LLM 出口；凭据写入每个 Attempt 的独立 Sandbox。 */
 import type { SandboxCommandContext, SandboxCommandTarget } from "niceeval/sandbox";
-import { cloudflareAccessHeaders, ENV_FILE, loadRepoEnv } from "./env.ts";
+import { cloudflareAccessHeaders, ENV_FILE } from "./env.ts";
 import { shellQuote } from "./shell.ts";
 
 const DEFAULT_HOST_VARS = {
@@ -20,7 +20,6 @@ export async function provisionTargetAppEnv(
   hostVars: typeof DEFAULT_HOST_VARS = DEFAULT_HOST_VARS,
 ): Promise<void> {
   ctx.signal.throwIfAborted();
-  loadRepoEnv();
   const apiKey = process.env[hostVars.apiKey];
   const baseUrl = process.env[hostVars.baseUrl];
   const model = process.env[hostVars.model];

@@ -4,7 +4,6 @@ import { defineScoreEval, defineUser } from "niceeval";
 import { atMost, commandSucceeded, equals, every, greaterThan, isDefined, or } from "niceeval/expect";
 import { changeFrequency, command, defineSandboxCommand, sandboxLayer, uploadDirectory } from "niceeval/sandbox";
 import { parse as parseYaml } from "yaml";
-import { loadRepoEnv } from "#lib/env.ts";
 import { fixtureUrl } from "#lib/fixtures.ts";
 import { niceevalCli } from "#lib/niceeval-cli.ts";
 import { shellQuote } from "#lib/shell.ts";
@@ -27,7 +26,6 @@ const ORIGINAL_WORKSPACE = parseYaml(readFileSync(new URL("pnpm-workspace.yaml",
 const LLM_X_APP_ENV_PATH = "/opt/fixture-secrets/llm-x-app.env";
 
 // 被测应用连接凭据仅在运行时写入沙箱受保护文件，不经聊天文本传递（避免带消息脱敏的 Agent 收不到真 key），也不进快照。
-loadRepoEnv();
 const connection = {
   OPENAI_BASE_URL: process.env.CODEX_BASE_URL,
   OPENAI_API_KEY: process.env.CODEX_API_KEY,
