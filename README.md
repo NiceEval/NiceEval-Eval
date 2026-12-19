@@ -93,12 +93,14 @@ pnpm run ne view                                   # 打开本机可视化 Insig
 pnpm run ne compare run:<base> -- run:<cand> --json
 ```
 
-### 5. 导出公开榜单快照
+### 5. 导出公开 Record 与构建静态站
 
-将 [benchmark-publish.json](benchmark-publish.json) 中声明的 Run 通过公开 SDK `niceeval/inspection/host` 导出为脱敏静态快照（供 `niceeval.com/niceeval-eval` 使用）：
+使用 `niceeval run export --public` 从本地 `.niceeval/record.sqlite` 导出脱敏瘦身且完整重封的便携 Record 到 `.niceeval/published.sqlite`，Astro SSG 站点在构建期直接通过 `niceeval/inspection/host`（`withInspectionReader`）读取该 `.sqlite`（无需额外 JSON 快照），生成 `/niceeval-eval`、`/zh/niceeval-eval` 及按需详情端点：
 
 ```sh
-pnpm run export:benchmark
+pnpm run ne run export --public --run <run-id>... --out .niceeval/published.sqlite
+pnpm run site:dev     # 本地预览静态站（优先读 .niceeval/published.sqlite，也可设 NICEEVAL_RECORD_PATH）
+pnpm run site:build   # 生成 site/dist 静态产物
 ```
 
 ---
@@ -160,7 +162,7 @@ Harness 默认 medium 推理档位、关闭首过即停、全仓并发上限 10�
 | `shared/` | 共享评测构件：`judges/`（沙箱内取证的并发 `JudgeAgent`）、`users/`（模拟用户）与辅助模块 |
 | `fixtures/` | 起始项目、沙箱 seed 与系统准备脚本（[`fixtures/harness/README.md`](fixtures/harness/README.md)） |
 | `lib/` | 候选解析、声明式沙箱准备链（[`lib/sandbox.ts`](lib/sandbox.ts)）与无状态 CLI 助手 |
-| `scripts/` | 公开榜单静态快照导出器（[`scripts/export-benchmark.ts`](scripts/export-benchmark.ts)） |
+| `site/` | Astro SSG 公开榜单站（workspace 子包，构建期直接用 `niceeval/inspection/host` 读 `.niceeval/published.sqlite`，含 `Dockerfile` / `nginx.conf`） |
 | `docs/` | 常驻评估协议、费用与止损规则、[逐题 Node 版本依据](docs/node-version-audit.md) 与历史归档 |
 
 ---

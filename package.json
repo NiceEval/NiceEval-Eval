@@ -13,7 +13,9 @@
     "ne": "NICEEVAL_HOME=\"$PWD/.niceeval-local/homes/current\" niceeval",
     "dry:screen": "NICEEVAL_HOME=\"$PWD/.niceeval-local/homes/current\" niceeval exp harness/canary/codex harness/workflow/cache-and-accept-boundary harness/trace/noisy-incident-forensics harness/authoring/adversarial-hitl-suite harness/authoring/scored-gate-rubric-design --no-pause --dry --json",
     "dry:install": "NICEEVAL_HOME=\"$PWD/.niceeval-local/homes/current\" niceeval exp install/canary/codex --no-pause --dry --json",
-    "export:benchmark": "NICEEVAL_HOME=\"$PWD/.niceeval-local/homes/current\" node scripts/export-benchmark.ts"
+    "site:dev": "pnpm --filter @niceeval/eval-site run dev",
+    "site:build": "pnpm --filter @niceeval/eval-site run build",
+    "site:preview": "pnpm --filter @niceeval/eval-site run preview"
   },
   "devEngines": {
     "packageManager": {

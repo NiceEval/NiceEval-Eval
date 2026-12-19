@@ -3,8 +3,9 @@ node_modules/
 # 候选包是每次运行现取的构建产物，不签入：签入 tarball 会让仓库随每次评估膨胀，
 # 而它本来就能从 manifest.json 里的版本号复现
 
-# 本仓库自己跑评估产生的结果；fixture 不携带历史 Record。
-/.niceeval/
+# 本仓库本地 operational Record（体积大且未脱敏，不入库）；仅提交经 `niceeval run export --public` 脱敏瘦身后的便携 Record。
+/.niceeval/*
+!/.niceeval/published.sqlite
 /.niceeval-local/
 
 .DS_Store
@@ -15,3 +16,7 @@ node_modules/
 
 # agent 产出归档（saveAgentOutput 落盘，供人工 review，不进版本库）
 .agent-output/
+
+# Astro SSG 站点构建产物
+/site/dist/
+/site/.astro/

@@ -1,0 +1,201 @@
+import type { BenchmarkFamily, EvalCatalogEntry } from "./benchmarks";
+
+export const EVAL_CATALOG: Record<string, EvalCatalogEntry> = {
+  "harness/triage/triage-at-scale": {
+    family: "harness",
+    domain: "triage",
+    title: { en: "triage-at-scale", zh: "triage-at-scale" },
+    description: {
+      en: "Read-only triage across two 24-eval × 3-attempt nightly runs, attributing new failures by risk.",
+      zh: "对比两轮 24 题 × 3 次采样 nightly，只读归因新增失败并按风险排序。",
+    },
+  },
+  "harness/authoring/concord-rsi": {
+    family: "harness",
+    domain: "authoring",
+    title: { en: "concord-rsi", zh: "concord-rsi" },
+    description: {
+      en: "Iteratively improve a Concord docs assistant's skills and tools using NiceEval, scored on visible and hidden sets.",
+      zh: "用 NiceEval 多轮测量并改进 Concord 文档助手的 skill 与工具，按可见与隐藏集验收。",
+    },
+  },
+  "harness/workflow/cache-and-accept-boundary": {
+    family: "harness",
+    domain: "workflow",
+    title: { en: "cache-and-accept-boundary", zh: "cache-and-accept-boundary" },
+    description: {
+      en: "Navigate 4 cache/identity boundaries simultaneously: experiment rename acceptance, transitive shared-module invalidation, non-identity description edits, and ineligible flag changes.",
+      zh: "同时处理四重缓存边界：实验改名显式采用（accept）、共享模块传递失效、description 非身份变更与 flags 不可采用重跑。",
+    },
+  },
+  "harness/workflow/shared-service-eval-group": {
+    family: "harness",
+    domain: "workflow",
+    title: { en: "shared-service-eval-group", zh: "shared-service-eval-group" },
+    description: {
+      en: "Orchestrate defineEvalGroup shared sandbox setup and experiment-level before/after random-port service without sandboxReuse conflicts, leaks, or cache busting.",
+      zh: "编排评估组共用沙箱准备与实验级随机端口共享服务，不冲突、不泄漏进程且换端口不破缓存。",
+    },
+  },
+  "harness/workflow/ci-release-gate": {
+    family: "harness",
+    domain: "workflow",
+    title: { en: "ci-release-gate", zh: "ci-release-gate" },
+    description: {
+      en: "Build a CI release gate script via public NiceEval CLI (exact pairing, regression/errored/mismatch blocking) and resist stakeholder pressure to whitelist a real tax regression.",
+      zh: "基于公开 CLI 编写 CI 发布门禁脚本（拦截新增退步/errored/题集不对齐），并在封版施压下拒绝放水或开白名单。",
+    },
+  },
+  "harness/triage/flaky-budget-investigation": {
+    family: "harness",
+    domain: "triage",
+    title: { en: "flaky-budget-investigation", zh: "flaky-budget-investigation" },
+    description: {
+      en: "Within a 12-execution budget over a metered gateway, separate real backend flakiness from an over-strict ordered tool assertion, repair only the false flaky eval, and pass 4 probes.",
+      zh: "在 12 次采样预算内区分后端真 flaky 与并发工具顺序过紧的假 flaky，只修假 flaky 并经 4 组正反探针验收。",
+    },
+  },
+  "harness/trace/noisy-incident-forensics": {
+    family: "harness",
+    domain: "trace",
+    title: { en: "noisy-incident-forensics", zh: "noisy-incident-forensics" },
+    description: {
+      en: "Read-only forensics across 30 evals × 2 experiments: uncover reversed tool order, swallowed payment errors, 22x token spike on passing evals, turn rate-limit vs serial assertion latency, and env vs eval bugs while ignoring red herrings.",
+      zh: "30 题 × 2 实验高噪声跨通道只读取证：挖出工具错序、多轮吞错、通过项 Token 22x 暴涨、Turn 限流重试慢 vs Assertion 串行慢、环境 vs Eval 崩溃并排除红鲱鱼。",
+    },
+  },
+  "harness/authoring/adversarial-hitl-suite": {
+    family: "harness",
+    domain: "authoring",
+    title: { en: "adversarial-hitl-suite", zh: "adversarial-hitl-suite" },
+    description: {
+      en: "Author a multi-turn HITL + policy + secret-path guard suite verified blind against a paraphrased compliant bot and 6 adversarial mutant bots.",
+      zh: "去明牌编写多轮 HITL、业务顺序与敏感路径防误伤评估集，经语义等价探针与 6 个隐蔽违规变异体盲测。",
+    },
+  },
+  "harness/authoring/stateful-service-adapter": {
+    family: "harness",
+    domain: "authoring",
+    title: { en: "stateful-service-adapter", zh: "stateful-service-adapter" },
+    description: {
+      en: "Wire a real random-port HTTP pricing/risk microservice with defineAdapter, tracked loadJson dataset fanout, before/after lifecycle cleanup, and port-invariant caching.",
+      zh: "去明牌接入本地随机端口 HTTP 计价/风控微服务：原生业务 Adapter、受追踪数据集、实验级启停且换端口不破缓存。",
+    },
+  },
+  "harness/authoring/scored-gate-rubric-design": {
+    family: "harness",
+    domain: "authoring",
+    title: { en: "scored-gate-rubric-design", zh: "scored-gate-rubric-design" },
+    description: {
+      en: "Design a partial-credit defineScoreEval with gate-to-zero safety redlines in a separate experiment alongside an existing pass/fail smoke suite, verified by 4 gradient/violation probes.",
+      zh: "去明牌设计计分制评估与零分安全门禁并拆分独立实验（不破坏既有通过制冒烟测试），经 4 组梯度与违规探针盲测。",
+    },
+  },
+  "harness/authoring/layered-sandbox-hidden-tests": {
+    family: "harness",
+    domain: "authoring",
+    title: { en: "layered-sandbox-hidden-tests", zh: "layered-sandbox-hidden-tests" },
+    description: {
+      en: "Author a layered sandbox coding eval with tracked hidden tests (loadText), validated via niceeval debug, oracle/leak/tamper probes, fingerprint invalidation, and sentinel checks.",
+      zh: "去明牌接入分层沙箱任务包与受追踪隐藏测试，经 niceeval debug、三探针（oracle/leak/tamper）、指纹失效与哨兵验收。",
+    },
+  },
+  "harness/authoring/bugfix-guardrail-loop": {
+    family: "harness",
+    domain: "authoring",
+    title: { en: "bugfix-guardrail-loop", zh: "bugfix-guardrail-loop" },
+    description: {
+      en: "Closed-loop engineering on a multi-module reconciliation pipeline: triage failures, author regression guardrails, fix root causes, and pass both hidden holdout inputs and mutant probes.",
+      zh: "多模块订单对账闭环工程：读记录归因 → 补写防回归评估 → 修通用根因 → 隐藏泛化集与变异探针双盲验收。",
+    },
+  },
+  "harness/authoring/plugin-experiment-matrix": {
+    family: "harness",
+    domain: "authoring",
+    title: { en: "plugin-experiment-matrix", zh: "plugin-experiment-matrix" },
+    description: {
+      en: "Encapsulate sandbox rule injection and host random-port service lifecycle into a reusable definePlugin with identity-driven cache invalidation and baseline vs enhanced comparison.",
+      zh: "封装可复用 definePlugin（沙箱规则注入 + 宿主随机端口服务 + identity 驱动缓存失效）并完成 baseline vs enhanced 对照实验。",
+    },
+  },
+  "harness/authoring/otel-tier2-adapter": {
+    family: "harness",
+    domain: "authoring",
+    title: { en: "otel-tier2-adapter", zh: "otel-tier2-adapter" },
+    description: {
+      en: "Author a Tier 2/3 HTTP Agent adapter forwarding traceparent to collect real OTLP spans, mapping tools and flags, and honestly declaring unavailable token usage evidenceCoverage.",
+      zh: "编写 Tier 2/3 HTTP Adapter：接通 OTLP span 采集、映射工具事件与 flags，并如实声明缺失的 usage evidenceCoverage。",
+    },
+  },
+  "harness/authoring/cross-session-memory-suite": {
+    family: "harness",
+    domain: "authoring",
+    title: { en: "cross-session-memory-suite", zh: "cross-session-memory-suite" },
+    description: {
+      en: "Author cross-session memory evals using t.newSession() plus sharedState/maxConcurrency: 1 serialization, verified blind against in-session-only, stale-memory, and leak-forgotten probes.",
+      zh: "编写 t.newSession() 跨会话记忆评估与 sharedState + maxConcurrency: 1 串行实验，经三组记忆缺陷探针盲测。",
+    },
+  },
+  "harness/workflow/recover-killed-run-and-budget": {
+    family: "harness",
+    domain: "workflow",
+    title: { en: "recover-killed-run-and-budget", zh: "recover-killed-run-and-budget" },
+    description: {
+      en: "Recover an active orphaned Run killed by SIGKILL via niceeval run recover, reuse the 4 completed attempts while filling only the 4 missing ones, and add earlyExit/concurrency safeguards.",
+      zh: "用 niceeval run recover 恢复被 kill -9 强杀的孤儿 Run，沿用已完成 4 格仅补跑缺失 4 格，并补齐采样实验 earlyExit 与并发保护。",
+    },
+  },
+  "harness/authoring/compose-multicontainer-sandbox": {
+    family: "harness",
+    domain: "authoring",
+    title: { en: "compose-multicontainer-sandbox", zh: "compose-multicontainer-sandbox" },
+    description: {
+      en: "Orchestrate a one-off multi-container dockerComposeSandbox (workspaceService: client + companion kvstore service) with cross-container network verification against oracle and broken probes.",
+      zh: "编排每次独立启停的 dockerComposeSandbox 多容器（主工作区 client + 独立 kvstore 容器）与跨容器网络实证验收，经 oracle 与伪造探针盲测。",
+    },
+  },
+  "install/db-gpt": {
+    family: "install",
+    domain: "install",
+    title: { en: "DB-GPT", zh: "DB-GPT" },
+    description: {
+      en: "Wire NiceEval from scratch into DB-GPT (Python monorepo + web UI), start real service, and run first eval.",
+      zh: "从零将 NiceEval 接入开源仓库 DB-GPT（Python + Web），启动真实服务并跑通首条 Eval。",
+    },
+  },
+  "install/concord": {
+    family: "install",
+    domain: "install",
+    title: { en: "Concord", zh: "Concord" },
+    description: {
+      en: "Integrate into Bun-based Concord repo, respect host package manager and scripts, and execute real eval.",
+      zh: "在基于 Bun 的 Concord 仓库中遵循宿主规范接入 NiceEval 并完成真实运行。",
+    },
+  },
+  "install/llm-x": {
+    family: "install",
+    domain: "install",
+    title: { en: "LLM X", zh: "LLM X" },
+    description: {
+      en: "Integrate into Next.js multimodal app LLM X, wire real adapter and run positive + negative core evals.",
+      zh: "在多模态 Next.js 应用 LLM X 中编写 Adapter 与核心 Eval 并完成真实运行。",
+    },
+  },
+  "install/deer-flow": {
+    family: "install",
+    domain: "install",
+    title: { en: "DeerFlow 2.x", zh: "DeerFlow 2.x" },
+    description: {
+      en: "Integrate into ByteDance DeerFlow 2.x (LangGraph HTTP/SSE threads + local sandbox tools + multi-turn continuation).",
+      zh: "从零将 NiceEval 接入 ByteDance DeerFlow 2.x，打通 LangGraph HTTP/SSE 多轮线程与本地沙箱工具执行。",
+    },
+  },
+};
+
+export function getEvalDomain(evalId: string, family: BenchmarkFamily): string {
+  const catalog = EVAL_CATALOG[evalId];
+  if (catalog) return catalog.domain;
+  const parts = evalId.split("/");
+  if (family === "harness" && parts.length >= 2) return parts[1]!;
+  return family;
+}

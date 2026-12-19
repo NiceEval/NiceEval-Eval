@@ -1,0 +1,8 @@
+*
+!site/
+!site/**
+site/node_modules
+site/dist
+site/.astro
+!.niceeval/
+!.niceeval/published.sqlite

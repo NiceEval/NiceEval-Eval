@@ -1,0 +1,78 @@
+name: NiceEval-Eval site release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "site/**"
+      - ".niceeval/published.sqlite"
+      - ".dockerignore"
+      - ".github/workflows/release-site.yml"
+  workflow_dispatch:
+    inputs:
+      deploy:
+        description: Deploy the published image
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: niceeval-eval-site-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      ((github.event_name == 'push' &&
+        vars.APP_RELEASE_TS_CLIENT_ID != '' &&
+        vars.APP_RELEASE_TS_AUDIENCE != '' &&
+        vars.APP_RELEASE_DEPLOYER_URL != '') ||
+       (github.event_name == 'workflow_dispatch' && inputs.deploy))
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+      packages: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: CorrectRoadH/app-release-action@7dd0a914550b9ffac72ed1916db562dfadd15f6e
+        with:
+          app: niceeval-eval
+          platform: linux/arm64
+          network: tailscale
+          tailscale-client-id: ${{ vars.APP_RELEASE_TS_CLIENT_ID }}
+          tailscale-audience: ${{ vars.APP_RELEASE_TS_AUDIENCE }}
+          deployer-url: ${{ vars.APP_RELEASE_DEPLOYER_URL }}
+          components: |
+            - name: app
+              context: .
+              dockerfile: site/Dockerfile
+
+  build-only:
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && !inputs.deploy
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: CorrectRoadH/app-release-action@7dd0a914550b9ffac72ed1916db562dfadd15f6e
+        with:
+          deploy: "false"
+          app: niceeval-eval
+          platform: linux/arm64
+          components: |
+            - name: app
+              context: .
+              dockerfile: site/Dockerfile

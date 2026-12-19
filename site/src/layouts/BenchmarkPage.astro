@@ -1,0 +1,94 @@
+---
+import BenchmarkClient from "../components/site-benchmark-client";
+import { loadBenchmarkData } from "../lib/benchmark-loader";
+import {
+  absoluteUrl,
+  getBenchmarkDictionary,
+  getDictionary,
+  withLocale,
+  type Locale,
+} from "../lib/content";
+import "../styles/benchmark.css";
+
+interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const { snapshot } = await loadBenchmarkData();
+const dict = getDictionary(locale);
+const t = getBenchmarkDictionary(locale);
+
+const pagePath = withLocale(locale, "niceeval-eval");
+const canonicalUrl = absoluteUrl(pagePath);
+const enUrl = absoluteUrl(withLocale("en", "niceeval-eval"));
+const zhUrl = absoluteUrl(withLocale("zh", "niceeval-eval"));
+const title = `${dict.titleBenchmark} | NiceEval`;
+const description = dict.benchmarkPage.meta;
+
+const jsonLd = {
+  "@context": "https://schema.org",
+  "@type": "Dataset",
+  name: "NiceEval-Eval Benchmark",
+  description,
+  url: canonicalUrl,
+  dateModified: snapshot.exportedAt,
+  creator: { "@type": "Organization", name: "NiceEval" },
+};
+---
+
+<!doctype html>
+<html lang={locale === "zh" ? "zh-CN" : "en"} data-scroll-behavior="smooth">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="canonical" href={canonicalUrl} />
+    <link rel="alternate" hreflang="en" href={enUrl} />
+    <link rel="alternate" hreflang="zh" href={zhUrl} />
+    <link rel="alternate" hreflang="x-default" href={enUrl} />
+
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content={canonicalUrl} />
+    <meta property="og:site_name" content="NiceEval" />
+    <meta property="og:locale" content={locale === "zh" ? "zh_CN" : "en_US"} />
+    <meta property="og:image" content="https://niceeval.com/social-card.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="NiceEval-Eval Benchmark" />
+
+    <script type="application/ld+json" is:inline set:html={JSON.stringify(jsonLd)} />
+  </head>
+  <body>
+    <BenchmarkClient client:load snapshot={snapshot} locale={locale} t={t} />
+    {
+      import.meta.env.PROD && (
+        <>
+          <script
+            defer
+            src="https://api.goshipfast.com/tracker.js"
+            data-project="cmr24oe2n006qlj10lr9t38n8"
+            data-endpoint="https://api.goshipfast.com"
+          />
+          <script
+            defer
+            src="https://vibeloft.ai/telemetry/v1.js"
+            data-vl-product-id="b5b155b2-4d7d-426e-89f8-95eaa1f61ba9"
+            data-vl-auth-key="vl_web.tNU554AVLZ9teAF7JNdkBIMn7Y38bT0j3Se4mblmnmQ"
+          />
+          <script async src="https://www.googletagmanager.com/gtag/js?id=G-Q30H5WX93X" />
+          <script is:inline>
+            {`window.dataLayer = window.dataLayer || [];
+function gtag(){dataLayer.push(arguments);}
+gtag('js', new Date());
+gtag('config', 'G-Q30H5WX93X');`}
+          </script>
+        </>
+      )
+    }
+  </body>
+</html>
