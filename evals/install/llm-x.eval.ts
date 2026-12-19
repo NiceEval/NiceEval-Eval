@@ -34,8 +34,14 @@ const llmXAppEnv = secretEnvFile({
     OPENAI_MODEL: { value: "gpt-6.3-astra" },
     OPENAI_IMAGE_MODEL: { value: "gpt-image-1" },
     OPENAI_IMAGE_QUALITY: { value: "low" },
+    OPENAI_EXTRA_HEADERS: {
+      jsonFromEnv: {
+        "CF-Access-Client-Id": "CF_ACCESS_CLIENT_ID",
+        "CF-Access-Client-Secret": "CF_ACCESS_CLIENT_SECRET",
+      },
+      allOrNone: true,
+    },
   },
-  cloudflareAccessJsonVar: "OPENAI_EXTRA_HEADERS",
   identityInputs: {
     model: "gpt-6.3-astra",
     imageModel: "gpt-image-1",

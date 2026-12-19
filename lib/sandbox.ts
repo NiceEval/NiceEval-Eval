@@ -7,12 +7,18 @@
 import {
   changeFrequency,
   command,
+  defineSandboxCommand,
   instaboxSandbox,
-  probeOpenAIEndpoint,
   secretEnvFile,
   shell,
+  shellQuote,
   uploadDirectory,
 } from "niceeval/sandbox";
+
+const CF_ACCESS_HEADERS_ENV = {
+  "CF-Access-Client-Id": "CF_ACCESS_CLIENT_ID",
+  "CF-Access-Client-Secret": "CF_ACCESS_CLIENT_SECRET",
+} as const;
 
 export const TARGET_APP_ENV_PATH = "/opt/fixture-secrets/target-app.env";
 
@@ -113,8 +119,8 @@ export const targetAppEnv = secretEnvFile({
     OPENAI_API_KEY: "TARGET_APP_OPENAI_API_KEY",
     OPENAI_BASE_URL: { fromEnv: "TARGET_APP_OPENAI_BASE_URL", validate: "https-url", sensitive: false },
     TARGET_APP_MODEL: { fromEnv: "TARGET_APP_MODEL", sensitive: false },
+    OPENAI_EXTRA_HEADERS: { jsonFromEnv: CF_ACCESS_HEADERS_ENV, allOrNone: true },
   },
-  cloudflareAccessJsonVar: "OPENAI_EXTRA_HEADERS",
 });
 
 const concordRsiModel = process.env.CONCORD_RSI_MODEL?.trim() || process.env.TARGET_APP_MODEL?.trim() || "";
@@ -131,19 +137,67 @@ export const concordRsiTargetAppEnv = secretEnvFile({
       sensitive: false,
     },
     TARGET_APP_MODEL: { fromEnv: ["CONCORD_RSI_MODEL", "TARGET_APP_MODEL"], sensitive: false },
+    OPENAI_EXTRA_HEADERS: { jsonFromEnv: CF_ACCESS_HEADERS_ENV, allOrNone: true },
   },
-  cloudflareAccessJsonVar: "OPENAI_EXTRA_HEADERS",
   identityInputs: { TARGET_APP_MODEL: concordRsiModel },
 });
 
 /**
  * 安装题与 Concord RSI：在 Agent 开工前用真实最小请求预检目标应用的 LLM 出口。
- * 把上游 503/429/401 拦在准备阶段（errored），避免耗完整个槽位才把上游不可用误记为被测 NiceEval 的 failed。
+ * 属于本评测仓库针对 target-app.env 约定的下游探活逻辑，通过 defineSandboxCommand 声明而不进入 BeforeCache。
  */
-export const targetAppEndpointCheck = probeOpenAIEndpoint({
-  id: "target-app-endpoint",
-  envFile: TARGET_APP_ENV_PATH,
-});
+export const targetAppEndpointCheck = defineSandboxCommand(
+  {
+    id: "target-app-endpoint",
+    revision: "1",
+    inputs: { envFile: TARGET_APP_ENV_PATH },
+    changeFrequency: changeFrequency.frequent,
+  },
+  async (sandbox, context) => {
+    context.signal.throwIfAborted();
+    context.progress({ message: `probing target app OpenAI endpoint from ${TARGET_APP_ENV_PATH}` });
+    const nodeScript = `const base = (process.env.OPENAI_BASE_URL || "").replace(/\\/+$/, "");
+if (!base) {
+  console.log(JSON.stringify({ ok: false, error: "missing OPENAI_BASE_URL" }));
+  process.exit(1);
+}
+const model = process.env.TARGET_APP_MODEL || "";
+const extra = JSON.parse(process.env.OPENAI_EXTRA_HEADERS || "{}");
+const headers = {
+  Authorization: \`Bearer \${process.env.OPENAI_API_KEY || ""}\`,
+  "Content-Type": "application/json",
+  ...Object.fromEntries(Object.entries(extra).map(([k, v]) => [String(k), String(v)])),
+};
+const sendProbe = (tokenField) =>
+  fetch(\`\${base}/chat/completions\`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ model, messages: [{ role: "user", content: "ping" }], [tokenField]: 1 }),
+    signal: AbortSignal.timeout(20_000),
+  });
+let resp = await sendProbe("max_tokens");
+if (resp.status === 400) {
+  const errText = await resp.text().catch(() => "");
+  if (/max_completion_tokens/i.test(errText)) {
+    resp = await sendProbe("max_completion_tokens");
+  } else {
+    console.log(JSON.stringify({ ok: false, status: resp.status, reason: resp.statusText, model }));
+    process.exit(1);
+  }
+}
+if (!resp.ok) {
+  console.log(JSON.stringify({ ok: false, status: resp.status, reason: resp.statusText, model }));
+  process.exit(1);
+}
+console.log(JSON.stringify({ ok: true, status: resp.status, model }));
+`;
+    const shellCmd = `. ${shellQuote(TARGET_APP_ENV_PATH)} && export OPENAI_BASE_URL OPENAI_API_KEY TARGET_APP_MODEL OPENAI_EXTRA_HEADERS && node --input-type=module -e ${shellQuote(nodeScript)}`;
+    const result = await sandbox.runShell(shellCmd, { signal: context.signal });
+    if (result.exitCode !== 0) {
+      throw new Error(`Target app OpenAI endpoint probe failed: ${(result.stdout || result.stderr).trim()}`);
+    }
+  },
+);
 
 /**
  * 安装题共用：重建一个只有一次 baseline 提交的 git 仓库，便于评审用 git status / git diff 核对改动。
