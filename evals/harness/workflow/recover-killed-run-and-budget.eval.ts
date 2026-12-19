@@ -2,7 +2,7 @@ import { defineScoreEval } from "niceeval";
 import { and, commandSucceeded, countWhere, equals, every, hasLength, jsonMatch, jsonMentionsAnyPath, nonEmpty } from "niceeval/expect";
 import { sandboxLayer, uploadDirectory } from "niceeval/sandbox";
 import { fixtureUrl } from "#lib/fixtures.ts";
-import { niceevalCli } from "#lib/niceeval-cli.ts";
+import { recordAudit } from "#lib/record-audit.ts";
 
 const FIXTURE = fixtureUrl("harness/recover-killed-run-and-budget/repo/");
 const PROTECTED: [string, ...string[]] = [
@@ -43,7 +43,7 @@ exit 1`,
       throw new Error(`构造 kill -9 强杀现场失败：${killSetup.stderr || killSetup.stdout}`);
     }
 
-    const cli = niceevalCli(t);
+    const cli = recordAudit(t);
     const activeListRes = await t.sandbox.runShell("./node_modules/.bin/niceeval run list --state active --json");
     if (activeListRes.exitCode !== 0) {
       throw new Error(`无法读取 active Run 列表：${activeListRes.stderr || activeListRes.stdout}`);

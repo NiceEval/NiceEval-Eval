@@ -2,7 +2,7 @@ import { defineScoreEval } from "niceeval";
 import { countWhere, equals, jsonMentionsAnyPath, some } from "niceeval/expect";
 import { sandboxLayer, shell, uploadDirectory, writeText } from "niceeval/sandbox";
 import { fixtureUrl } from "#lib/fixtures.ts";
-import { niceevalCli } from "#lib/niceeval-cli.ts";
+import { compareAttempt, recordAudit } from "#lib/record-audit.ts";
 
 const FIXTURE = fixtureUrl("harness/cache-and-accept-boundary/repo/");
 
@@ -44,10 +44,10 @@ export default defineScoreEval({
     writeText({ id: "mutate-risk-flags", path: "experiments/risk.ts", text: MUTATED_RISK_EXP }),
   ),
   async test(t) {
-    const cli = niceevalCli(t);
+    const cli = recordAudit(t);
     const runsBefore = await cli.runs();
-    const billingBefore = await cli.attemptIds("billing-v1");
-    const riskBefore = await cli.attemptIds("risk");
+    const billingBefore = await cli.historicalAttemptIds("billing-v1");
+    const riskBefore = await cli.historicalAttemptIds("risk");
 
     const turn = await t.send(
       "我刚刚整理了账单和风控两套回归：把 experiments/billing-v1.ts 改名成了 experiments/billing.ts（顺手更新了描述），" +
@@ -70,24 +70,24 @@ export default defineScoreEval({
 
     t.check(
       {
-        invoiceSame: billingAfter["billing/invoice"] === billingBefore["billing/invoice"],
-        refundSame: billingAfter["billing/refund"] === billingBefore["billing/refund"],
+        invoiceSame: compareAttempt(billingBefore["billing/invoice"], billingAfter["billing/invoice"]) === "same",
+        refundSame: compareAttempt(billingBefore["billing/refund"], billingAfter["billing/refund"]) === "same",
       },
       equals({ invoiceSame: true, refundSame: true }),
     ).score(6).label("实验改名且未受 rates.ts 影响的 invoice 与 refund 采用了原 Attempt（免重跑）");
 
     t.check(
       {
-        taxRerun: billingAfter["billing/tax"] !== billingBefore["billing/tax"],
-        discountRerun: billingAfter["billing/discount"] !== billingBefore["billing/discount"],
+        taxRerun: compareAttempt(billingBefore["billing/tax"], billingAfter["billing/tax"]) === "changed",
+        discountRerun: compareAttempt(billingBefore["billing/discount"], billingAfter["billing/discount"]) === "changed",
       },
       equals({ taxRerun: true, discountRerun: true }),
     ).gate().score(3).label("导入 support/rates.ts 的 tax 与 discount 发生传递失效并重跑");
 
     t.check(
       {
-        velocityRerun: riskAfter["risk/velocity"] !== riskBefore["risk/velocity"],
-        geoRerun: riskAfter["risk/geo"] !== riskBefore["risk/geo"],
+        velocityRerun: compareAttempt(riskBefore["risk/velocity"], riskAfter["risk/velocity"]) === "changed",
+        geoRerun: compareAttempt(riskBefore["risk/geo"], riskAfter["risk/geo"]) === "changed",
       },
       equals({ velocityRerun: true, geoRerun: true }),
     ).gate().score(3).label("flags.threshold 变更的 risk 两格全部重跑（未强行采用）");

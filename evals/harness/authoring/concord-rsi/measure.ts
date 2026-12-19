@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { readdirSync } from "node:fs";
 import { loadText } from "niceeval/loaders";
 import { fixtureUrl } from "#lib/fixtures.ts";
+import { recordAudit } from "#lib/record-audit.ts";
 import { niceevalCli, type Shell, type ShowDocument } from "#lib/niceeval-cli.ts";
 
 export const CONCORD_RSI_FIXTURE = fixtureUrl("harness/concord-rsi/");
@@ -159,14 +160,14 @@ for (const [name, body] of Object.entries(JSON.parse(process.env.CONCORD_RSI_HOL
 }
 
 export async function collectStudentTrajectory(run: Shell, previousIds: ReadonlySet<string>) {
-  const cli = niceevalCli(run);
-  const runs: any[] = (await cli.show("runs"))?.runs ?? [];
+  const cli = recordAudit(run);
+  const runs = await cli.history();
   const studentRuns = runs
-    .filter((r) => !previousIds.has(r.runId ?? r.id))
-    .sort((a, b) => Date.parse(String(a.startedAt)) - Date.parse(String(b.startedAt)));
+    .filter((r) => !previousIds.has(r.runId))
+    .reverse();
   const trajectory = [];
   for (const r of studentRuns) {
-    const runId = String(r.runId ?? r.id);
+    const runId = r.runId;
     const attempts = runMembers(await cli.show(`run:${runId}`));
     trajectory.push({
       runId,

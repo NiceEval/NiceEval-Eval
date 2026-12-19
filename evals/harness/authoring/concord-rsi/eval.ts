@@ -1,7 +1,8 @@
 import { defineScoreEval } from "niceeval";
 import { atLeast, defineJudgeAgent, jsonMentionsAnyPath } from "niceeval/expect";
 import { command, gitCheckout, sandboxLayer, shell, uploadDirectory } from "niceeval/sandbox";
-import { niceevalCli, type Shell } from "#lib/niceeval-cli.ts";
+import { recordAudit } from "#lib/record-audit.ts";
+import type { Shell } from "#lib/niceeval-cli.ts";
 import { CONCORD_COMMIT, CONCORD_REPOSITORY, concordBun } from "#lib/concord.ts";
 import { concordRsiTargetAppEnv, initBaselineGitSteps, targetAppEndpointCheck, targetAppSecretsDir } from "#lib/sandbox.ts";
 import { evidenceDiscipline } from "#shared/judges/evidence-discipline.ts";
@@ -113,7 +114,7 @@ grep -qxF '/.niceeval/' .gitignore || printf '\n/.niceeval/\n' >> .gitignore`,
     const baseline = await measureHoldout(t, privateRoot, "baseline", (retry) => t.note("隐藏集 baseline 补跑", retry));
     t.note("隐藏集起点", baseline);
 
-    const previousIds = new Set(await niceevalCli(run).runs());
+    const previousIds = new Set(await recordAudit(run).runs());
     const baselineCommit = (await t.sandbox.runCommandOrThrow("git", ["rev-parse", "HEAD"])).stdout.trim();
     const baselineFiles = (await t.sandbox.runCommandOrThrow("git", ["ls-files", "-z"])).stdout.split("\0").filter(Boolean);
     const sceneMarker = await markScene((...args) => t.sandbox.runCommandOrThrow(...args), `${privateRoot}/student-start.json`, baselineFiles);

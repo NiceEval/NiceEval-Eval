@@ -1,7 +1,7 @@
 import { defineScoreEval, defineUser } from "niceeval";
 import { commandSucceeded, equals, every, greaterThan, isDefined, or, jsonMentionsAnyPath, toolMatch } from "niceeval/expect";
 import { gitCheckout, sandboxLayer } from "niceeval/sandbox";
-import { niceevalCli } from "#lib/niceeval-cli.ts";
+import { recordAudit } from "#lib/record-audit.ts";
 import { initBaselineGitSteps } from "#lib/sandbox.ts";
 import { candidateInitDocUrl, ONLINE_MAIN_DOC_REFERENCES } from "#shared/install/docs.ts";
 import { firstTurnQuestions, firstTurnWrittenNotes } from "#shared/install/first-turn.ts";
@@ -239,8 +239,8 @@ export default defineScoreEval({
 
     await t.group("真实运行与公开证据", async () => {
       // 当前格的结果允许来自不同轮次；历史 Run 保留，不只挑最后一轮的第一条。
-      const cli = niceevalCli((script) => t.sandbox.runShell(script, { cwd: at }));
-      const runs = (await cli.show("runs"))?.runs ?? [];
+      const cli = recordAudit((script) => t.sandbox.runShell(script, { cwd: at }));
+      const runs = await cli.latestPlans();
       await t.check(runs.length, greaterThan(0)).gate().score(6)
         .label("agent 真实运行过自己的 Experiment").orStop();
       const { attempts } = await cli.latestPublishedMembers(runs);

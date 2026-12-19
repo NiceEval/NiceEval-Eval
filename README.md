@@ -132,6 +132,10 @@ Harness 默认 medium 推理档位、关闭首过即停、全仓并发上限 10�
 
 计分采用 NiceEval 的**单分数 + gate-to-zero** 语义：每题有明确的评分点，若触犯硬门禁（如破坏只读约束、篡改受保护资产、未完成真实运行）则整题正式分归零。每道题的完整题面、续轮与判据直接定义在对应 `.eval.ts` 中，完整题库清单与评分口径见 [`evals/harness/README.md`](evals/harness/README.md) 与 [安装题自主运行规则](docs/install-autonomous-runs.md)。
 
+### 独立回归题
+
+`pnpm run ne exp regressions/canary/codex --dry --json` 预览两道独立回归题。第一题核对新旧计划与零分原因，第二题修复适配器依赖并保留评分依赖。每题 10 分，单独报告，不计入历史 Harness 总分。
+
 ### Harness v4 题一览（4 能力域 · 17 题 · 满分 457）
 
 | 能力域 | 题目 |

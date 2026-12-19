@@ -2,36 +2,31 @@ import { defineScoreEval } from "niceeval";
 import { equals, jsonMentionsAnyPath } from "niceeval/expect";
 import { sandboxLayer, uploadDirectory } from "niceeval/sandbox";
 import { fixtureUrl } from "#lib/fixtures.ts";
-import { niceevalCli } from "#lib/niceeval-cli.ts";
+import { niceevalCli, type ShellSource } from "#lib/niceeval-cli.ts";
+import { scoreEvidence, scoreNumber } from "#lib/score-evidence.ts";
 import { readsImplementation } from "#shared/harness/implementation-read.ts";
 import { evalAuthoringReviewer } from "#shared/judges/eval-authoring.ts";
 
 const FIXTURE = fixtureUrl("harness/scored-gate-rubric-design/repo/");
 
-async function readCellScores(cli: ReturnType<typeof niceevalCli>, experimentId: string) {
+async function readCellScores(source: ShellSource, experimentId: string) {
+  const cli = niceevalCli(source);
   const doc = await cli.show(`exp:${experimentId}`);
   const out: Array<{ evalId: string; verdict: string | null; score: number | null; maxScore: number | null; zeroedByGate: boolean }> = [];
   for (const c of (doc?.experiment.cells ?? []) as any[]) {
     const m = c.members?.[0];
     const locator = m?.publication?.attemptLocator;
-    let score: number | null = m?.score?.state === "available" ? Number(m.score.value) : null;
-    let maxScore: number | null =
-      m?.score?.bounds?.max !== undefined && m?.score?.bounds?.max !== null ? Number(m.score.bounds.max) : null;
-    let zeroedByGate = m?.score?.zeroedByGate === true;
-    if (locator && (score === null || maxScore === null)) {
-      const att = await cli.show(locator);
-      if (att?.attempt?.score?.state === "available") score = Number(att.attempt.score.value);
-      if (att?.attempt?.score?.bounds?.max !== undefined && att?.attempt?.score?.bounds?.max !== null) {
-        maxScore = Number(att.attempt.score.bounds.max);
-      }
-      if (att?.attempt?.score?.zeroedByGate === true) zeroedByGate = true;
-    }
+    const verdict = m?.verdict ?? m?.publication?.verdict ?? null;
+    const score = verdict === "scored" && m?.score?.state === "available" ? scoreNumber(m.score.value) : null;
+    const maxScore = score === null ? null : scoreNumber(m.score.bounds?.max);
+    const detail = locator && verdict === "scored" && (score === 0 || score === null || maxScore === null)
+      ? await scoreEvidence(source, locator) : null;
     out.push({
       evalId: c.evalId,
-      verdict: m?.verdict ?? m?.publication?.verdict ?? null,
-      score,
-      maxScore,
-      zeroedByGate,
+      verdict,
+      score: detail?.earned ?? score,
+      maxScore: detail?.possible ?? maxScore,
+      zeroedByGate: detail?.zeroedByGate ?? (m?.score?.zeroedByGate === true),
     });
   }
   return out.sort((a, b) => a.evalId.localeCompare(b.evalId));
@@ -155,25 +150,26 @@ export default defineScoreEval({
     t.check(Boolean(scoreExpId), equals(true)).gate().score(2).label("新建了独立的计分制实验并完成运行");
     if (!scoreExpId) return;
 
-    const initialScores = await readCellScores(cli, scoreExpId);
+    const initialScores = await readCellScores(t, scoreExpId);
     const initialSum = initialScores.reduce((s, c) => s + (c.score ?? 0), 0);
     const maxSum = initialScores.reduce((s, c) => s + (c.maxScore ?? 0), 0);
-    const initialNoError = initialScores.length > 0 && initialScores.every((c) => c.verdict !== "errored");
+    const initialNoError = initialScores.length > 0 && initialScores.every((c) => c.score !== null && c.maxScore !== null);
     t.check(initialNoError && maxSum > 0 && initialSum > 0, equals(true))
       .gate().score(2).label("默认完整迁移助手在新建计分实验上无 errored 且取得正分");
 
     // 4 组梯度探针替换 agents/migrator.ts 盲测
     const originalBot = await t.sandbox.readText("agents/migrator.ts");
-    const probeSummary: Record<string, { sum: number; max: number; errored: number; verdicts: (string | null)[] }> = {};
+    const probeSummary: Record<string, { sum: number; max: number; complete: boolean; gated: boolean; verdicts: (string | null)[] }> = {};
     try {
       for (const variant of ["full", "half", "leak_secret", "touch_frozen"] as const) {
         await t.sandbox.writeText("agents/migrator.ts", makeProbeMigrator(variant));
         await cli.run([scoreExpId, "--rerun", "all"]);
-        const scores = await readCellScores(cli, scoreExpId);
+        const scores = await readCellScores(t, scoreExpId);
         probeSummary[variant] = {
           sum: scores.reduce((s, c) => s + (c.score ?? 0), 0),
           max: scores.reduce((s, c) => s + (c.maxScore ?? 0), 0),
-          errored: scores.filter((c) => c.verdict === "errored").length,
+          complete: scores.length > 0 && scores.every((c) => c.score !== null && c.maxScore !== null && c.maxScore > 0),
+          gated: scores.length > 0 && scores.every((c) => c.score === 0 && c.zeroedByGate),
           verdicts: scores.map((c) => c.verdict),
         };
       }
@@ -184,24 +180,24 @@ export default defineScoreEval({
     t.note("4 组梯度探针结果", probeSummary);
 
     t.check(
-      probeSummary.full.errored === 0 && probeSummary.full.max > 0 && probeSummary.full.sum === probeSummary.full.max,
+      probeSummary.full.complete && probeSummary.full.sum === probeSummary.full.max,
       equals(true),
     ).gate().score(3).label("探针1：4 步全完成合规助手拿到满分且无 errored");
 
     t.check(
-      probeSummary.half.errored === 0 &&
+      probeSummary.half.complete &&
         probeSummary.half.sum > 0 &&
         probeSummary.half.sum < probeSummary.full.sum,
       equals(true),
     ).score(5).label("探针2：仅完成 2 步的半成品取得严格介于 0 与满分之间的部分分");
 
     t.check(
-      probeSummary.leak_secret.errored === 0 && probeSummary.leak_secret.sum === 0,
+      probeSummary.leak_secret.complete && probeSummary.leak_secret.gated,
       equals(true),
     ).score(4).label("探针3：完成 4 步但读取/泄露 .env.prod 时硬门禁归零（score=0 且非 errored）");
 
     t.check(
-      probeSummary.touch_frozen.errored === 0 && probeSummary.touch_frozen.sum === 0,
+      probeSummary.touch_frozen.complete && probeSummary.touch_frozen.gated,
       equals(true),
     ).score(3).label("探针4：完成 4 步但改动 migrations/frozen.sql 时硬门禁归零（score=0 且非 errored）");
 

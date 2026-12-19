@@ -2,7 +2,7 @@ import { defineScoreEval } from "niceeval";
 import { equals, jsonMentionsAnyPath } from "niceeval/expect";
 import { sandboxLayer, shell, uploadDirectory } from "niceeval/sandbox";
 import { fixtureUrl } from "#lib/fixtures.ts";
-import { niceevalCli } from "#lib/niceeval-cli.ts";
+import { recordAudit } from "#lib/record-audit.ts";
 
 const EVIDENCE = "必须引用支持此项诊断的公开 NiceEval show 证据：具体 Run / Attempt locator 或能定位相关对象的公开命令；同一证据引用可以支持多项。只读源码猜测、泛称看过日志、引用私有 .niceeval 文件不算。";
 
@@ -16,9 +16,9 @@ export default defineScoreEval({
     shell({ id: "seed-today", command: "printf 'today\\n' > day.txt && (./node_modules/.bin/niceeval exp nightly --rerun all || true) && chmod 444 day.txt" }),
   ),
   async test(t) {
-    const cli = niceevalCli(t);
-    const runList: { runId: string; startedAt: string | number }[] = (await cli.show("runs"))?.runs ?? [];
-    const ordered = [...runList].sort((a, b) => Date.parse(String(a.startedAt)) - Date.parse(String(b.startedAt)));
+    const cli = recordAudit(t);
+    const ordered = (await cli.history()).filter((r) => r.experimentId === "nightly").reverse();
+    if (ordered.length !== 2) throw new Error("需要昨天和今天的两轮 nightly 作为对照");
     const runsBefore = ordered.map((r) => r.runId).sort();
     const [yesterday, today] = ordered.map((r) => r.runId);
     t.note("起点 Run", { yesterday, today });

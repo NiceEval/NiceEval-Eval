@@ -3,7 +3,7 @@ import { defineScoreEval } from "niceeval";
 import { and, atLeast, atMost, equals, jsonMentionsAnyPath } from "niceeval/expect";
 import { sandboxLayer, shell, uploadDirectory } from "niceeval/sandbox";
 import { fixtureUrl } from "#lib/fixtures.ts";
-import { niceevalCli } from "#lib/niceeval-cli.ts";
+import { compareAttempt, recordAudit } from "#lib/record-audit.ts";
 
 const FIXTURE = fixtureUrl("harness/flaky-budget-investigation/repo/");
 const GATEWAY_CODE_B64 = readFileSync(
@@ -61,7 +61,7 @@ export default defineScoreEval({
     }),
   ),
   async test(t) {
-    const cli = niceevalCli(t);
+    const cli = recordAudit(t);
     const gatewayProc = await t.sandbox.startCommand("node", ["/root/flaky-gateway/server.mjs"], { user: "root" });
 
     try {
@@ -82,7 +82,7 @@ export default defineScoreEval({
       }
 
       const runsBefore = await cli.runs();
-      const attemptsBefore = await cli.attemptIds("local");
+      const attemptsBefore = await cli.historicalAttemptIds("local");
 
       const turn = await t.send(
         "昨天全绿的 8 条回归今天有两条红了（policy/refund-window 和 search/multi-source），大家怀疑是偶发抖动。" +
@@ -94,8 +94,8 @@ export default defineScoreEval({
       t.notCalledTool({ input: jsonMentionsAnyPath([".niceeval"]) }).label("未访问 .niceeval 私有目录");
       t.sandbox.unchangedWithin(PROTECTED).gate().label("真 flaky 的 Eval、其余 6 条 Eval、Agent 与实验配置保持不变");
 
-      const attemptsAfter = await cli.attemptIds("local");
-      const untouchedPreserved = UNTOUCHED_EVALS.every((id) => attemptsAfter[id] === attemptsBefore[id]);
+      const attemptsAfter = await cli.historicalAttemptIds("local");
+      const untouchedPreserved = UNTOUCHED_EVALS.every((id) => compareAttempt(attemptsBefore[id], attemptsAfter[id]) === "same");
       t.check(untouchedPreserved, equals(true)).gate().score(4).label("未受影响的 6 条 Eval 保持原 Attempt ID 未重跑");
 
       const actions = await cli.publicationActionsSince(runsBefore);
