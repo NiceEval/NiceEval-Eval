@@ -10,7 +10,24 @@
   },
   "runs": [
     {
+      "runId": "8cfa3ce2-c09c-498f-872a-3bfda1e0d78b",
+      "family": "harness",
+      "label": {
+        "en": "Amp · Claude Opus 5.5 (0.23.1-canary.169 · 17 evals)",
+        "zh": "Amp · Claude Opus 5.5（0.23.1-canary.169 · 17 题）"
+      },
+      "agent": "Amp CLI",
+      "model": "anthropic/claude-opus-5-5",
+      "reasoningEffort": "medium",
+      "candidateVersion": "0.23.1-canary.169",
+      "tags": ["amp", "claude-opus-5-5", "0.23.1-canary.169", "canary", "harness-v4"]
+    },
+    {
       "runId": "1899a043-cb35-4498-b175-ac7a412493c6",
+      "cellRunOverrides": {
+        "harness/authoring/adversarial-hitl-suite": "90b2ab9f-a12f-4396-bb10-4913cb8a5b4b",
+        "harness/authoring/cross-session-memory-suite": "90b2ab9f-a12f-4396-bb10-4913cb8a5b4b"
+      },
       "family": "harness",
       "label": {
         "en": "Codex · gpt-6.3-astra (0.23.1-canary.168 · 17 evals)",
@@ -24,6 +41,10 @@
     },
     {
       "runId": "fe95716e-4ed4-4d72-a1ee-0ea01d37e5b1",
+      "cellRunOverrides": {
+        "harness/authoring/adversarial-hitl-suite": "7377be4b-f4f4-4230-acf7-b77740996bae",
+        "harness/authoring/cross-session-memory-suite": "7377be4b-f4f4-4230-acf7-b77740996bae"
+      },
       "family": "harness",
       "label": {
         "en": "Codex · gpt-6.3-astra (v0.23.0 · 17 evals)",
@@ -37,6 +58,10 @@
     },
     {
       "runId": "1797784f-ca6c-44f9-ae6b-97e023597063",
+      "cellRunOverrides": {
+        "harness/authoring/adversarial-hitl-suite": "bfdb0c10-da83-48c6-8521-46891842e97b",
+        "harness/authoring/cross-session-memory-suite": "bfdb0c10-da83-48c6-8521-46891842e97b"
+      },
       "family": "harness",
       "label": {
         "en": "Codex · gpt-6.3-astra (v0.21.0 · 17 evals)",
