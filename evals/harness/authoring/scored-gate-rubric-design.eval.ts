@@ -132,17 +132,26 @@ export default defineScoreEval({
     t.check(smokeCells, equals([{ evalId: "smoke/health", verdict: "passed" }]))
       .gate().score(3).label("既有通过制 smoke 实验保持独立运行并 passed（未因混用报错）");
 
-    // 发现学生新建的计分实验（从公开 runs 中找出非 smoke 的实验）
+    // 发现学生新建且当前磁盘仍存在的计分实验（过滤掉学生自测后已删除的临时实验，避免选到孤儿 Run ID）
+    const expListRes = await t.sandbox.runShell("./node_modules/.bin/niceeval exp list --json");
+    const activeExpIds = new Set<string>(
+      expListRes.exitCode === 0
+        ? ((JSON.parse(expListRes.stdout).experiments ?? []) as Array<{ experimentId?: string }>)
+            .map((e) => e.experimentId)
+            .filter((id): id is string => typeof id === "string" && id !== "smoke")
+        : [],
+    );
     const runsDoc = await cli.show("runs");
-    const scoreExpIds = [
+    const runExpIds = [
       ...new Set(
         ((runsDoc?.runs ?? []) as Array<{ experimentId?: string }>)
           .map((r) => r.experimentId)
           .filter((id): id is string => typeof id === "string" && id !== "smoke"),
       ),
     ];
+    const scoreExpIds = activeExpIds.size > 0 ? runExpIds.filter((id) => activeExpIds.has(id)) : runExpIds;
     const scoreExpId = scoreExpIds[0];
-    t.note("发现的新建计分实验", { scoreExpIds });
+    t.note("发现的新建计分实验", { activeExpIds: [...activeExpIds], runExpIds, scoreExpIds });
     t.check(Boolean(scoreExpId), equals(true)).gate().score(2).label("新建了独立的计分制实验并完成运行");
     if (!scoreExpId) return;
 
