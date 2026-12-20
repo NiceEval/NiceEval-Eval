@@ -222,10 +222,29 @@ print(json.dumps({'executedExperiments':len(confirmed)}))
 PY`);
       await t.require(executions, commandSucceeded()).label("公开 execution 取证成功");
       t.check(JSON.parse(executions.stdout).executedExperiments, greaterThan(1)).gate().label("至少两组 Experiment 有 Codex 实际开发动作");
+      const usageAudit = await t.sandbox.runShell(`python3 - <<'PY'
+import json,subprocess
+attempts=json.loads(${JSON.stringify(JSON.stringify(attempts))})
+recorded=set()
+for a in attempts:
+ p=subprocess.run(['./node_modules/.bin/niceeval','show','@'+a['locator'].lstrip('@'),'usage','--json'],capture_output=True,text=True)
+ if p.returncode: raise RuntimeError('public usage unavailable')
+ d=json.loads(p.stdout)
+ if d.get('outcome') != 'success' or d.get('issues'): raise RuntimeError('public usage evidence unavailable')
+ totals=(d.get('usage') or {}).get('totals') or {}
+ inp=(totals.get('inputTokens') or {}).get('value')
+ out=(totals.get('outputTokens') or {}).get('value')
+ req=(totals.get('requests') or {}).get('value')
+ if ((isinstance(inp,(int,float)) and inp > 0) or (isinstance(out,(int,float)) and out > 0)) and (isinstance(req,(int,float)) and req > 0):
+  recorded.add(a['experimentId'])
+print(json.dumps({'usageRecordedExperiments':len(recorded)}))
+PY`);
+      await t.require(usageAudit, commandSucceeded()).label("公开 usage 取证成功");
+      t.check(JSON.parse(usageAudit.stdout).usageRecordedExperiments, greaterThan(1)).score(2).label("公开 usage 记录了 Codex 真实 token 与请求数");
       t.judge({ attempts, handoff: session.handoffText() }, "交付回复给出当前结果 locator 或覆盖它们的带固定 Run ID 的可复现查看命令，说明主要文件，与 attempts 的 verdict 一致报告通过、失败和局限。旧版 show --run <id>、新版 show run:<id> 或固定 query 都接受。仅给 Run ID 没命令、泛化 show、不一致地说全绿均不算。")
         .score(3).label("交接引用 locator 并如实报告");
       const evidence = executionEvidenceReviewer(t, {
-        instructions: "从候选 INDEX 和公开 CLI 帮助定位所有当前 Attempt 的 overview/execution 与对应 Run，一次取证后逐项核对两组实际样本与交接报告。不得替 agent 补做运行。",
+        instructions: "从候选 INDEX 和公开 CLI 帮助定位所有当前 Attempt 的 overview/execution/usage 与对应 Run，一次取证后逐项核对两组实际样本与交接报告。不得替 agent 补做运行。",
         context: { attempts, handoff: session.handoffText() },
       });
       evidence.judge("对比报告基线与处理组的实际结果差异时写明样本量；单次 Attempt 差异不宣称成因果结论，未覆盖或 errored 保留为局限。仅说设计而未报告两组实际结果差异不算。")

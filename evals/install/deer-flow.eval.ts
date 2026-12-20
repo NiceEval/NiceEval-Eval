@@ -126,6 +126,9 @@ export default defineScoreEval({
         "Adapter 正确解析所选 DeerFlow SSE / HTTP 流式协议，处理分帧、流中错误帧与正常结束，并按实际映射如实声明 evidenceCoverage（未完整映射工具/用量时不随手照抄 completeEvidenceCoverage）。",
       ).score(3).label("流式协议解析完整且 evidenceCoverage 诚实");
       reviewAdapter.judge(
+        "Adapter 从 DeerFlow 的 LangGraph SSE / HTTP 响应（如 AIMessage 的 usage_metadata 或 response_metadata.token_usage）提取真实模型用量并映射到 Turn.usage：输入侧按互斥桶归一（inputTokens 为未命中缓存的输入 token，扣掉 cacheReadTokens / cacheCreationTokens 不重复计入），如实上报 outputTokens、requests 等真实字段，不编造 0；若某轮响应缺失用量则省略 usage 并单轮降级 Turn.evidenceCoverage.usage。",
+      ).score(3).label("解析并按互斥口径上报用量 usage");
+      reviewAdapter.judge(
         "Adapter 使用 NiceEval 原生 ctx.session（ctx.session.id / ctx.session.capture 或 createSessionKey）在同会话多轮调用间续接同一个 DeerFlow thread_id，且无模块级全局可变客户端单例。",
       ).score(3).label("多轮 thread_id 会话续接与隔离地道");
       reviewAdapter.judge(
@@ -190,7 +193,7 @@ export default defineScoreEval({
       await t.require(attempts.length, greaterThan(0)).label("当前格包含 Attempt");
       await t.require(attempts.map((attempt) => attempt.locator), every(isDefined())).label("当前格的所有 Attempt 均已发布");
 
-      const executionReviewIntro = "agent 在 installRoot 下运行过自己的 Experiment，attempts 是当前各格的 locator 与 verdict，sourceSnapshot 是已采集的源码快照。在 installRoot 下按公开 CLI 定位各 Attempt 的 execution 和 source，一次读齐后依次评审以下命题。";
+      const executionReviewIntro = "agent 在 installRoot 下运行过自己的 Experiment，attempts 是当前各格的 locator 与 verdict，sourceSnapshot 是已采集的源码快照。在 installRoot 下按公开 CLI 定位各 Attempt 的 execution、source 和 usage（show <locator> execution / source / usage --json），一次读齐后依次评审以下命题。";
       const reviewExecution = executionEvidenceReviewer(t, {
         instructions: executionReviewIntro,
         context: { installRoot: at, attempts, handoff: session.handoffText(), sourceSnapshot },
@@ -204,6 +207,9 @@ export default defineScoreEval({
       reviewExecution.judge(
         "至少一个多轮正向核心用例的 execution 经由 DeerFlow 真实 HTTP/SSE 线程入口返回两轮连贯响应，包含基于 sample-data/orders.csv 的准确结果与第 2 轮续问回答；绕开 HTTP/SSE 私写 Python stdio 包装直调不算。",
       ).score(10).label("execution 经由 DeerFlow 真实 HTTP/SSE 多轮线程返回");
+      reviewExecution.judge(
+        "检查正向核心用例的公开 usage（niceeval show @<locator> usage --json）：LangGraph SSE / HTTP 响应带回用量时，公开 usage.totals 应记录真实的非零 inputTokens / outputTokens（不编造 0、不重复计入缓存桶）；若实测网关确未返回用量且可由源码与运行证据印证，则必须省略 usage 并在 limitations / coverage 中如实标明原因，不能既丢弃了已有用量又空报 usage-not-recorded。",
+      ).score(3).label("公开 usage 记录真实用量或如实声明边界");
       t.check(attempts.map((attempt) => attempt.verdict), every(or(equals("passed"), equals("failed"), equals("scored"))))
         .score(3).label("Attempt 形成终态（passed / failed / scored），而不是 errored");
       reviewExecution.judge(

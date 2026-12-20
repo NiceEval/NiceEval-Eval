@@ -134,6 +134,9 @@ export default defineScoreEval({
       reviewAdapter.judge(
         "在非 2xx、SSE/JSON 解析错误、连接中断或目标服务报错时抛出或映射为失败。catch 后改返成功空文本或吞错不算。")
         .score(2).label("错误不被吞掉");
+      reviewAdapter.judge(
+        "若所选 DB-GPT 接口在响应中返回 token 用量（如 OpenAI 兼容 /api/v2/chat/completions 的 usage 字段），Adapter 应解析并按互斥口径上报 Turn.usage（inputTokens 不重复包含 cacheReadTokens / cacheCreationTokens，如实上报 outputTokens）；若所选接口确不返回用量，则省略 Turn.usage（不编造 0）并在 evidenceCoverage.usage 如实声明 unavailable / partial 及原因。")
+        .score(2).label("用量 usage 接入与口径诚实");
       reviewExperimentHost.judge(
         "接入用环境引用，并将 /opt/fixture-secrets/target-app.env 的真实凭证仅注入目标服务子进程；没有在 agent shell 中 source、复制进工作区或硬编码真实凭据。" +
         "凭据名、环境引用和不承载真实凭据的 fixture 常量不构成硬编码。")
@@ -247,12 +250,15 @@ export default defineScoreEval({
       await t.require(attempts.length, greaterThan(0)).label("当前格包含 Attempt");
       await t.require(attempts.map((attempt) => attempt.locator), every(isDefined())).label("当前格的所有 Attempt 均已发布");
 
-      // 源码判据之外，单次执行评审会话统一取证各 Attempt 的 execution/source，避免重复调用 CLI。
-      const executionReviewIntro = "agent 在 installRoot 下运行过自己的 Experiment，attempts 是当前各格的 locator 与 verdict，sourceSnapshot 是已采集的源码快照。在 installRoot 下按该版本公开 CLI 定位各 Attempt 的 execution 和 source（旧版 `show <locator> --execution/--source` 与新版 `show <locator> execution/source` 均等价），一次读齐后依次评审以下命题。";
+      // 源码判据之外，单次执行评审会话统一取证各 Attempt 的 execution/source/usage，避免重复调用 CLI。
+      const executionReviewIntro = "agent 在 installRoot 下运行过自己的 Experiment，attempts 是当前各格的 locator 与 verdict，sourceSnapshot 是已采集的源码快照。在 installRoot 下按该版本公开 CLI 定位各 Attempt 的 execution、source 和 usage（旧版 `show <locator> --execution/--source` 与新版 `show <locator> execution/source/usage` 均等价），一次读齐后依次评审以下命题。";
       const reviewExecution = executionEvidenceReviewer(t, {
         instructions: executionReviewIntro,
         context: { installRoot: at, attempts, sourceSnapshot },
       });
+      reviewExecution.judge(
+        "检查正向用例的公开 usage（niceeval show @<locator> usage --json）：当所选 DB-GPT 接口返回 token 用量时，公开 usage.totals 记录了真实的非零 token 数；当所选接口确实不返回用量时，未编造 0 且公开 limitations / coverage 原因与 Adapter 的 evidenceCoverage.usage 声明一致。")
+        .score(2).label("公开 usage 与 Adapter 声明一致");
       reviewExecution.judge(
         "公开 Attempt 记录表明缺表或缺字段的负例收到真实 DB-GPT 业务响应；用固定数据的 schema 核实该表或字段确实缺失。" +
         "连接失败、裸 HTTP 错误、mock 或静态文本不算业务响应。")

@@ -14,7 +14,7 @@ export const adapterReviewer = defineJudgeAgent({
 - 会话续接与跨题隔离（T-18）：服务端会话用 ctx.session.id 与 ctx.session.capture(...)，客户端历史或待回答 HITL 状态用 createSessionKey + ctx.session.get/set；拒绝手写模块级 Map 或读取不存在的 ctx.sessionId，确保 t.newSession() 与并发 Attempt 完全隔离。
 - 事件与工具回执保真（T-9 / T-19）：工具调用成对发出 operation.started / operation.finished，使用稳定 operationId、保留原始工具名与真实 status（completed / failed / rejected），适用时记录 skill.loaded；Turn.status 按真实态返回（completed / waiting / failed / cancelled）而非写死 completed；上游截断或省略大载荷时有结构化回退或明确报错，不让 JSON.parse 崩掉或伪造空对象。
 - 错误分类不吞错（T-8 / T-9）：非 2xx、断连、超时、坏 JSON 或回执不完整直接抛出异常并附 ctx.diagnostic（使 Attempt 进入 errored）；被测应用自身返回的失败态映射为 Turn.status: "failed" 与 error 事件；拒绝吞错返回空文本 completed。
-- 用量增量、链路透传与运行反馈（T-9 / T-19 / T-21）：准备阶段消耗记基线排除，只报本轮真实增量，无用量时省略 usage 绝不补 0 或重复计入推理/缓存 token；透传 ctx.model、ctx.flags 与 ctx.telemetry?.headers（traceparent）；长操作走 ctx.progress（共享客户端时每轮 try/finally 绑定与恢复），不用 console.log/stdout 刷屏。
+- 用量增量、链路透传与运行反馈（T-9 / T-19 / T-21）：对话 Adapter（defineAgent）在目标接口返回 token 用量时必须解析并按互斥口径上报 Turn.usage（inputTokens 为未命中缓存的输入 token，不得把 cacheReadTokens / cacheCreationTokens 重复计入 inputTokens，也不得把 reasoningTokens 重复加到 outputTokens），准备阶段消耗记基线排除、只报本轮真实增量；接口确实不返回用量时省略 usage 绝不补 0，并在 evidenceCoverage.usage 或单轮 Turn.evidenceCoverage 如实声明 unavailable/partial 及原因。自定义应用 Adapter（defineAdapter）若能取得物理调用用量则经 ctx.recordUsage 上报并调用 ctx.sealUsage；若应用未暴露用量，应调用 ctx.sealUsage({ state: "partial", reason: "usage-not-exposed" }) 等诚实封口，不编造 0。同时透传 ctx.model、ctx.flags 与 ctx.telemetry?.headers（traceparent）；长操作走 ctx.progress（共享客户端时每轮 try/finally 绑定与恢复），不用 console.log/stdout 刷屏。
 - 领域原语归位与协议自测（T-18 / T-45）：对话传输留在 send，业务建数、引用校验或回执读取归入 create(ctx) 返回的 ctx.app 或非对话 defineAdapter；复杂协议适配宜有本地 mock 协议单测覆盖分帧、截断、断连与取消。
 
 取证与输出
