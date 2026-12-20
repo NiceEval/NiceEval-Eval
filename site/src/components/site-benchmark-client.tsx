@@ -3,7 +3,6 @@ import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import {
   formatCost,
   formatDuration,
-  formatPct,
   formatScore,
   formatTokenBreakdown,
   formatTokens,
@@ -143,19 +142,20 @@ export default function BenchmarkClient({
     return [...versions].sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
   }, [snapshot.runs, family]);
 
-  // Rank runs strictly by official total score descending (ties share rank)
+  // Rank runs strictly by official earned score descending (ties share rank)
   const rankMap = useMemo(() => {
+    const scoreOf = (run: BenchmarkRun) => (run.score.possible > 0 ? run.score.earned : -1);
     const sortedByScore = snapshot.runs
       .filter((r) => r.family === family && (versionFilter === "all" || r.candidateVersion === versionFilter))
-      .sort((a, b) => (b.score.ratio ?? -1) - (a.score.ratio ?? -1));
+      .sort((a, b) => scoreOf(b) - scoreOf(a));
     const map = new Map<string, number>();
-    let prevRatio: number | null = null;
+    let prevScore: number | null = null;
     let prevRank = 1;
     sortedByScore.forEach((run, index) => {
-      const r = run.score.ratio ?? -1;
-      const rank = prevRatio !== null && Math.abs(r - prevRatio) < 1e-6 ? prevRank : index + 1;
+      const val = scoreOf(run);
+      const rank = prevScore !== null && Math.abs(val - prevScore) < 1e-6 ? prevRank : index + 1;
       map.set(run.runId, rank);
-      prevRatio = r;
+      prevScore = val;
       prevRank = rank;
     });
     return map;
@@ -168,7 +168,9 @@ export default function BenchmarkClient({
     return [...list].sort((a, b) => {
       const dir = sortAsc ? 1 : -1;
       if (sortKey === "score") {
-        return ((a.score.ratio ?? -1) - (b.score.ratio ?? -1)) * dir;
+        const sa = a.score.possible > 0 ? a.score.earned : -1;
+        const sb = b.score.possible > 0 ? b.score.earned : -1;
+        return (sa - sb) * dir;
       }
       if (sortKey === "cost") {
         return ((a.costUSD ?? 999_999) - (b.costUSD ?? 999_999)) * dir;
@@ -215,10 +217,10 @@ export default function BenchmarkClient({
     track("Inspect Benchmark Attempt", { evalId: cell.evalId, locator: cell.locator ?? "", locale });
   };
 
-  // Pareto scatter plot (auto-scaled axes, true Pareto frontier, collision-free labels)
+  // Scatter plot (auto-scaled axes, collision-free labels)
   const paretoData = useMemo(() => {
     const valid = familyRuns.filter((r) => {
-      if (r.score.ratio === null) return false;
+      if (r.score.possible <= 0) return false;
       return paretoAxis === "cost" ? r.costUSD !== null : getRunTotalTokens(r) > 0;
     });
 
@@ -228,7 +230,6 @@ export default function BenchmarkClient({
     if (valid.length === 0) {
       return {
         points: [],
-        frontier: [],
         trajectories: [],
         legend: [] as Array<{ model: string; shortName: string; agent: string; color: string; count: number }>,
         xTicks: [] as number[],
@@ -258,28 +259,25 @@ export default function BenchmarkClient({
       run,
       color: modelColorMap.get(run.model) ?? "#58a6ff",
       xVal: paretoAxis === "cost" ? (run.costUSD ?? 0) : getRunTotalTokens(run),
-      ratio: run.score.ratio ?? 0,
-      pct: (run.score.ratio ?? 0) * 100,
+      earned: run.score.earned,
       agentKey: `${run.agent}::${run.model}`,
     }));
 
-    // Auto-scaled Y domain (Score %) with clean 5% / 10% / 20% ticks
-    const minPct = Math.min(...rawPoints.map((p) => p.pct));
-    const maxPct = Math.max(...rawPoints.map((p) => p.pct));
-    const pctSpan = Math.max(maxPct - minPct, 6);
-    let yMin = Math.max(0, Math.floor((minPct - pctSpan * 0.45) / 5) * 5);
-    let yMax = Math.min(100, Math.ceil((maxPct + pctSpan * 0.3) / 5) * 5);
-    if (yMax - yMin < 15) {
-      yMax = Math.min(100, Math.max(yMax, yMin + 15));
-      yMin = Math.max(0, yMax - 15);
+    // Auto-scaled Y domain (raw earned score) with clean ticks
+    const minScore = Math.min(...rawPoints.map((p) => p.earned));
+    const maxScore = Math.max(...rawPoints.map((p) => p.earned));
+    const maxPossible = Math.max(...rawPoints.map((p) => p.run.score.possible));
+    const scoreSpan = Math.max(maxScore - minScore, maxPossible * 0.08, 1);
+    const yStep = niceStep((scoreSpan * 1.6) / 5);
+    let yMin = Math.max(0, Math.floor((minScore - scoreSpan * 0.45) / yStep) * yStep);
+    let yMax = Math.min(maxPossible, Math.ceil((maxScore + scoreSpan * 0.3) / yStep) * yStep);
+    if (yMax - yMin < yStep * 2) {
+      yMax = Math.min(maxPossible, Math.max(yMax, yMin + yStep * 2));
+      yMin = Math.max(0, yMax - yStep * 2);
     }
-    const yRange = yMax - yMin;
-    const yStep = yRange <= 25 ? 5 : yRange <= 50 ? 10 : 20;
-    yMin = Math.max(0, Math.floor(yMin / yStep) * yStep);
-    yMax = Math.min(100, Math.ceil(yMax / yStep) * yStep);
     const yTicks: number[] = [];
-    for (let v = yMin; v <= yMax + 1e-6; v += yStep) {
-      yTicks.push(Math.round(v));
+    for (let v = yMin; v <= yMax + yStep * 1e-6; v += yStep) {
+      yTicks.push(Number(v.toFixed(6)));
     }
 
     // Auto-scaled X domain (Cost / Tokens) with nice rounded ticks
@@ -296,24 +294,15 @@ export default function BenchmarkClient({
     }
 
     const toX = (val: number) => PARETO_VIEW.left + ((val - xMin) / Math.max(1e-9, xMax - xMin)) * plotW;
-    const toY = (pct: number) => PARETO_VIEW.bottom - ((pct - yMin) / Math.max(1e-9, yMax - yMin)) * plotH;
+    const toY = (val: number) => PARETO_VIEW.bottom - ((val - yMin) / Math.max(1e-9, yMax - yMin)) * plotH;
 
-    // Identify Pareto-optimal points (higher score, lower cost/tokens)
     const positioned = rawPoints.map((pt) => {
-      const isFrontier = !rawPoints.some(
-        (other) =>
-          other.run.runId !== pt.run.runId &&
-          other.xVal <= pt.xVal + 1e-9 &&
-          other.ratio >= pt.ratio - 1e-9 &&
-          (other.xVal < pt.xVal - 1e-9 || other.ratio > pt.ratio + 1e-9),
-      );
       const cx = toX(pt.xVal);
-      const cy = toY(pt.pct);
+      const cy = toY(pt.earned);
       // Color encodes the model (shown in the legend below), so on-canvas labels stay ultra-clean with just the version.
       const shortLabel = shortVersionLabel(pt.run.candidateVersion);
       return {
         ...pt,
-        isFrontier,
         cx,
         cy,
         shortLabel,
@@ -322,8 +311,8 @@ export default function BenchmarkClient({
       };
     });
 
-    // Collision-free greedy label placement (frontier + highest score placed first)
-    const order = [...positioned].sort((a, b) => Number(b.isFrontier) - Number(a.isFrontier) || a.cy - b.cy);
+    // Collision-free greedy label placement (highest score placed first)
+    const order = [...positioned].sort((a, b) => a.cy - b.cy);
     const placedBoxes: LabelBox[] = [];
     const minBx = PARETO_VIEW.left + 8;
     const maxBx = PARETO_VIEW.right - 8;
@@ -386,8 +375,6 @@ export default function BenchmarkClient({
       placedBoxes.push(bestBox);
     }
 
-    const frontier = [...positioned].filter((p) => p.isFrontier).sort((a, b) => a.xVal - b.xVal);
-
     const byAgent = new Map<string, typeof positioned>();
     for (const pt of positioned) {
       const group = byAgent.get(pt.agentKey) ?? [];
@@ -405,7 +392,7 @@ export default function BenchmarkClient({
       }
     }
 
-    return { points: positioned, frontier, trajectories, legend, xTicks, yTicks, xStep, xMin, xMax, yMin, yMax };
+    return { points: positioned, trajectories, legend, xTicks, yTicks, xStep, xMin, xMax, yMin, yMax };
   }, [familyRuns, paretoAxis]);
 
   const hoveredPoint = useMemo(
@@ -614,10 +601,7 @@ export default function BenchmarkClient({
                         </td>
                         <td className="col-score">
                           <div className="bench-lb-score">
-                            <span className="bench-lb-pct">{formatPct(run.score.ratio)}</span>
-                            <span className="bench-lb-pts">
-                              {formatScore(run.score.earned)}/{formatScore(run.score.possible)}
-                            </span>
+                            <span className="bench-lb-pct">{formatScore(run.score.earned)}</span>
                             <div className="bench-lb-bar" aria-hidden="true">
                               <div className="bench-lb-bar-fill" style={{ width: `${Math.min(100, ratio * 100)}%` }} />
                             </div>
@@ -667,13 +651,13 @@ export default function BenchmarkClient({
                 aria-label={bp.viewPareto}
                 className="bench-pareto-svg"
               >
-                {paretoData.yTicks.map((tickPct) => {
+                {paretoData.yTicks.map((tickVal) => {
                   const y =
                     PARETO_VIEW.bottom -
-                    ((tickPct - paretoData.yMin) / Math.max(1e-9, paretoData.yMax - paretoData.yMin)) *
+                    ((tickVal - paretoData.yMin) / Math.max(1e-9, paretoData.yMax - paretoData.yMin)) *
                       (PARETO_VIEW.bottom - PARETO_VIEW.top);
                   return (
-                    <g key={tickPct}>
+                    <g key={tickVal}>
                       <line
                         x1={PARETO_VIEW.left}
                         y1={y}
@@ -683,7 +667,7 @@ export default function BenchmarkClient({
                         strokeWidth="1"
                       />
                       <text x={PARETO_VIEW.left - 10} y={y + 4} textAnchor="end" className="bench-axis-text">
-                        {tickPct}%
+                        {formatScore(tickVal)}
                       </text>
                     </g>
                   );
@@ -744,16 +728,6 @@ export default function BenchmarkClient({
                   );
                 })}
 
-                {paretoData.frontier.length > 1 && (
-                  <polyline
-                    fill="none"
-                    stroke="var(--text)"
-                    strokeWidth="1.5"
-                    strokeOpacity={hoveredModel !== null ? 0.18 : 0.45}
-                    points={paretoData.frontier.map((pt) => `${pt.cx},${pt.cy}`).join(" ")}
-                  />
-                )}
-
                 {hoveredPoint && (
                   <g className="bench-pareto-crosshair" aria-hidden="true">
                     <line
@@ -788,7 +762,7 @@ export default function BenchmarkClient({
                   return (
                     <g
                       key={pt.run.runId}
-                      className={`bench-scatter-pt ${pt.isFrontier ? "is-frontier" : ""} ${isHovered ? "is-hovered" : ""}`}
+                      className={`bench-scatter-pt ${isHovered ? "is-hovered" : ""}`}
                       style={{ opacity: dimmed ? 0.35 : 1 }}
                       onMouseEnter={() => setHoveredRunId(pt.run.runId)}
                       onMouseLeave={() => setHoveredRunId(null)}
@@ -796,21 +770,10 @@ export default function BenchmarkClient({
                     >
                       {/* Invisible generous hit target for effortless hover */}
                       <circle cx={pt.cx} cy={pt.cy} r={14} fill="transparent" />
-                      {pt.isFrontier && (
-                        <circle
-                          cx={pt.cx}
-                          cy={pt.cy}
-                          r={isHovered ? 11.5 : 9}
-                          fill="none"
-                          stroke={pt.color}
-                          strokeOpacity={isHovered ? 0.85 : 0.45}
-                          strokeWidth="1.25"
-                        />
-                      )}
                       <circle
                         cx={pt.cx}
                         cy={pt.cy}
-                        r={isHovered ? 7 : pt.isFrontier ? 5.5 : 5}
+                        r={isHovered ? 7 : 5.5}
                         fill={pt.color}
                         stroke="var(--bg)"
                         strokeWidth="2"
@@ -846,7 +809,7 @@ export default function BenchmarkClient({
                 {hoveredPoint &&
                   (() => {
                     const line1 = `${shortModelName(hoveredPoint.run.model)} · ${shortVersionLabel(hoveredPoint.run.candidateVersion)}`;
-                    const line2 = `${formatPct(hoveredPoint.ratio)} (${formatScore(hoveredPoint.run.score.earned)}/${formatScore(hoveredPoint.run.score.possible)}) · ${formatCost(hoveredPoint.run.costUSD)} · ${formatTokens(getRunTotalTokens(hoveredPoint.run))}`;
+                    const line2 = `${formatScore(hoveredPoint.earned)} · ${formatCost(hoveredPoint.run.costUSD)} · ${formatTokens(getRunTotalTokens(hoveredPoint.run))}`;
                     const tipW = Math.max(line1.length * 7.0 + 34, line2.length * 6.3 + 22, 180);
                     const tipH = 48;
                     const preferRight = hoveredPoint.cx + 16 + tipW <= PARETO_VIEW.right - 6;
@@ -913,12 +876,6 @@ export default function BenchmarkClient({
                   })}
                 </div>
                 <div className="bench-pareto-key">
-                  {paretoData.frontier.length > 1 && (
-                    <span className="bench-legend-item">
-                      <span className="bench-legend-line" aria-hidden="true" />
-                      <span>{locale === "zh" ? "帕累托前沿" : "Pareto frontier"}</span>
-                    </span>
-                  )}
                   {paretoData.trajectories.length > 0 && (
                     <span className="bench-legend-item">
                       <span className="bench-legend-dash" aria-hidden="true" />
@@ -945,7 +902,7 @@ export default function BenchmarkClient({
                         </span>
                       </strong>
                       <span>
-                        {formatPct(pt.ratio)} ({formatScore(pt.run.score.earned)}/{formatScore(pt.run.score.possible)})
+                        {formatScore(pt.earned)}
                         {" · "}
                         {formatCost(pt.run.costUSD)} · {formatTokens(getRunTotalTokens(pt.run))}
                       </span>
@@ -971,7 +928,7 @@ export default function BenchmarkClient({
                     >
                       {familyRuns.map((r) => (
                         <option key={r.runId} value={r.runId}>
-                          {r.model} · {r.agent} · v{r.candidateVersion} ({formatPct(r.score.ratio)})
+                          {r.model} · {r.agent} · v{r.candidateVersion} ({formatScore(r.score.earned)})
                         </option>
                       ))}
                     </select>
@@ -982,8 +939,7 @@ export default function BenchmarkClient({
                     <span>{activeRun.agent}</span>
                     <code>v{activeRun.candidateVersion}</code>
                     <code className="bench-run-pill-score">
-                      {formatPct(activeRun.score.ratio)} ({formatScore(activeRun.score.earned)}/
-                      {formatScore(activeRun.score.possible)})
+                      {formatScore(activeRun.score.earned)}
                     </code>
                   </div>
                 )}
@@ -1005,9 +961,7 @@ export default function BenchmarkClient({
                         onClick={() => setDomainFilter(domainFilter === d.domain ? "all" : d.domain)}
                       >
                         <span>{d.domain}</span>
-                        <code>
-                          {formatScore(d.earned)}/{formatScore(d.possible)}
-                        </code>
+                        <code>{formatScore(d.earned)}</code>
                       </button>
                     ))}
                   </div>
@@ -1087,7 +1041,7 @@ export default function BenchmarkClient({
                           <td className="is-num">
                             <div className="bench-cell-score">
                               <strong className={isBad ? "tone-bad" : ""}>
-                                {earned !== null && max !== null ? `${formatScore(earned)}/${formatScore(max)}` : "—"}
+                                {earned !== null ? formatScore(earned) : "—"}
                               </strong>
                               <div className="bench-lb-bar is-sm" aria-hidden="true">
                                 <div

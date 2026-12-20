@@ -256,11 +256,6 @@ export function pickLocalized(text: LocalizedText, locale: Locale): string {
   return locale === "zh" ? text.zh : text.en;
 }
 
-export function formatPct(ratio: number | null): string {
-  if (ratio === null || !Number.isFinite(ratio)) return "—";
-  return `${(ratio * 100).toFixed(1)}%`;
-}
-
 export function formatScore(value: number | null | undefined): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return "—";
   const rounded = Math.round(value * 10) / 10;

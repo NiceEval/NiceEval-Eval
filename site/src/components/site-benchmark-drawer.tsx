@@ -277,9 +277,7 @@ export default function BenchmarkDrawer({
                 <div className="bench-drawer-metric">
                   <span>Score</span>
                   <strong className={isScoreZeroedOrErr ? "is-bad" : ""}>
-                    {cell.scoreEarned !== null && cell.scoreMax !== null
-                      ? `${formatScore(cell.scoreEarned)}/${formatScore(cell.scoreMax)}`
-                      : "—"}
+                    {cell.scoreEarned !== null ? formatScore(cell.scoreEarned) : "—"}
                   </strong>
                   {cell.zeroedByGate && cell.rawScoreEarned !== null && (
                     <em title={t.rawScoreNote}>(raw {formatScore(cell.rawScoreEarned)})</em>
