@@ -1,6 +1,6 @@
 # Concord RSI
 
-本 fixture 对应 Harness 的 Concord RSI 题。题面和判分以 Eval 源码为准。[Harness 评估协议](../../../docs/harness-trace-evals.md) · [Concord RSI Eval](../../../evals/harness/authoring/concord-rsi/eval.ts)
+本 fixture 对应 Harness 的 Concord RSI 题。题面和判分以 Eval 源码为准。[Harness 评估协议](../../../docs/archive/harness-trace-evals-2026-11-17.md) · [Concord RSI Eval](../../../evals/harness/authoring/concord-rsi/eval.ts)
 
 ## 运行边界
 

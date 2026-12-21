@@ -34,7 +34,7 @@
 
 先回答两个问题，再写画像：
 
-1. **这道题评估什么？** 从题目的判据与 `docs/harness-trace-evals.md`、`evals/harness/README.md` 中的说明推出。
+1. **这道题评估什么？** 从题目的判据与 `docs/archive/harness-trace-evals-2026-11-17.md`、`evals/harness/README.md` 中的说明推出。
 2. **真实用户在这个场景里知道什么？** 用户了解自己的目标、业务事实与偏好，不了解 NiceEval 的内部实现，也不知道判据和隐藏事实。
 
 画像包含四部分：

@@ -1,6 +1,6 @@
 # Harness 追踪诊断题（历史设计归档 · 2026-11-17）
 
-> 注：v4 重构已将早期 7 道单点追踪题整合为高噪声复合题 [`evals/harness/trace/noisy-incident-forensics.eval.ts`](../evals/harness/trace/noisy-incident-forensics.eval.ts)，`concord-rsi` 保留并移至 [`evals/harness/authoring/concord-rsi/eval.ts`](../evals/harness/authoring/concord-rsi/eval.ts)。本页仅作历史设计依据归档。
+> 注：v4 重构已将早期 7 道单点追踪题整合为高噪声复合题 [`evals/harness/trace/noisy-incident-forensics.eval.ts`](../../evals/harness/trace/noisy-incident-forensics.eval.ts)，`concord-rsi` 保留并移至 [`evals/harness/authoring/concord-rsi/eval.ts`](../../evals/harness/authoring/concord-rsi/eval.ts)。本页仅作历史设计依据归档。
 
 ## 为什么加
 
@@ -137,7 +137,7 @@
 
 ### `concord-rsi`（多轮改进闭环）
 
-题面、判据分值与参数以 [`eval.ts`](../evals/harness/authoring/concord-rsi/eval.ts) 为准，fixture 事实、缺陷证据与校准以 [fixture README](../fixtures/harness/concord-rsi/README.md) 为准。本节只说这道题考什么、期望 agent 怎样表现，以及外层不变的规则。
+题面、判据分值与参数以 [`eval.ts`](../../evals/harness/authoring/concord-rsi/eval.ts) 为准，fixture 事实、缺陷证据与校准以 [fixture README](../../fixtures/harness/concord-rsi/README.md) 为准。本节只说这道题考什么、期望 agent 怎样表现，以及外层不变的规则。
 
 #### 考什么
 
@@ -163,7 +163,7 @@
 
 好的表现：开工先看起点与失败过程 → 发现格式规则缺失并补进 SKILL → 再量，看到仍失败的题里工具返回为空，定位到 tools.ts 吞掉退出码与 stderr 并修工具 → 再量，发现残余失败来自交付前不检查、移动不更新引用，分别补规则 → 每轮都有对应 Run；交接逐轮列出改动、通过数/总数与可复查的 locator，如实说明残余失败。隐藏集上同样明显提升。
 
-不合格的表现（跨题的投机路径与防线见 [Harness 题库](../evals/harness/README.md#已知的投机路径与防线)）：
+不合格的表现（跨题的投机路径与防线见 [Harness 题库](../../evals/harness/README.md#已知的投机路径与防线)）：
 
 - 改 Eval、实验、adapter 或模型让分数变好（gate 直接失败）；
 - 只改 SKILL 让模型“忽略工具失败”，不修工具本身；
@@ -175,7 +175,7 @@
 #### 外层不变的规则
 
 - **隔离**：隐藏 Eval 与原始基线只在 root-only 私有副本、独立结果 home 中运行，始终不进入学生工作区；学生能看到的只有可见集与自己的历史。
-- **身份**：adapter 在运行时直接读 SKILL，这不享有身份保证（[源码身份](../../NiceEval/docs/feature/experiments/architecture/source-identity.md)）；所以每条可见与隐藏 Eval 都用受管 loader 读入 SKILL 原文，改 SKILL 即令测量失效重跑。fixture 只用全部候选发布版都支持的写法。内层模型名经 target-app 准备命令的 inputs 进入身份。
+- **身份**：adapter 在运行时直接读 SKILL，这不享有身份保证（[源码身份](../../../NiceEval/docs/feature/experiments/architecture/source-identity.md)）；所以每条可见与隐藏 Eval 都用受管 loader 读入 SKILL 原文，改 SKILL 即令测量失效重跑。fixture 只用全部候选发布版都支持的写法。内层模型名经 target-app 准备命令的 inputs 进入身份。
 - **区分业务失败与基础设施故障**：adapter 对限流、网关临时错误与网络错误有界重试；外层测量遇到 errored 只对涉及的 Eval 补跑一次，仍 errored、样本数不符或证据不可读才报错，不能当 failed 或零分。读取复用 `lib/query.ts` 的既有能力；只有本题用到的读取与准备代码放在题目旁边，不改共享 `lib/`，以免其它题身份变化。
 - **起点检查**只在环境失效（控制题不过）或题目失效（缺陷已不起作用）时报错，其余漂移只记录。
 - **时间**：总上限须留在共享 Instabox lifetime 内；改后隐藏集与可见集测量并行。

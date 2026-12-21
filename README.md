@@ -10,32 +10,24 @@
 
 ### 1. 安装依赖与配置环境变量
 
-要求 **Node `>=24.15.0`**、**pnpm** 与 [Instabox](https://instabox.dev) 沙箱凭据：
+要求 **Node `26.15.1`**（见 `.node-version`；与沙箱内版本和核心仓库 CI 一致，NiceEval 本身只要求 `>=24.15.0`）、**pnpm `12.21.0`**（`devEngines`）与 [Instabox](https://instabox.dev) 沙箱凭据：
 
 ```sh
 git clone https://github.com/NiceEval/NiceEval-Eval.git
 cd NiceEval-Eval
 pnpm install
 
-# 被测 Agent 与 Judge 凭据
-export CODEX_API_KEY=...
-export CODEX_BASE_URL=...        # 使用自建 OpenAI-compatible 网关时需要（默认 https://s2a.niceeval.com/v1）
-export INSTABOX_API_KEY=...      # 沙箱执行凭据
-
-# 运行 install/* 安装题时额外需要目标应用 LLM 凭据
-export TARGET_APP_OPENAI_API_KEY=...
-export TARGET_APP_OPENAI_BASE_URL=...
-export TARGET_APP_MODEL=...
-
-# 可选：向 Eval Center 实时上报运行进度并自动上传脱敏后的 .niceeval 记录（未设置时完全禁用）
-export NICEEVAL_REPORT_URL=https://eval.350124.xyz   # 也兼容 EVAL_CENTER_URL
-export NICEEVAL_REPORT_PROJECT=niceeval-eval         # 可选，默认 niceeval-eval
+# 凭据：复制 .env.example 为 .env 并填写（.env 已被 git 忽略，CLI 启动时自动加载）
+cp .env.example .env
 ```
+
+`dry`、`list`、`typecheck` 与 `pnpm test` 不需要任何凭据；真实运行才需要 `.env.example` 里列出的变量。
 
 仓库提供包装脚本 `pnpm run ne`，自动绑定 `NICEEVAL_HOME="$PWD/.niceeval-local/homes/current"`（避免回退到 `~/.niceeval` 触发全批 BeforeCache 降级）：
 
 ```sh
 pnpm run typecheck
+pnpm test              # 单元测试（tests/）
 pnpm run ne list
 ```
 
@@ -53,6 +45,9 @@ pnpm run dry:install  # 4 格从零接入题（install/canary/codex）
 ```sh
 pnpm run ne exp harness/canary/codex --no-pause --dry
 pnpm run ne exp install/canary/codex --no-pause --dry
+
+# 机器可读输出（stdout 只有 JSON）：加 --silent 去掉 pnpm 的 `$ <命令>` 前导行
+pnpm --silent run ne exp harness/canary/codex --no-pause --dry --json
 ```
 
 ### 3. 正式运行
@@ -88,14 +83,14 @@ pnpm run ne exp \
 
 ```sh
 pnpm run ne show                                   # 当前项目总览
-pnpm run ne show runs --json                       # 列出历史 Run（脚本化读取）
+pnpm --silent run ne show runs --json              # 列出历史 Run（脚本化读取）
 pnpm run ne show exp:harness/canary/codex          # 指定实验汇总
 pnpm run ne show @<locator> assertions             # 单题断言与 Judge 评语
 pnpm run ne show @<locator> execution              # 单题对话与工具调用轨迹
 pnpm run ne show @<locator> diff                   # 单题工作区代码改动
 pnpm run ne invocation show <invocation-id>        # 运行中：查看各 Attempt 阶段与沙箱实例
 pnpm run ne view                                   # 打开本机可视化 Insight debugger
-pnpm run ne compare run:<base> -- run:<cand> --json
+pnpm --silent run ne compare run:<base> -- run:<cand> --json
 ```
 
 ### 5. 导出公开 Record 与构建静态站
@@ -141,7 +136,7 @@ Harness 默认 medium 推理档位、关闭首过即停、全仓并发上限 10�
 
 ### 独立回归题
 
-`pnpm run ne exp regressions/canary/codex --dry --json` 预览两道独立回归题。第一题核对新旧计划与零分原因，第二题修复适配器依赖并保留评分依赖。每题 10 分，单独报告，不计入历史 Harness 总分。
+`pnpm --silent run ne exp regressions/canary/codex --dry --json` 预览两道独立回归题。第一题核对新旧计划与零分原因，第二题修复适配器依赖并保留评分依赖。每题 10 分，单独报告，不计入历史 Harness 总分。
 
 ### Harness v4 题一览（4 能力域 · 22 题 · 满分 686）
 

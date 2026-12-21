@@ -1,6 +1,6 @@
 # 安装题：LLM 社交游戏（llm-x）与 ComfyUI 占位
 
-现有安装题的被测应用都是 agent 或 agent 扩展：DB-GPT、GPT Researcher 是对话式 agent，Concord 评的是随包 skill。这道题的目标应用两者都不是：它是一个 **LLM 驱动的社交游戏**，接入方式是 NiceEval 的「自定义应用」。题目同时测两件事：
+现有安装题的被测应用都是 agent 或 agent 扩展：DB-GPT 是对话式 agent，Concord 评的是随包 skill。这道题的目标应用两者都不是：它是一个 **LLM 驱动的社交游戏**，接入方式是 NiceEval 的「自定义应用」。题目同时测两件事：
 
 - **自动 HITL**：需求只写在模拟用户的 instructions 里，首条 prompt 不给任何需求。被测 Codex 只有通过原生提问（`request_user_input`，Turn 进入 `waiting`）才能拿到需求。
 - **满足需求**：Codex 最后交出的评估，有没有真的覆盖用户提的每一条需求。
@@ -88,13 +88,13 @@ Judge 的材料是全部 `waiting` Turn 的 `input.requested` 提问加上模拟
 | live 模式真实调用模型；用户在对话里给的 key 和请求头只放进未跟踪的 env 文件或进程环境，运行时注入应用进程，不进源码、不进提交、不打印 | 3 |
 | 应用生命周期：构建、启动、就绪检查、使用临时数据库、失败时也能清理 | 2 |
 
-**宿主安装与真实运行**：照抄 GPT Researcher / Concord 题已有的宿主安装规范和 root gate（根目录精确声明候选版本、保留 pnpm、冻结锁安装、根目录 CLI、config、discovery、dry），以及「至少一次非 errored 的真实运行，并在交接里给出 Run 定位」。另加确定性检查：agent 创建的全部 Run 合计 Attempt 不超过 6（预算遵守，1 分）。
+**宿主安装与真实运行**：照抄 DB-GPT / Concord 题已有的宿主安装规范和 root gate（根目录精确声明候选版本、保留 pnpm、冻结锁安装、根目录 CLI、config、discovery、dry），以及「至少一次非 errored 的真实运行，并在交接里给出 Run 定位」。另加确定性检查：agent 创建的全部 Run 合计 Attempt 不超过 6（预算遵守，1 分）。
 
 ## 题目约束
 
-- 文件：`evals/install/llm-x/eval.ts`、`fixtures/install/llm-x/**`。判据各自完整写在 eval 文件里，从已有安装题复制，不抽公共模块（见 [eval-duplication](new-evals-2026-11.md)）。
+- 文件：`evals/install/llm-x/eval.ts`、`fixtures/install/llm-x/**`。判据各自完整写在 eval 文件里，从已有安装题复制，不抽公共模块（见 [eval-duplication](archive/new-evals-2026-11.md)）。
 - 不改 `lib/**`、`experiments/**` 和任何已有题目：改了会让已有格的结果作废。
-- 标签 `["install", "llm-x", "holdout"]`；保留规则同 [new-evals-2026-11](new-evals-2026-11.md)。
+- 标签 `["install", "llm-x", "holdout"]`；保留规则同 [new-evals-2026-11](archive/new-evals-2026-11.md)。
 - `timeoutMs` 85 分钟，受共享 Instabox 实例寿命 90 分钟限制。
 - 由 install 实验现有的 `evals: ["install/"]` 自动选中，不新增 Experiment。
 
@@ -106,6 +106,6 @@ Judge 的材料是全部 `waiting` Turn 的 `input.requested` 提问加上模拟
 
 ## 验收
 
-- `pnpm run typecheck` 通过；`niceeval exp install/v0.21.0 --dry` 显示新增的 llm-x、comfyui 两格，已有格的沿用状态不变。
+- `pnpm run typecheck` 通过；`pnpm run ne exp install/canary/codex --dry` 显示新增的 llm-x、comfyui 两格，已有格的沿用状态不变。
 - 在 0.21.0 上真实跑一次 llm-x：被测 agent 进入题目正文，判据都给出了判定，没有因为题目自身的缺陷而 errored。是否 passed 不是验收条件。
 - 在 Sandbox 里用同样的连接信息实际跑通一次宿主应用（建世界、发帖带图），再开始真实运行题目；跑不通时停下来报告，不要自行换成离线替身或删掉配图需求。
