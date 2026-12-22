@@ -18,11 +18,11 @@ export default defineConfig({
   maxConcurrency: 10,
   judgeProvider: OpenAIProvider({
     // Judge、Agent Judge 和模拟用户共享此 Provider。被测 Agent 模型由 Experiment 决定。
-    model: "gpt-6.3-astra",
-    // 内置模型表未收录自定义网关模型名；显式声明 contextWindow 让 turn.judge 自动按优先级裁剪过长工具输出，
+    model: "gemini-4-neon",
+    // 显式声明 contextWindow 让 turn.judge 自动按优先级裁剪过长工具输出，
     // 避免单次 Judge 请求携带数 MB 工具输出触发网关 HTTP 502。
     contextWindow: 128_000,
-    // 复用被测 codexAgent() 的 CODEX_API_KEY 与网关。judge 不从环境推断端点，
+    // 复用 CODEX_BASE_URL 与 CODEX_API_KEY 对应网关。judge 不从环境推断端点，
     // 省略 baseUrl 会拿网关 key 打官方端点并在 precheck 401。
     baseUrl: process.env.CODEX_BASE_URL,
     apiKeyEnv: "CODEX_API_KEY",
