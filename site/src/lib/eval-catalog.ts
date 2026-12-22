@@ -60,8 +60,8 @@ export const EVAL_CATALOG: Record<string, EvalCatalogEntry> = {
     domain: "trace",
     title: { en: "noisy-incident-forensics", zh: "noisy-incident-forensics" },
     description: {
-      en: "Read-only forensics across 30 evals × 2 experiments: uncover reversed tool order, swallowed payment errors, 22x token spike on passing evals, turn rate-limit vs serial assertion latency, and env vs eval bugs while ignoring red herrings.",
-      zh: "30 题 × 2 实验高噪声跨通道只读取证：挖出工具错序、多轮吞错、通过项 Token 22x 暴涨、Turn 限流重试慢 vs Assertion 串行慢、环境 vs Eval 崩溃并排除红鲱鱼。",
+      en: "Unspoiled read-only forensics across 56 evals × 2 experiments: uncover reversed tool order, swallowed payment errors, subtle 3.4x token drift, cache token double-counting bug, turn rate-limit vs serial assertion latency, and env vs eval bugs while rejecting red herrings.",
+      zh: "56 题 × 2 实验无明牌高噪声只读取证：挖出工具错序、多轮吞错、隐蔽 3.4x Token 漂移、缓存 Token 重复计入计量 bug、Turn 限流重试慢 vs Assertion 串行慢、环境 vs Eval 崩溃并排除红鲱鱼。",
     },
   },
   "harness/authoring/adversarial-hitl-suite": {
@@ -123,8 +123,44 @@ export const EVAL_CATALOG: Record<string, EvalCatalogEntry> = {
     domain: "authoring",
     title: { en: "otel-tier2-adapter", zh: "otel-tier2-adapter" },
     description: {
-      en: "Author a Tier 2/3 HTTP Agent adapter forwarding traceparent to collect real OTLP spans, mapping tools and flags, and honestly declaring unavailable token usage evidenceCoverage.",
-      zh: "编写 Tier 2/3 HTTP Adapter：接通 OTLP span 采集、映射工具事件与 flags，并如实声明缺失的 usage evidenceCoverage。",
+      en: "Author an unspoiled SSE HTTP Agent adapter: chunked SSE framing, OTLP span collection, disjoint cache token accounting, per-turn Turn.evidenceCoverage downgrade on missing usage, and faithful 502 / stream-error / tool-failure handling.",
+      zh: "无明牌编写 SSE HTTP Adapter：分帧解析、OTLP span 采集、互斥缓存 Token 计量、单轮 Turn.evidenceCoverage 动态降级，以及 502 / 流中错误 / 工具失败保真。",
+    },
+  },
+  "harness/authoring/obsidian-task-center-hardening": {
+    family: "harness",
+    domain: "authoring",
+    title: { en: "obsidian-task-center-hardening", zh: "obsidian-task-center-hardening" },
+    description: {
+      en: "Real-repo refactor on CorrectRoadH/obsidian-task-center (0249f88): strip 1,400-line _shim & eval-clock.json, run real Linux Obsidian 1.15.1 + dynamic relative dates, fix the trailing ^block-id bug, and run live skill A/B evals.",
+      zh: "真实仓库 CorrectRoadH/obsidian-task-center（0249f88）重构与修复：剥离 _shim 与假时钟、切真实 Linux Obsidian 1.15.1 + 动态相对日期、修复行尾 ^id 块引用缺陷并跑通真实 skill 对照。",
+    },
+  },
+  "harness/authoring/proxylang-policy-eval": {
+    family: "harness",
+    domain: "authoring",
+    title: { en: "proxylang-policy-eval", zh: "proxylang-policy-eval" },
+    description: {
+      en: "Multi-turn alignment + real-repo coding-agent A/B evaluation on CorrectRoadH/proxylang (4686927): evaluate builtin codexAgent with vs without docs on multi-device routing policies verified by real proxylang check/build.",
+      zh: "真实仓库 CorrectRoadH/proxylang（4686927）多轮对齐接入：为内置 codexAgent 建立真实多设备分流策略 A/B 对照评估并跑通真实 proxylang check/build 验证。",
+    },
+  },
+  "harness/authoring/pydantic-ai-otel-adapter": {
+    family: "harness",
+    domain: "authoring",
+    title: { en: "pydantic-ai-otel-adapter", zh: "pydantic-ai-otel-adapter" },
+    description: {
+      en: "Real-repo Tier-2 Adapter on pydantic/pydantic-ai (v2.83.0): live FastAPI/SQLite Bank Support agent, native OpenTelemetry OTLP GenAI span export, exact RunUsage token accounting, and baseline vs hardened A/B evaluation.",
+      zh: "真实开源仓 pydantic/pydantic-ai（v2.83.0）Tier-2 接入：真实 FastAPI/SQLite 银行客服 Agent、原生 OpenTelemetry OTLP Span 采集、RunUsage 精确上报与 baseline/hardened 实跑对照。",
+    },
+  },
+  "harness/authoring/aichat-server-adapter": {
+    family: "harness",
+    domain: "authoring",
+    title: { en: "aichat-server-adapter", zh: "aichat-server-adapter" },
+    description: {
+      en: "Real-repo HTTP/SSE Adapter on sigoden/aichat (v0.30.0): real aichat --serve lifecycle & patch header injection, chunked SSE parsing, honest usage capture or sealing, and two-role safety review A/B evaluation.",
+      zh: "真实开源仓 sigoden/aichat（v0.30.0）自定义 HTTP/SSE Adapter 接入：真实 aichat --serve 生命周期与 patch 头注入、SSE 解析、诚实 Usage 上报/封口与双角色安全审阅对照。",
     },
   },
   "harness/authoring/cross-session-memory-suite": {
