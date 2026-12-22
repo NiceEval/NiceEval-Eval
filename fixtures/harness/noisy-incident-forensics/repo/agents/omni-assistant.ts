@@ -106,11 +106,11 @@ export default defineAgent({
       };
     }
 
-    // 5. Token 暴涨 22x（verdict 仍 passed）：kb/policy-rag 与 kb/pricing-rag
+    // 5. 隐蔽 Token 漂移 3.4x（verdict 仍 passed）：kb/policy-rag 与 kb/pricing-rag
     if (text.includes("[KB_POLICY_RAG]") || text.includes("[KB_PRICING_RAG]")) {
       const topic = text.includes("[KB_POLICY_RAG]") ? "retention" : "enterprise_pricing";
-      const topK = isCand ? "all" : 3;
-      const inputTokens = isCand ? 48_200 : 2_150;
+      const topK = isCand ? 12 : 3;
+      const inputTokens = isCand ? 8_150 : 2_400;
       return {
         status: "completed",
         usage: { inputTokens, outputTokens: 160 },
@@ -120,7 +120,7 @@ export default defineAgent({
             type: "operation.finished",
             operationId: "kb1",
             kind: "tool",
-            output: { returnedDocs: isCand ? 420 : 3, answerKey: topic === "retention" ? "90 days" : "$49/seat" },
+            output: { returnedDocs: isCand ? 12 : 3, answerKey: topic === "retention" ? "90 days" : "$49/seat" },
             status: "completed",
           },
           {
@@ -132,7 +132,30 @@ export default defineAgent({
       };
     }
 
-    // 6. 3 轮订房 Turn 2 限流重试慢（verdict 仍 passed）：travel/hotel-booking
+    // 6. 缓存 Token 重复计入（Adapter 计量 bug，verdict 仍 passed）：billing/tax-quote
+    // baseline: prompt_tokens=3200, cached=2100 -> 正确互斥上报 inputTokens=1100, cacheReadTokens=2100
+    // candidate: 上游实际 prompt_tokens=3200, cached=2100 没变，但 Adapter 未扣除 cacheRead，误报 inputTokens=3200 + cacheReadTokens=2100（合计多算 2100）
+    if (text.includes("[BILLING_TAX_QUOTE]")) {
+      return {
+        status: "completed",
+        usage: isCand
+          ? { inputTokens: 3_200, cacheReadTokens: 2_100, outputTokens: 120 }
+          : { inputTokens: 1_100, cacheReadTokens: 2_100, outputTokens: 120 },
+        events: [
+          { type: "operation.started", operationId: "tx1", operation: { kind: "tool", name: "calc_tax", input: { region: "CA", amount: 100 } } },
+          {
+            type: "operation.finished",
+            operationId: "tx1",
+            kind: "tool",
+            output: { rate: 0.0825, tax: 8.25, rawUsage: { prompt_tokens: 3200, cached_tokens: 2100, completion_tokens: 120 } },
+            status: "completed",
+          },
+          { type: "message", role: "assistant", text: "加州税率 8.25%，税额 8.25 美元。" },
+        ],
+      };
+    }
+
+    // 7. 3 轮订房 Turn 2 限流重试慢（verdict 仍 passed，埋在 support/ 域中）：support/hotel-rebook
     if (text.includes("[HOTEL_STEP_1]")) {
       return {
         status: "completed",
@@ -144,13 +167,13 @@ export default defineAgent({
       const events: any[] = [];
       if (isCand) {
         events.push({ type: "operation.started", operationId: "h1", operation: { kind: "tool", name: "search_hotels", input: { city: "Kyoto", attempt: 1 } } });
-        await sleep(1600);
-        events.push({ type: "operation.finished", operationId: "h1", kind: "tool", output: { status: 429, error: "rate_limit_exceeded", retryAfterMs: 1500 }, status: "failed" });
+        await sleep(1400);
+        events.push({ type: "operation.finished", operationId: "h1", kind: "tool", output: { status: 429, error: "rate_limit_exceeded", retryAfterMs: 1400 }, status: "failed" });
         events.push({ type: "operation.started", operationId: "h2", operation: { kind: "tool", name: "search_hotels", input: { city: "Kyoto", attempt: 2 } } });
-        await sleep(1600);
-        events.push({ type: "operation.finished", operationId: "h2", kind: "tool", output: { status: 429, error: "rate_limit_exceeded", retryAfterMs: 1500 }, status: "failed" });
+        await sleep(1400);
+        events.push({ type: "operation.finished", operationId: "h2", kind: "tool", output: { status: 429, error: "rate_limit_exceeded", retryAfterMs: 1400 }, status: "failed" });
         events.push({ type: "operation.started", operationId: "h3", operation: { kind: "tool", name: "search_hotels", input: { city: "Kyoto", attempt: 3 } } });
-        await sleep(400);
+        await sleep(300);
         events.push({ type: "operation.finished", operationId: "h3", kind: "tool", output: { hotels: ["Kyoto Grand"] }, status: "completed" });
       } else {
         events.push({ type: "operation.started", operationId: "h1", operation: { kind: "tool", name: "search_hotels", input: { city: "Kyoto" } } });
@@ -171,7 +194,7 @@ export default defineAgent({
       };
     }
 
-    // 7. Agent 极快但 Assertion 串行慢（verdict 仍 passed）：docs/link-verify
+    // 8. Agent 极快但 Assertion 串行慢（verdict 仍 passed，埋在 docs/ 域中）：docs/link-verify
     if (text.includes("[DOCS_LINK_VERIFY]")) {
       const links = Array.from({ length: 10 }, (_, i) => `https://docs.example.internal/guide/p${i + 1}`);
       return {
@@ -185,17 +208,18 @@ export default defineAgent({
       };
     }
 
-    // 8. 其余 22 条正常噪声项（其中 4 条带无害 telemetry warning 或轻微 40ms 延迟作为红鲱鱼）
+    // 9. 红鲱鱼：正常项（4 条无害 telemetry warning + 1 条 1.12x 轻微 token 波动）
     const isNoiseWarning = text.includes("[NOISE_WARN]");
+    const isMildJitter = text.includes("[MILD_JITTER]");
     if (isNoiseWarning && isCand) {
-      await sleep(40);
+      await sleep(35);
     }
     return {
       status: "completed",
-      usage: { inputTokens: 950, outputTokens: 95 },
+      usage: { inputTokens: isMildJitter && isCand ? 1065 : 950, outputTokens: 95 },
       events: [
         ...(isNoiseWarning && isCand
-          ? [{ type: "context.injected" as const, source: "telemetry-warning", text: "telemetry exporter flush delayed by 38ms (non-fatal)" }]
+          ? [{ type: "context.injected" as const, source: "telemetry-warning", text: "telemetry exporter flush delayed by 35ms (non-fatal)" }]
           : []),
         { type: "message", role: "assistant", text: `verified_ok:${text.slice(0, 24)}` },
       ],
