@@ -52,7 +52,7 @@ pnpm run dry:install
 
 ### 正式发版矩阵
 
-默认用 Codex 6.3 比较历史固定版本（`versions/v0.21.0`、`versions/v0.23.0`）与最新 canary（`harness/canary/codex`、`install/canary/codex`）；里程碑再按需点名跑 `canary/amp-neon` / `canary/amp-opus`。两族使用相同候选，每题设 1 个 Attempt（高波动核心题发现可疑差异时，可对单题显式传 `--attempts 2` 复验）。
+默认用 Codex 6.3 比较历史固定版本（`versions/v0.21.0`、`versions/v0.23.0`）与最新 canary（`harness/canary/codex`、`install/canary/codex`）；里程碑再按需点名跑 `canary/amp-neon` / `canary/amp-opus` / `canary/amp-opus-5.6`。两族使用相同候选，每题设 1 个 Attempt（高波动核心题发现可疑差异时，可对单题显式传 `--attempts 2` 复验）。
 
 ```sh
 pnpm run ne exp \

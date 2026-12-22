@@ -20,7 +20,7 @@ pnpm --silent exec niceeval exp harness/canary/codex --dry --json
 pnpm --silent exec niceeval exp install/canary/codex --dry --json
 ```
 
-在初筛、正式批次和定向补跑中沿用同一个 `NICEEVAL_CANDIDATE_VERSION`。新终端或跨日补跑时，从批次记录恢复该值，再按原实验入口与本次所需题目范围做 dry。变量作用于所有 `canary/` 入口（`harness/canary/{codex,amp-neon,amp-opus}`、`install/canary/{codex,amp-neon,amp-opus}`），值必须是已发布的精确版本号。版本范围和 `latest` 等 dist-tag 会被拒绝。
+在初筛、正式批次和定向补跑中沿用同一个 `NICEEVAL_CANDIDATE_VERSION`。新终端或跨日补跑时，从批次记录恢复该值，再按原实验入口与本次所需题目范围做 dry。变量作用于所有 `canary/` 入口（`harness/canary/{codex,amp-neon,amp-opus,amp-opus-5.6}`、`install/canary/{codex,amp-neon,amp-opus,amp-opus-5.6}`），值必须是已发布的精确版本号。版本范围和 `latest` 等 dist-tag 会被拒绝。
 
 每批记录以下信息。
 

@@ -38,6 +38,7 @@ const MODEL_FALLBACK_COLORS = ["#58a6ff", "#f0883e", "#a371f7", "#3ddc97", "#39c
 
 function getModelColor(model: string, fallbackIndex: number): string {
   const lower = model.toLowerCase();
+  if (lower.includes("opus-5-6") || lower.includes("opus-5.6")) return "#e8b84a";
   if (lower.includes("claude")) return "#f0883e";
   if (lower.includes("gemini")) return "#a371f7";
   if (lower.includes("gpt") || lower.includes("codex") || lower.includes("o1") || lower.includes("o3")) return "#58a6ff";
