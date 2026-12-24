@@ -14,7 +14,7 @@
     "astro": "^7.5.2",
     "lucide-react": "^1.71.0",
     "mixpanel-browser": "^2.85.0",
-    "niceeval": "0.23.1-canary.171",
+    "niceeval": "0.23.1-canary.186",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

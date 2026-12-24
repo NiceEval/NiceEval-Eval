@@ -7,6 +7,6 @@ allowBuilds:
   protobufjs: true
   ssh2: true
 minimumReleaseAgeExclude:
-  - niceeval@0.19.1-canary.104
+  - niceeval@0.23.1-canary.186
 overrides:
   niceeval: link:../NiceEval/packages/niceeval

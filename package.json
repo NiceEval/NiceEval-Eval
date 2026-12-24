@@ -28,7 +28,7 @@
   "devDependencies": {
     "@types/node": "^26.1.1",
     "@types/semver": "^7.8.0",
-    "niceeval": "0.19.1-canary.104",
+    "niceeval": "0.23.1-canary.186",
     "react": "^19.2.7",
     "react-dom": "^19.2.7",
     "semver": "^7.8.6",
