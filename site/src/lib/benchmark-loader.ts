@@ -86,7 +86,7 @@ async function loadBenchmarkDataUncached(): Promise<LoadedBenchmarkData> {
       let latestCompletedAt: string | null = null;
 
       for (const experimentId of experimentIds) {
-        const exp = await reader.readExperimentSnapshot(experimentId);
+        const exp = await reader.readExperimentSnapshot(experimentId, { includeHistory: true });
         const family = inferFamily(experimentId);
         const agent = inferAgentName(experimentId, exp.adapter?.name);
         const model = exp.model ?? "unknown";
