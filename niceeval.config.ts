@@ -18,7 +18,7 @@ export default defineConfig({
   maxConcurrency: 10,
   judgeProvider: OpenAIProvider({
     // Judge、Agent Judge 和模拟用户共享此 Provider。被测 Agent 模型由 Experiment 决定。
-    model: "gemini-4-neon",
+    model: "gpt-6.3-astra",
     // 显式声明 contextWindow 让 turn.judge 自动按优先级裁剪过长工具输出，
     // 避免单次 Judge 请求携带数 MB 工具输出触发网关 HTTP 502。
     contextWindow: 128_000,
