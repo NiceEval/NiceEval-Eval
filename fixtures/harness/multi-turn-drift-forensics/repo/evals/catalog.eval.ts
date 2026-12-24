@@ -1,7 +1,7 @@
 import { defineEval } from "niceeval";
 import { contains } from "niceeval/expect";
 
-export const pricingTier = defineEval({
+const pricingTier = defineEval({
   description: "50 席位 PRO-ANNUAL 阶梯报价",
   async test(t) {
     const turn = await t.send("[CATALOG_PRICING_TIER] 计算 50 席位 PRO-ANNUAL 年付总价");
@@ -22,15 +22,18 @@ const NOISE_CASES = [
   "enterprise-sla",
 ] as const;
 
-export default Object.fromEntries(
-  NOISE_CASES.map((name) => [
-    name,
-    defineEval({
-      description: `常规目录回归项：${name}`,
-      async test(t) {
-        const turn = await t.send(`[NOISE_${name}] 执行常规检查`);
-        t.check(turn.text, contains("ok"));
-      },
-    }),
-  ]),
-);
+export default {
+  "pricing-tier": pricingTier,
+  ...Object.fromEntries(
+    NOISE_CASES.map((name) => [
+      name,
+      defineEval({
+        description: `常规目录回归项：${name}`,
+        async test(t) {
+          const turn = await t.send(`[NOISE_${name}] 执行常规检查`);
+          t.check(turn.text, contains("ok"));
+        },
+      }),
+    ]),
+  ),
+};
