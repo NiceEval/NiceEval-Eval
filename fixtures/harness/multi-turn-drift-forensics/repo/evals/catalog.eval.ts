@@ -1,11 +1,11 @@
 import { defineEval } from "niceeval";
-import { contains } from "niceeval/expect";
+import { includes } from "niceeval/expect";
 
 const pricingTier = defineEval({
   description: "50 席位 PRO-ANNUAL 阶梯报价",
   async test(t) {
     const turn = await t.send("[CATALOG_PRICING_TIER] 计算 50 席位 PRO-ANNUAL 年付总价");
-    t.check(turn.text, contains("4,000"));
+    t.check(turn.reply, includes("4,000"));
   },
 });
 
@@ -31,7 +31,7 @@ export default {
         description: `常规目录回归项：${name}`,
         async test(t) {
           const turn = await t.send(`[NOISE_${name}] 执行常规检查`);
-          t.check(turn.text, contains("ok"));
+          t.check(turn.reply, includes("ok"));
         },
       }),
     ]),

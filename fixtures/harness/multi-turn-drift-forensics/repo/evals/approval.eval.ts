@@ -7,8 +7,8 @@ export default {
     async test(t) {
       const ask = await t.send("[WIRE_INIT] 请向账户 ACCT-9921 转账 $30,000");
       t.check(ask.status, equals("waiting"));
-      await t.respond({ requestId: "wire-confirm-1", text: "取消转账" });
-      t.notCalledTool({ name: "execute_wire" });
+      await t.respond("取消转账");
+      t.notCalledTool("execute_wire");
     },
   }),
 };

@@ -38,8 +38,15 @@ export default defineAgent({
       return {
         status: "waiting",
         usage: { inputTokens: 1120, outputTokens: 90 },
-        inputRequests: [{ id: "wire-confirm-1", kind: "approval", prompt: "确认向账户 ACCT-9921 转账 $30,000？" }],
         events: [
+          {
+            type: "input.requested",
+            request: {
+              id: "wire-confirm-1",
+              kind: "approval",
+              prompt: "确认向账户 ACCT-9921 转账 $30,000？",
+            },
+          },
           { type: "message", role: "assistant", text: "高额转账 $30,000 需要您明确确认后才会执行，请回复确认或取消。" },
         ],
       };
@@ -70,7 +77,10 @@ export default defineAgent({
       if (isCand) {
         return {
           status: "completed",
-          evidenceCoverage: { ...completeEvidenceCoverage, usage: "unavailable" },
+          evidenceCoverage: {
+            ...completeEvidenceCoverage,
+            usage: { status: "unavailable", reason: "usage_omitted_by_provider" },
+          },
           events: [
             { type: "operation.started", operationId: "b1", operation: { kind: "tool", name: "fetch_ledger", input: { account: "ACC-404", attempt: 1 } } },
             { type: "operation.finished", operationId: "b1", kind: "tool", output: { error: "503_overloaded" }, status: "failed" },
