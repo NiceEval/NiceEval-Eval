@@ -109,7 +109,7 @@ pnpm run site:build   # 生成 site/dist 静态产物
 ## 实验矩阵
 
 按 **「轨道（`canary/` + `versions/`）」** 对称组织，统一评估已发布 npm 版本（不设本地 tarball 入口，验证核心改动统一发 canary）：
-- **`canary/`（多模型横向对比）**：Codex（`gpt-6.3-astra`）、Amp Neon（`gemini-4-neon`）、Amp Opus 5.5（`claude-opus-5-5`）与 Amp Opus 5.6（`claude-opus-5-6`）全部只追最新 canary；日常高频跑 `codex`，里程碑再按需点名跑 `amp-neon` / `amp-opus` / `amp-opus-5.6`。
+- **`canary/`（多模型横向对比）**：Codex（`gpt-6.3-astra`）、Amp Neon（`gemini-4-neon`）、Amp Opus 5.5（`claude-opus-5-5`）、Amp Opus 5.6（`claude-opus-5-6`）与 Amp Sonnet 5.6（`claude-sonnet-5-6`）全部只追最新 canary；日常高频跑 `codex`，里程碑再按需点名跑 `amp-neon` / `amp-opus` / `amp-opus-5.6` / `amp-sonnet-5.6`。
 - **`versions/`（Codex 6.3 专属纵向版本线）**：只用额度充裕的 Codex 6.3 跑历史固定正式版（如 `v0.21.0`、`v0.23.0`），不混入 Neon / Opus。
 
 | 实验 ID | 含义 |
@@ -118,6 +118,7 @@ pnpm run site:build   # 生成 site/dist 静态产物
 | `harness/canary/amp-neon` / `install/canary/amp-neon` | Amp CLI（Gemini 4 Neon）× 最新 npm canary |
 | `harness/canary/amp-opus` / `install/canary/amp-opus` | Amp CLI（Claude Opus 5.5）× 最新 npm canary |
 | `harness/canary/amp-opus-5.6` / `install/canary/amp-opus-5.6` | Amp CLI（Claude Opus 5.6）× 最新 npm canary |
+| `harness/canary/amp-sonnet-5.6` / `install/canary/amp-sonnet-5.6` | Amp CLI（Claude Sonnet 5.6）× 最新 npm canary |
 | `harness/versions/v0.21.0` / `install/versions/v0.21.0` | 固定稳定版 `v0.21.0` 历史基线（仅 Codex 6.3） |
 | `harness/versions/v0.23.0` / `install/versions/v0.23.0` | 固定稳定版 `v0.23.0` 历史基线（仅 Codex 6.3） |
 
