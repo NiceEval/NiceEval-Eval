@@ -1,5 +1,8 @@
 import { defineConfig } from "niceeval";
 import { OpenAIProvider } from "niceeval/judge";
+import { Remote } from "niceeval/reporters";
+
+const REPORT_URL = process.env.NICEEVAL_REPORT_URL?.trim() || process.env.EVAL_CENTER_URL?.trim();
 
 /**
  * 本仓库是 niceeval 的「文档效果评估仓库」：被测对象是正在使用 niceeval 的 coding agent，
@@ -11,6 +14,19 @@ import { OpenAIProvider } from "niceeval/judge";
  */
 
 export default defineConfig({
+  // 可选：配置 NICEEVAL_REPORT_URL 或 EVAL_CENTER_URL 时，实时上报运行进度并在结束后上传脱敏记录到 Eval Center
+  ...(REPORT_URL
+    ? {
+        reporters: [
+          Remote({
+            url: REPORT_URL,
+            project: process.env.NICEEVAL_REPORT_PROJECT?.trim() || "niceeval-eval",
+            projectName: "NiceEval-Eval",
+          }),
+        ],
+      }
+    : {}),
+
   // 本地开发默认失败挂起便于直连现场排查，CI 环境自动禁用
   pauseOnFailure: !process.env.CI,
 

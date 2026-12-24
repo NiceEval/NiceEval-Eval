@@ -482,6 +482,13 @@ pre {
   background: var(--bad);
 }
 
+.bench-lb-gates {
+  margin-top: 4px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--soft);
+}
+
 /* Full-width Pareto Canvas */
 
 .bench-pareto-stage {
@@ -843,11 +850,37 @@ pre {
   gap: 5px;
 }
 
+.bench-cell-score-row {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
 .bench-cell-score strong {
   font-family: var(--font-mono);
   font-size: 13.5px;
   font-weight: 600;
   color: var(--text);
+}
+
+.bench-delta {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.bench-delta.is-pos {
+  color: var(--good);
+}
+
+.bench-delta.is-neg {
+  color: var(--bad);
+}
+
+.bench-cell-raw {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--soft);
 }
 
 .bench-cell-assertions {
@@ -1585,6 +1618,50 @@ pre {
 
 .bench-diff-line.is-del {
   color: var(--bad);
+}
+
+.bench-notes-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.bench-note-card {
+  border: 1px solid var(--line);
+  background: var(--bg);
+  padding: 12px 14px;
+}
+
+.bench-note-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.bench-note-head strong {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.bench-note-inline {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.bench-note-val {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 
 @media (max-width: 680px) {

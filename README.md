@@ -26,6 +26,10 @@ export INSTABOX_API_KEY=...      # 沙箱执行凭据
 export TARGET_APP_OPENAI_API_KEY=...
 export TARGET_APP_OPENAI_BASE_URL=...
 export TARGET_APP_MODEL=...
+
+# 可选：向 Eval Center 实时上报运行进度并自动上传脱敏后的 .niceeval 记录（未设置时完全禁用）
+export NICEEVAL_REPORT_URL=https://eval.350124.xyz   # 也兼容 EVAL_CENTER_URL
+export NICEEVAL_REPORT_PROJECT=niceeval-eval         # 可选，默认 niceeval-eval
 ```
 
 仓库提供包装脚本 `pnpm run ne`，自动绑定 `NICEEVAL_HOME="$PWD/.niceeval-local/homes/current"`（避免回退到 `~/.niceeval` 触发全批 BeforeCache 降级）：

@@ -24,6 +24,26 @@ type MainView = "table" | "pareto" | "tasks";
 type SortKey = "score" | "tokens" | "cost" | "duration";
 type ParetoAxis = "cost" | "tokens";
 type TaskFilter = "all" | "issues" | "perfect";
+type ScoreMode = "earned" | "raw";
+
+function getRunScoreValue(run: BenchmarkRun, mode: ScoreMode): number {
+  return mode === "earned" ? run.score.earned : run.score.rawEarned;
+}
+
+function getRunAltScoreValue(run: BenchmarkRun, mode: ScoreMode): number {
+  return mode === "earned" ? run.score.rawEarned : run.score.earned;
+}
+
+function getCellScoreValue(cell: BenchmarkCell, mode: ScoreMode): number | null {
+  return mode === "earned" ? cell.scoreEarned : cell.rawScoreEarned;
+}
+
+function formatScoreDelta(delta: number): string {
+  const rounded = Math.round(delta * 10) / 10;
+  if (rounded === 0 || Object.is(rounded, -0)) return "0";
+  const sign = rounded > 0 ? "+" : "";
+  return `${sign}${Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1)}`;
+}
 
 const PARETO_VIEW = {
   width: 920,
@@ -127,10 +147,12 @@ export default function BenchmarkClient({
   const [family, setFamily] = useState<BenchmarkFamily>("harness");
   const [view, setView] = useState<MainView>("table");
   const [versionFilter, setVersionFilter] = useState<string>("all");
+  const [scoreMode, setScoreMode] = useState<ScoreMode>("earned");
   const [sortKey, setSortKey] = useState<SortKey>("score");
   const [sortAsc, setSortAsc] = useState(false);
   const [paretoAxis, setParetoAxis] = useState<ParetoAxis>("cost");
   const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
+  const [baselineRunId, setBaselineRunId] = useState<string | null>(null);
   const [domainFilter, setDomainFilter] = useState<string>("all");
   const [taskFilter, setTaskFilter] = useState<TaskFilter>("all");
   const [search, setSearch] = useState("");
@@ -148,9 +170,9 @@ export default function BenchmarkClient({
     return [...versions].sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
   }, [snapshot.runs, family]);
 
-  // Rank runs strictly by official earned score descending (ties share rank)
+  // Rank runs strictly by selected score mode descending (ties share rank)
   const rankMap = useMemo(() => {
-    const scoreOf = (run: BenchmarkRun) => (run.score.possible > 0 ? run.score.earned : -1);
+    const scoreOf = (run: BenchmarkRun) => (run.score.possible > 0 ? getRunScoreValue(run, scoreMode) : -1);
     const sortedByScore = snapshot.runs
       .filter((r) => r.family === family && (versionFilter === "all" || r.candidateVersion === versionFilter))
       .sort((a, b) => scoreOf(b) - scoreOf(a));
@@ -165,7 +187,7 @@ export default function BenchmarkClient({
       prevRank = rank;
     });
     return map;
-  }, [snapshot.runs, family, versionFilter]);
+  }, [snapshot.runs, family, versionFilter, scoreMode]);
 
   const familyRuns = useMemo(() => {
     const list = snapshot.runs.filter(
@@ -174,8 +196,8 @@ export default function BenchmarkClient({
     return [...list].sort((a, b) => {
       const dir = sortAsc ? 1 : -1;
       if (sortKey === "score") {
-        const sa = a.score.possible > 0 ? a.score.earned : -1;
-        const sb = b.score.possible > 0 ? b.score.earned : -1;
+        const sa = a.score.possible > 0 ? getRunScoreValue(a, scoreMode) : -1;
+        const sb = b.score.possible > 0 ? getRunScoreValue(b, scoreMode) : -1;
         return (sa - sb) * dir;
       }
       if (sortKey === "cost") {
@@ -186,17 +208,32 @@ export default function BenchmarkClient({
       }
       return ((getRunMeanDuration(a) ?? 999_999_999) - (getRunMeanDuration(b) ?? 999_999_999)) * dir;
     });
-  }, [snapshot.runs, family, versionFilter, sortKey, sortAsc]);
+  }, [snapshot.runs, family, versionFilter, sortKey, sortAsc, scoreMode]);
 
   const activeRun: BenchmarkRun | null = useMemo(() => {
     if (familyRuns.length === 0) return null;
     return familyRuns.find((r) => r.runId === selectedRunId) ?? familyRuns[0];
   }, [familyRuns, selectedRunId]);
 
+  const baselineRun: BenchmarkRun | null = useMemo(() => {
+    if (!baselineRunId || !activeRun || baselineRunId === activeRun.runId) return null;
+    return familyRuns.find((r) => r.runId === baselineRunId) ?? null;
+  }, [familyRuns, baselineRunId, activeRun]);
+
+  const baselineCellMap = useMemo(() => {
+    const map = new Map<string, BenchmarkCell>();
+    if (!baselineRun) return map;
+    for (const cell of baselineRun.cells) {
+      map.set(cell.evalId, cell);
+    }
+    return map;
+  }, [baselineRun]);
+
   const handleFamilyChange = (next: BenchmarkFamily) => {
     setFamily(next);
     setVersionFilter("all");
     setSelectedRunId(null);
+    setBaselineRunId(null);
     setDomainFilter("all");
     setTaskFilter("all");
     setSearch("");
@@ -265,7 +302,7 @@ export default function BenchmarkClient({
       run,
       color: modelColorMap.get(run.model) ?? "#58a6ff",
       xVal: paretoAxis === "cost" ? (run.costUSD ?? 0) : getRunTotalTokens(run),
-      earned: run.score.earned,
+      earned: getRunScoreValue(run, scoreMode),
       agentKey: `${run.agent}::${run.model}`,
     }));
 
@@ -399,7 +436,7 @@ export default function BenchmarkClient({
     }
 
     return { points: positioned, trajectories, legend, xTicks, yTicks, xStep, xMin, xMax, yMin, yMax };
-  }, [familyRuns, paretoAxis]);
+  }, [familyRuns, paretoAxis, scoreMode]);
 
   const hoveredPoint = useMemo(
     () => paretoData.points.find((p) => p.run.runId === hoveredRunId) ?? null,
@@ -517,6 +554,17 @@ export default function BenchmarkClient({
           <div className="bench-bar-right">
             <label className="bench-select-wrap">
               <select
+                aria-label={bp.colScore}
+                value={scoreMode}
+                onChange={(e) => setScoreMode(e.target.value as ScoreMode)}
+              >
+                <option value="earned">{bp.scoreModeEarned}</option>
+                <option value="raw">{bp.scoreModeRaw}</option>
+              </select>
+            </label>
+
+            <label className="bench-select-wrap">
+              <select
                 aria-label={bp.colVersion}
                 value={versionFilter}
                 onChange={(e) => setVersionFilter(e.target.value)}
@@ -602,8 +650,10 @@ export default function BenchmarkClient({
                 <tbody>
                   {familyRuns.map((run) => {
                     const rank = rankMap.get(run.runId) ?? 1;
+                    const displayScore = getRunScoreValue(run, scoreMode);
+                    const altScore = getRunAltScoreValue(run, scoreMode);
                     const barPct =
-                      run.score.possible > 0 ? Math.min(100, (run.score.earned / maxFamilyPossible) * 100) : 0;
+                      run.score.possible > 0 ? Math.min(100, (displayScore / maxFamilyPossible) * 100) : 0;
                     const totalTokens = getRunTotalTokens(run);
                     const meanDuration = getRunMeanDuration(run);
                     return (
@@ -619,11 +669,17 @@ export default function BenchmarkClient({
                         </td>
                         <td className="col-score">
                           <div className="bench-lb-score">
-                            <span className="bench-lb-pct">{formatScore(run.score.earned)}</span>
+                            <span className="bench-lb-pct">{formatScore(displayScore)}</span>
                             <div className="bench-lb-bar" aria-hidden="true">
                               <div className="bench-lb-bar-fill" style={{ width: `${barPct}%` }} />
                             </div>
                           </div>
+                          {run.score.zeroedByGateCount > 0 && (
+                            <div className="bench-lb-gates">
+                              {bp.gateZeroedShort} {run.score.zeroedByGateCount} ·{" "}
+                              {scoreMode === "earned" ? bp.altRawShort : bp.altOfficialShort} {formatScore(altScore)}
+                            </div>
+                          )}
                         </td>
                         <td className="is-num col-mono" title={formatTokenBreakdown(run.tokens, locale)}>
                           {formatTokens(totalTokens)}
@@ -938,26 +994,48 @@ export default function BenchmarkClient({
             <div className="bench-tasks-bar">
               <div className="bench-tasks-bar-left">
                 {familyRuns.length > 1 ? (
-                  <label className="bench-select-wrap">
-                    <select
-                      aria-label={bp.colModel}
-                      value={activeRun.runId}
-                      onChange={(e) => setSelectedRunId(e.target.value)}
-                    >
-                      {familyRuns.map((r) => (
-                        <option key={r.runId} value={r.runId}>
-                          {r.model} · {r.agent} · {formatVersionLabel(r.candidateVersion)} ({formatScore(r.score.earned)})
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                  <>
+                    <label className="bench-select-wrap">
+                      <select
+                        aria-label={bp.colModel}
+                        value={activeRun.runId}
+                        onChange={(e) => {
+                          const nextId = e.target.value;
+                          setSelectedRunId(nextId);
+                          if (baselineRunId === nextId) setBaselineRunId(null);
+                        }}
+                      >
+                        {familyRuns.map((r) => (
+                          <option key={r.runId} value={r.runId}>
+                            {r.model} · {r.agent} · {formatVersionLabel(r.candidateVersion)} ({formatScore(getRunScoreValue(r, scoreMode))})
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="bench-select-wrap">
+                      <select
+                        aria-label={bp.compareBaselineLabel}
+                        value={baselineRun?.runId ?? ""}
+                        onChange={(e) => setBaselineRunId(e.target.value || null)}
+                      >
+                        <option value="">{bp.compareNone}</option>
+                        {familyRuns
+                          .filter((r) => r.runId !== activeRun.runId)
+                          .map((r) => (
+                            <option key={r.runId} value={r.runId}>
+                              vs {shortModelName(r.model)} · {shortVersionLabel(r.candidateVersion)} ({formatScore(getRunScoreValue(r, scoreMode))})
+                            </option>
+                          ))}
+                      </select>
+                    </label>
+                  </>
                 ) : (
                   <div className="bench-run-pill">
                     <strong>{activeRun.model}</strong>
                     <span>{activeRun.agent}</span>
                     <code>{formatVersionLabel(activeRun.candidateVersion)}</code>
                     <code className="bench-run-pill-score">
-                      {formatScore(activeRun.score.earned)}
+                      {formatScore(getRunScoreValue(activeRun, scoreMode))}
                     </code>
                   </div>
                 )}
@@ -979,7 +1057,7 @@ export default function BenchmarkClient({
                         onClick={() => setDomainFilter(domainFilter === d.domain ? "all" : d.domain)}
                       >
                         <span>{d.domain}</span>
-                        <code>{formatScore(d.earned)}</code>
+                        <code>{formatScore(scoreMode === "earned" ? d.earned : d.rawEarned)}</code>
                       </button>
                     ))}
                   </div>
@@ -1039,10 +1117,15 @@ export default function BenchmarkClient({
                   <tbody>
                     {filteredCells.map((cell) => {
                       const meta = snapshot.evalCatalog[cell.evalId];
-                      const earned = cell.scoreEarned;
+                      const earned = getCellScoreValue(cell, scoreMode);
                       const max = cell.scoreMax;
                       const ratio = earned !== null && max && max > 0 ? earned / max : null;
-                      const isBad = cell.verdict === "errored" || cell.zeroedByGate;
+                      const isBad = cell.verdict === "errored" || (scoreMode === "earned" && cell.zeroedByGate);
+                      const baseCell = baselineCellMap.get(cell.evalId);
+                      const baseVal = baseCell ? getCellScoreValue(baseCell, scoreMode) : null;
+                      const delta = earned !== null && baseVal !== null ? earned - baseVal : null;
+                      const showAltScore =
+                        cell.zeroedByGate && cell.rawScoreEarned !== null && cell.scoreEarned !== null;
                       return (
                         <tr key={cell.evalId} onClick={() => openInspector(cell)}>
                           <td>
@@ -1058,15 +1141,29 @@ export default function BenchmarkClient({
                           </td>
                           <td className="is-num">
                             <div className="bench-cell-score">
-                              <strong className={isBad ? "tone-bad" : ""}>
-                                {earned !== null ? formatScore(earned) : "—"}
-                              </strong>
+                              <div className="bench-cell-score-row">
+                                <strong className={isBad ? "tone-bad" : ""}>
+                                  {earned !== null ? formatScore(earned) : "—"}
+                                </strong>
+                                {delta !== null && Math.abs(delta) >= 0.05 && (
+                                  <span className={`bench-delta ${delta > 0 ? "is-pos" : "is-neg"}`}>
+                                    {formatScoreDelta(delta)}
+                                  </span>
+                                )}
+                              </div>
                               <div className="bench-lb-bar is-sm" aria-hidden="true">
                                 <div
                                   className={`bench-lb-bar-fill ${isBad ? "is-bad" : ""}`}
                                   style={{ width: `${Math.min(100, (ratio ?? 0) * 100)}%` }}
                                 />
                               </div>
+                              {showAltScore && (
+                                <span className="bench-cell-raw">
+                                  {scoreMode === "earned"
+                                    ? `${bp.altRawShort} ${formatScore(cell.rawScoreEarned)}`
+                                    : `${bp.altOfficialShort} ${formatScore(cell.scoreEarned)}`}
+                                </span>
+                              )}
                             </div>
                           </td>
                           <td>

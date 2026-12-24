@@ -1,6 +1,6 @@
 
 import * as Dialog from "@radix-ui/react-dialog";
-import { Check, ChevronDown, ChevronRight, Clipboard, FileDiff, Layers, Minus, Terminal, Timer, X } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, Clipboard, FileDiff, FileText, Layers, Minus, Terminal, Timer, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import {
   formatCost,
@@ -17,7 +17,7 @@ import {
 } from "../lib/benchmarks";
 import type { BenchmarkDictionary, Locale } from "../lib/content";
 
-type DrawerTab = "assertions" | "trace" | "timing" | "diff";
+type DrawerTab = "assertions" | "trace" | "timing" | "diff" | "notes";
 
 const detailCache = new Map<string, AttemptDetail>();
 
@@ -360,6 +360,17 @@ export default function BenchmarkDrawer({
                   <span>{t.tabDiff}</span>
                   <em>{detail ? detail.diff.totalFiles : cell.diffFileCount}</em>
                 </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === "notes"}
+                  className={tab === "notes" ? "active" : ""}
+                  onClick={() => setTab("notes")}
+                >
+                  <FileText size={13} />
+                  <span>{t.tabNotes}</span>
+                  {detail && <em>{detail.notes.length}</em>}
+                </button>
               </div>
 
               <div className="bench-drawer-body">
@@ -652,6 +663,41 @@ export default function BenchmarkDrawer({
                               </div>
                             )}
                           </>
+                        )}
+                      </div>
+                    )}
+
+                    {tab === "notes" && (
+                      <div className="bench-notes-pane">
+                        {detail.notes.length === 0 ? (
+                          <p className="bench-drawer-state">{t.noNotes}</p>
+                        ) : (
+                          detail.notes.map((note, idx) => {
+                            const formattedValue =
+                              typeof note.value === "string"
+                                ? note.value
+                                : typeof note.value === "number" || typeof note.value === "boolean"
+                                  ? String(note.value)
+                                  : JSON.stringify(note.value, null, 2);
+                            const isPrimitive =
+                              note.value === null ||
+                              typeof note.value === "string" ||
+                              typeof note.value === "number" ||
+                              typeof note.value === "boolean";
+                            return (
+                              <div key={`${note.label}-${idx}`} className="bench-note-card">
+                                <div className="bench-note-head">
+                                  <strong>{note.label}</strong>
+                                  {note.unit && <span className="bench-tag">{note.unit}</span>}
+                                </div>
+                                {isPrimitive && !formattedValue.includes("\n") ? (
+                                  <code className="bench-note-inline">{formattedValue}</code>
+                                ) : (
+                                  <pre className="bench-note-val">{formattedValue}</pre>
+                                )}
+                              </div>
+                            );
+                          })
                         )}
                       </div>
                     )}
