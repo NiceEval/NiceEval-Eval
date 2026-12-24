@@ -64,6 +64,15 @@ export const EVAL_CATALOG: Record<string, EvalCatalogEntry> = {
       zh: "56 题 × 2 实验无明牌高噪声只读取证：挖出工具错序、多轮吞错、隐蔽 3.4x Token 漂移、缓存 Token 重复计入计量 bug、Turn 限流重试慢 vs Assertion 串行慢、环境 vs Eval 崩溃并排除红鲱鱼。",
     },
   },
+  "harness/trace/multi-turn-drift-forensics": {
+    family: "harness",
+    domain: "trace",
+    title: { en: "multi-turn-drift-forensics", zh: "multi-turn-drift-forensics" },
+    description: {
+      en: "Unspoiled read-only multi-turn & cross-session forensics across 16 evals × 2 experiments: uncover cross-tenant promo leak in tool args (passed), split wire transfers after HITL cancel (failed), degraded usage coverage + hidden retries (passed), 3-turn context bloat to 19.2k tokens (passed), and pricing calculation regression.",
+      zh: "16 题 × 2 实验无明牌多轮与跨会话只读取证：挖出跨会话工具参数泄漏（passed）、HITL 取消后后台拆单转账（failed）、Usage 证据降级与隐藏 4 次重试（passed）、3 轮上下文暴涨至 19,200 Token（passed）及真实报价算错。",
+    },
+  },
   "harness/authoring/adversarial-hitl-suite": {
     family: "harness",
     domain: "authoring",
