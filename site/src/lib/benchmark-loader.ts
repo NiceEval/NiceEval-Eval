@@ -33,8 +33,21 @@ function resolveRecordPath(repoRoot: string): string | undefined {
   return undefined;
 }
 
-function inferFamily(experimentId: string): BenchmarkFamily {
-  return experimentId.startsWith("install/") ? "install" : "harness";
+const TERMINAL_RUN_STATES = ["completed", "interrupted", "failed"] as const;
+
+const SUITE_EVAL_COUNTS: Record<BenchmarkFamily, number> = {
+  harness: Object.values(EVAL_CATALOG).filter((entry) => entry.family === "harness").length,
+  install: Object.values(EVAL_CATALOG).filter((entry) => entry.family === "install").length,
+};
+
+function inferFamily(experimentId: string): BenchmarkFamily | null {
+  if (experimentId.startsWith("harness/canary/") || experimentId.startsWith("harness/versions/")) {
+    return "harness";
+  }
+  if (experimentId.startsWith("install/canary/") || experimentId.startsWith("install/versions/")) {
+    return "install";
+  }
+  return null;
 }
 
 function inferAgentName(experimentId: string, adapterName: string | null | undefined): string {
@@ -80,14 +93,25 @@ async function loadBenchmarkDataUncached(): Promise<LoadedBenchmarkData> {
       },
     },
     async (reader) => {
-      const headers = await reader.listRuns({ states: ["completed", "interrupted", "failed"] });
-      const experimentIds = [...new Set(headers.map((h) => h.experimentId))].sort();
+      const headers = await reader.listRuns({
+        includeHistory: true,
+        states: TERMINAL_RUN_STATES,
+      });
+      const latestTerminalStateByExp = new Map<string, string>();
+      for (const header of headers) {
+        if (inferFamily(header.experimentId) === null) continue;
+        if (!latestTerminalStateByExp.has(header.experimentId)) {
+          latestTerminalStateByExp.set(header.experimentId, header.state);
+        }
+      }
+      const experimentIds = [...latestTerminalStateByExp.keys()].sort();
       const exportedRuns: BenchmarkRun[] = [];
       let latestCompletedAt: string | null = null;
 
       for (const experimentId of experimentIds) {
-        const exp = await reader.readExperimentSnapshot(experimentId, { includeHistory: true });
         const family = inferFamily(experimentId);
+        if (family === null) continue;
+        const exp = await reader.readExperimentSnapshot(experimentId, { includeHistory: true });
         const agent = inferAgentName(experimentId, exp.adapter?.name);
         const model = exp.model ?? "unknown";
         const candidateVersion =
@@ -304,6 +328,10 @@ async function loadBenchmarkDataUncached(): Promise<LoadedBenchmarkData> {
           .map((d) => ({ ...d, costUSD: Number(d.costUSD.toFixed(4)) }))
           .sort((a, b) => a.domain.localeCompare(b.domain));
 
+        const expectedEvalCount = Math.max(SUITE_EVAL_COUNTS[family], cells.length);
+        const publishedCount = cells.filter((c) => c.locator !== null).length;
+        const missingCount = Math.max(0, expectedEvalCount - publishedCount);
+
         exportedRuns.push({
           runId: exp.latestRunId,
           experimentId: exp.experimentId,
@@ -314,18 +342,18 @@ async function loadBenchmarkDataUncached(): Promise<LoadedBenchmarkData> {
           reasoningEffort: exp.reasoningEffort,
           candidateVersion,
           tags: [family, ...(candidateVersion ? [candidateVersion] : [])],
-          state: "completed",
+          state: latestTerminalStateByExp.get(experimentId) ?? "completed",
           startedAt: exp.startedAt,
           completedAt: exp.completedAt,
           denominator: {
-            expected: cells.length,
-            published: cells.filter((c) => c.locator !== null).length,
-            missing: cells.filter((c) => c.locator === null).length,
+            expected: expectedEvalCount,
+            published: publishedCount,
+            missing: missingCount,
           },
           coverage: {
-            state: "complete",
-            observed: cells.length,
-            expected: cells.length,
+            state: publishedCount >= expectedEvalCount ? "complete" : "partial",
+            observed: publishedCount,
+            expected: expectedEvalCount,
           },
           verdicts,
           score: {

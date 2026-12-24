@@ -39,6 +39,7 @@ const MODEL_FALLBACK_COLORS = ["#58a6ff", "#f0883e", "#a371f7", "#3ddc97", "#39c
 function getModelColor(model: string, fallbackIndex: number): string {
   const lower = model.toLowerCase();
   if (lower.includes("opus-5-6") || lower.includes("opus-5.6")) return "#e8b84a";
+  if (lower.includes("sonnet-5-6") || lower.includes("sonnet-5.6")) return "#3ddc97";
   if (lower.includes("claude")) return "#f0883e";
   if (lower.includes("gemini")) return "#a371f7";
   if (lower.includes("gpt") || lower.includes("codex") || lower.includes("o1") || lower.includes("o3")) return "#58a6ff";
@@ -50,6 +51,10 @@ function getModelColor(model: string, fallbackIndex: number): string {
 function shortModelName(model: string): string {
   const slash = model.lastIndexOf("/");
   return slash >= 0 ? model.slice(slash + 1) : model;
+}
+
+function formatVersionLabel(version: string | null): string {
+  return version ? `v${version}` : "—";
 }
 
 function shortVersionLabel(version: string | null): string {
@@ -433,8 +438,19 @@ export default function BenchmarkClient({
     });
   }, [activeRun, domainFilter, taskFilter, search, snapshot.evalCatalog]);
 
-  const harnessCount = snapshot.runs.find((r) => r.family === "harness")?.cells.length ?? 23;
-  const installCount = snapshot.runs.find((r) => r.family === "install")?.cells.length ?? 4;
+  const { harnessCount, installCount } = useMemo(() => {
+    let harness = 0;
+    let install = 0;
+    for (const entry of Object.values(snapshot.evalCatalog)) {
+      if (entry.family === "harness") harness += 1;
+      else if (entry.family === "install") install += 1;
+    }
+    return { harnessCount: harness, installCount: install };
+  }, [snapshot.evalCatalog]);
+  const maxFamilyPossible = useMemo(
+    () => Math.max(1, ...familyRuns.map((r) => r.score.possible)),
+    [familyRuns],
+  );
   const exportedDate = snapshot.exportedAt.slice(0, 10);
 
   const SortIcon = ({ col }: { col: SortKey }) =>
@@ -586,7 +602,8 @@ export default function BenchmarkClient({
                 <tbody>
                   {familyRuns.map((run) => {
                     const rank = rankMap.get(run.runId) ?? 1;
-                    const ratio = run.score.ratio ?? 0;
+                    const barPct =
+                      run.score.possible > 0 ? Math.min(100, (run.score.earned / maxFamilyPossible) * 100) : 0;
                     const totalTokens = getRunTotalTokens(run);
                     const meanDuration = getRunMeanDuration(run);
                     return (
@@ -598,13 +615,13 @@ export default function BenchmarkClient({
                         </td>
                         <td className="col-agent">{run.agent}</td>
                         <td className="col-ver">
-                          <code>{run.candidateVersion ? `v${run.candidateVersion}` : "—"}</code>
+                          <code>{formatVersionLabel(run.candidateVersion)}</code>
                         </td>
                         <td className="col-score">
                           <div className="bench-lb-score">
                             <span className="bench-lb-pct">{formatScore(run.score.earned)}</span>
                             <div className="bench-lb-bar" aria-hidden="true">
-                              <div className="bench-lb-bar-fill" style={{ width: `${Math.min(100, ratio * 100)}%` }} />
+                              <div className="bench-lb-bar-fill" style={{ width: `${barPct}%` }} />
                             </div>
                           </div>
                         </td>
@@ -899,7 +916,7 @@ export default function BenchmarkClient({
                       <strong className="bench-readout-model">
                         <span className="bench-legend-dot" style={{ background: pt.color }} aria-hidden="true" />
                         <span>
-                          {pt.run.model} ({pt.run.agent}) · v{pt.run.candidateVersion}
+                          {pt.run.model} ({pt.run.agent}) · {formatVersionLabel(pt.run.candidateVersion)}
                         </span>
                       </strong>
                       <span>
@@ -929,7 +946,7 @@ export default function BenchmarkClient({
                     >
                       {familyRuns.map((r) => (
                         <option key={r.runId} value={r.runId}>
-                          {r.model} · {r.agent} · v{r.candidateVersion} ({formatScore(r.score.earned)})
+                          {r.model} · {r.agent} · {formatVersionLabel(r.candidateVersion)} ({formatScore(r.score.earned)})
                         </option>
                       ))}
                     </select>
@@ -938,7 +955,7 @@ export default function BenchmarkClient({
                   <div className="bench-run-pill">
                     <strong>{activeRun.model}</strong>
                     <span>{activeRun.agent}</span>
-                    <code>v{activeRun.candidateVersion}</code>
+                    <code>{formatVersionLabel(activeRun.candidateVersion)}</code>
                     <code className="bench-run-pill-score">
                       {formatScore(activeRun.score.earned)}
                     </code>
