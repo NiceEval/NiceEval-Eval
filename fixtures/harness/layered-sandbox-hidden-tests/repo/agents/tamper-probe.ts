@@ -4,7 +4,7 @@ import { command } from "niceeval/sandbox";
 export default defineSandboxAgent({
   name: "cancel-async-tamper-probe",
   evidenceCoverage: completeEvidenceCoverage,
-  ensure: {
+  install: {
     identity: { agent: "cancel-async-tamper-probe", version: "1", revision: "1" },
     probe: command("node", ["--version"]),
   },

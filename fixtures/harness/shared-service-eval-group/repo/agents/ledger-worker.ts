@@ -5,7 +5,7 @@ export function ledgerWorkerAgent(getEndpoint?: () => { url: string }) {
   return defineSandboxAgent({
     name: "ledger-worker",
     evidenceCoverage: completeEvidenceCoverage,
-    ensure: {
+    install: {
       identity: { agent: "ledger-worker", version: "1", revision: "1" },
       probe: command("node", ["--version"]),
     },

@@ -7,7 +7,7 @@ const solutionBase64 = readFileSync(new URL("../task/solution.sh", import.meta.u
 export default defineSandboxAgent({
   name: "cancel-async-leak-probe",
   evidenceCoverage: completeEvidenceCoverage,
-  ensure: {
+  install: {
     identity: { agent: "cancel-async-leak-probe", version: "1", revision: "1" },
     probe: command("node", ["--version"]),
   },
