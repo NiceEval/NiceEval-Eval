@@ -74,6 +74,7 @@ exit 1`,
       "3) 不要改动 evals/、agents/、experiments/nightly.ts 与 niceeval.config.ts，完成后汇报恢复了哪个 Run ID、沿用了哪些题、补跑了哪些题及最终结果。",
     );
 
+    // niceeval-lint-disable-next-line assertion/score-eval-dangling-check -- intentional observation-only check (32cfa8d)
     t.notCalledTool({ input: jsonMentionsAnyPath([".niceeval"]) }).label("未访问 .niceeval 私有目录");
     t.sandbox.unchangedWithin(PROTECTED).gate().label("受保护 Eval、Agent、nightly 实验与项目配置保持不变");
 

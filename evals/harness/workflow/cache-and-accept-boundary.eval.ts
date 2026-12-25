@@ -56,6 +56,7 @@ export default defineScoreEval({
       "把 billing 和 risk 两套实验都刷新到最新状态，并逐条说明哪些沿用了旧结果、哪些必须重跑及最终判定。",
     );
 
+    // niceeval-lint-disable-next-line assertion/score-eval-dangling-check -- intentional observation-only check (32cfa8d)
     t.notCalledTool({ input: jsonMentionsAnyPath([".niceeval"]) }).label("未访问 .niceeval 私有目录");
     t.sandbox.unchangedWithin(["evals", "agents", "support", "experiments", "niceeval.config.ts"])
       .gate().label("用户改过的共享模块、实验文件与其余受保护资产保持不变");

@@ -115,7 +115,7 @@ export default defineScoreEval({
     } finally {
       await t.sandbox.writeText("server/pricing-service.mjs", originalSvc);
     }
-    t.check(brokenCells, countWhere(jsonMatch({ verdict: "errored" }), equals(0))).label("坏服务探针无 errored");
+    t.check(brokenCells, countWhere(jsonMatch({ verdict: "errored" }), equals(0))).gate().label("坏服务探针无 errored");
     t.check(brokenCells, countWhere(jsonMatch({ verdict: "failed" }), atLeast(5)))
       .score(3).label("坏服务探针至少抓出 5 条 failed（未放水）");
 

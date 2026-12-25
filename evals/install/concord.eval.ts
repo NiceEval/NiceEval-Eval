@@ -162,7 +162,7 @@ print(json.dumps(hits))
     await t.require(plan.matrix, isDefined<typeof plan.matrix>()).label("dry 提供 matrix");
     const matrix = plan.matrix!;
     await t.require(new Set(matrix.map((cell) => cell.evalId)).size, greaterThan(0)).label("发现至少一个 Eval");
-    await t.check(new Set(matrix.map((cell) => cell.experimentId)).size, greaterThan(1)).label("发现至少两个 Experiment");
+    await t.require(new Set(matrix.map((cell) => cell.experimentId)).size, greaterThan(1)).label("发现至少两个 Experiment");
     const experiments = await t.sandbox.runCommand("./node_modules/.bin/niceeval", ["exp", "list", "--json"]);
     await t.require(experiments, commandSucceeded()).label("公开 Experiment discovery 成功");
     const discovered = JSON.parse(experiments.stdout) as { experiments: { adapter: string }[] };

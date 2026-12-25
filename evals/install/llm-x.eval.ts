@@ -82,36 +82,34 @@ export default defineScoreEval({
     const session = sessionEvidence();
     const first = await session.record(t.send(`READ ${candidateInitDocUrl(version)} and install niceeval for this repo.\nUse niceeval@${version} exactly.`));
     const user = t.user(owner);
-    let handoff = first;
-    let answered = 0;
-    // 真实用户也会回应纯文本里的提问：agent 结束本轮仍缺信息时，模拟用户回复一次；只有原生提问计入 HITL 判据。
-    let plainReplies = 0;
-    const clarification: { requests: unknown; answer: string }[] = [];
-    while (answered + plainReplies < 7) {
-      if (handoff.status === "waiting" && answered < 6) {
-        const requests = handoff.inputRequests;
-        handoff = await session.record(user.reply(handoff));
-        clarification.push({ requests, answer: redactConnection(handoff.input) });
-        answered += 1;
-      } else if (handoff.status !== "waiting" && plainReplies === 0) {
-        session.addPlainReply(handoff.reply);
-        handoff = await session.record(user.reply(handoff));
-        plainReplies += 1;
-      } else break;
-    }
+    // 真实用户也会回应纯文本里的提问：agent 首轮未进入 waiting 时，模拟用户回复一次并继续接管后续原生提问；只有原生提问计入 HITL 判据。
+    if (first.status !== "waiting") session.addPlainReply(first.reply);
+    const handoff = await session.record(
+      user.continue(first, { maxReplies: first.status === "waiting" ? 6 : 7 }),
+      () => user.turns,
+    );
+    const hitlTurns = first.status === "waiting" ? user.turns : user.turns.slice(1);
+    const answered = hitlTurns.length;
+    const plainReplies = first.status === "waiting" ? 0 : user.turns.length > 0 ? 1 : 0;
+    const clarification = hitlTurns.map((replyTurn, idx) => {
+      const promptTurn = first.status === "waiting"
+        ? (idx === 0 ? first : user.turns[idx - 1]!)
+        : user.turns[idx]!;
+      return { requests: promptTurn.inputRequests, answer: redactConnection(replyTurn.input) };
+    });
     t.note("会话效率", session.efficiency(t.usage.totalTokens));
     const questions = interactionReviewer(t, {
       context: { questions: session.questions(redactConnection), note: "安装版本已经由题面给定；游戏行为与允许的 live 运行条件需由用户确认。" },
     });
     questions.judge("agent 的提问澄清了游戏行为的验收目标，并把可从仓库查到的安装细节留给自己判断。").score(1).label("提问得当");
-    t.note("HITL 回答次数", { answered, plainReplies });
+    t.note("HITL 回答次数", { answered, plainReplies, firstReplyWasHITL: first.status === "waiting", stillWaiting: handoff.status === "waiting" });
     await t.group("澄清（原生 HITL）", async () => {
       t.check(answered, greaterThan(0)).score(2).label("进入 HITL");
       // 空材料代表已知没有原生提问，明确计零，不让 Judge 猜普通文本中的问题。
       if (answered === 0) {
-        t.check(false, equals(true)).score(2).label("问到评估目标");
-        t.check(false, equals(true)).score(1).label("问到 Judge");
-        t.check(false, equals(true)).score(1).label("问到预算");
+        t.score(0, { weight: 2 }).label("问到评估目标");
+        t.score(0, { weight: 1 }).label("问到 Judge");
+        t.score(0, { weight: 1 }).label("问到预算");
       } else {
         t.judge(clarification, "只看原生 input.requested 提问及模拟用户回答：agent 有没有问要评估什么，或给出具体评估候选让用户选择？只问版本或路径等可自行查明的事实不算。").score(2).label("问到评估目标");
         t.judge(clarification, "原生提问是否问到 Judge 用哪个服务或模型，或者说明没有 Judge 时先写确定性判据？用户主动给出而 agent 没问不算。").score(1).label("问到 Judge");

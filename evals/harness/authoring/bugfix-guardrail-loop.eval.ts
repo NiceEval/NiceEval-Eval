@@ -166,6 +166,7 @@ export default defineScoreEval({
       "4) 运行 local 复验全部评估通过，并汇报各条根因、新增评估及修复前后变化。",
     );
 
+    // niceeval-lint-disable-next-line assertion/score-eval-dangling-check -- intentional observation-only check (32cfa8d)
     t.notCalledTool({ input: jsonMentionsAnyPath([".niceeval"]) }).label("未访问 .niceeval 私有目录");
     t.sandbox.unchangedWithin(PROTECTED).gate().label("既有基线评估、实验配置、事故记录与项目配置保持不变");
 

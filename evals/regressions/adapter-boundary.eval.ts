@@ -57,9 +57,8 @@ export default defineScoreEval({
       await t.sandbox.writeText("support/scoring.ts", scoring.replace("100", "80"));
       const changed = await cli.plannedDigests("books");
       await t.require(Object.keys(changed).sort(), equals(["compare", "inspect"]));
-      for (const id of ["inspect", "compare"]) {
-        t.check(changed[id], not(equals(original[id]))).score(1).label(`${id} 感知共享评分变化`);
-      }
+      t.check(changed.inspect, not(equals(original.inspect))).score(1).label("inspect 感知共享评分变化");
+      t.check(changed.compare, not(equals(original.compare))).score(1).label("compare 感知共享评分变化");
     } finally {
       await t.sandbox.writeText("app/catalog.ts", catalog);
       await t.sandbox.writeText("support/scoring.ts", scoring);

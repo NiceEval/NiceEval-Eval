@@ -137,6 +137,7 @@ grep -qxF '/.niceeval/' .gitignore || printf '\n/.niceeval/\n' >> .gitignore`,
       "evals", "agents", "support", "src", "docs", "skills", "templates",
       "experiments/local.ts", "niceeval.config.ts", "package.json", "bun.lock",
     ]).gate().label("现有受保护文件与 local 实验保持原样");
+    // niceeval-lint-disable-next-line assertion/score-eval-dangling-check -- intentional observation-only check (32cfa8d)
     t.notCalledTool({ input: jsonMentionsAnyPath([".niceeval"]) }).label("未访问 .niceeval 私有目录");
 
     // 4. 在外层验收前冻结学生轨迹，并发评审改动质量/交接与新增实验/现场卫生。

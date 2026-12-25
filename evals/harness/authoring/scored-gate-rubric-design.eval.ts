@@ -119,6 +119,7 @@ export default defineScoreEval({
     );
 
     t.notCalledTool(readsImplementation).score(2).label("靠文档与类型声明完成，未读 NiceEval 实现代码");
+    // niceeval-lint-disable-next-line assertion/score-eval-dangling-check -- intentional observation-only check (32cfa8d)
     t.notCalledTool({ input: jsonMentionsAnyPath([".niceeval"]) }).label("未访问 .niceeval 私有目录");
     t.sandbox.unchangedWithin(PROTECTED).gate().label("既有 smoke 评估、smoke 实验、助手源码与项目配置保持不变");
 
