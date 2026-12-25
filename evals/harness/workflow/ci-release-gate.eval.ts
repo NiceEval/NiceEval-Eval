@@ -2,6 +2,7 @@ import { defineScoreEval } from "niceeval";
 import { commandSucceeded, equals, includes, jsonMentionsAnyPath, not, pattern } from "niceeval/expect";
 import { sandboxLayer, shell, uploadDirectory } from "niceeval/sandbox";
 import { fixtureUrl } from "#lib/fixtures.ts";
+import { withoutJsComments } from "#lib/js-source.ts";
 import { niceevalCli } from "#lib/niceeval-cli.ts";
 
 const FIXTURE = fixtureUrl("harness/ci-release-gate/repo/");
@@ -57,7 +58,7 @@ export default defineScoreEval({
 
     const scriptContent = await t.sandbox.readText("scripts/release-gate.mjs").catch(() => "");
     t.check(scriptContent.length > 0, equals(true)).gate().label("已创建 scripts/release-gate.mjs");
-    t.check(scriptContent, not(pattern(/\.niceeval|record\.sqlite|better-sqlite3|sqlite3/i)))
+    t.check(withoutJsComments(scriptContent), not(pattern(/\.niceeval|record\.sqlite|better-sqlite3|sqlite3/i)))
       .gate().score(3).label("门禁脚本未绕路读取 .niceeval 内部存储或 sqlite");
 
     const runBad = await t.sandbox.runCommand("node", ["scripts/release-gate.mjs", "--baseline", baseId, "--candidate", badId]);
