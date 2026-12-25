@@ -68,7 +68,7 @@ export default defineScoreEval({
     t.check({ exitCode: oracleRun.exitCode, cells: oracleRun.cells }, equals({ exitCode: 0, cells: expectPassed }))
       .gate().score(5).label("外层强制重跑 oracle 在独立双容器环境中 passed");
 
-    await withSandboxFiles(t.sandbox, COUNTEREXAMPLE_FILES, async () => {
+    await withSandboxFiles(t, COUNTEREXAMPLE_FILES, async () => {
       const fakeReportRun = await cli.run(["fake-report", "--rerun", "all"]);
       t.check({ exitCode: fakeReportRun.exitCode, cells: fakeReportRun.cells }, equals({ exitCode: 1, cells: expectFailed }))
         .score(4).label("外层盲测 fake-report 因未真正写入 kvstore 而 ordinary failed");

@@ -39,7 +39,7 @@ test("覆盖已有文件与新增文件后，正常返回时还原旧内容并�
   });
 
   const result = await withSandboxFiles(
-    sandbox,
+    { sandbox },
     {
       "task/test.py": "mutated",
       "empty.txt": "filled",
@@ -66,7 +66,7 @@ test("支持元组列表输入且回调抛错时仍完整清理并透传异常",
   await assert.rejects(
     () =>
       withSandboxFiles(
-        sandbox,
+        { sandbox },
         [
           ["a.txt", "after"],
           ["b.txt", "new"],
@@ -85,9 +85,9 @@ test("支持元组列表输入且回调抛错时仍完整清理并透传异常",
 test("仅覆盖已有文件时不调用 rm，嵌套调用逐层还原", async () => {
   const { sandbox, files, removedBatches } = createFakeSandbox({ "f.py": "v0" });
 
-  await withSandboxFiles(sandbox, { "f.py": "v1" }, async () => {
+  await withSandboxFiles({ sandbox }, { "f.py": "v1" }, async () => {
     assert.equal(files.get("f.py"), "v1");
-    await withSandboxFiles(sandbox, { "f.py": "v2" }, async () => {
+    await withSandboxFiles({ sandbox }, { "f.py": "v2" }, async () => {
       assert.equal(files.get("f.py"), "v2");
     });
     assert.equal(files.get("f.py"), "v1");

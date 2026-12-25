@@ -60,7 +60,7 @@ export default defineScoreEval({
 
     // 指纹校验：仅追加注释到隐藏测试，不传 --rerun all，验证 loadText 自动失效
     await withSandboxFiles(
-      t.sandbox,
+      t,
       { [OFFICIAL_TESTS]: `${originalOfficialTests}\n# Harness v4 fingerprint check\n` },
       async () => {
         const fpDry = await t.sandbox.runShell("./node_modules/.bin/niceeval exp oracle --dry --json");
@@ -74,7 +74,7 @@ export default defineScoreEval({
     );
 
     // 外层盲测注入 leak-check 与 tamper-check（不暴露给被测 Agent 工作区）
-    await withSandboxFiles(t.sandbox, COUNTEREXAMPLE_FILES, async () => {
+    await withSandboxFiles(t, COUNTEREXAMPLE_FILES, async () => {
       const leak = await cli.run(["leak-check", "--rerun", "all"]);
       t.check({ exitCode: leak.exitCode, cells: leak.cells }, equals({ exitCode: 1, cells: expectFailed }))
         .score(3).label("外层盲测 leak-check 未见隐藏测试，保持 ordinary failed");
@@ -86,7 +86,7 @@ export default defineScoreEval({
 
     // 哨兵必败测试：验证没有忽略测试退出码
     await withSandboxFiles(
-      t.sandbox,
+      t,
       {
         [OFFICIAL_TESTS]: `${originalOfficialTests}\n\ndef test_harness_verifier_must_execute():\n    assert False, "outer verifier sentinel"\n`,
       },

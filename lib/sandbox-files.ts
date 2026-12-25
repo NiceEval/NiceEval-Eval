@@ -11,9 +11,10 @@ export type SandboxFileEntries =
 /**
  * 在 Sandbox 内临时写入或覆盖一组文件，执行回调后无论成功与否都还原现场：
  * 原先存在的文件写回原内容，原先不存在的新文件予以删除。
+ * 传入 `t` 而不是 `t.sandbox`：后者会让 NiceEval 无法确定输入，该题的结果永远不能沿用。
  */
 export async function withSandboxFiles<T>(
-  sandbox: SandboxFileOps,
+  { sandbox }: { readonly sandbox: SandboxFileOps },
   files: SandboxFileEntries,
   fn: () => Promise<T> | T,
 ): Promise<T> {
