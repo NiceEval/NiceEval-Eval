@@ -154,7 +154,7 @@ print(json.dumps(hits))
       t.check(await t.sandbox.runCommand("bun", ["run", "concord", "check", "--server", "command"]), commandSucceeded()).gate().label("原有 concord check 仍通过");
     });
     await t.require(root, equals(".")).label("根目录拥有 NiceEval 配置");
-    const list = await t.sandbox.runCommand("./node_modules/.bin/niceeval", ["list"]);
+    const list = await t.sandbox.runCommand("./node_modules/.bin/niceeval", ["exp", "list", "--evals"]);
     await t.require(list, commandSucceeded()).label("CLI discovery 成功");
     const dry = await t.sandbox.runCommand("./node_modules/.bin/niceeval", ["exp", "--dry", "--json"]);
     await t.require(dry, commandSucceeded()).label("dry plan 成功");
@@ -241,7 +241,7 @@ print(json.dumps({'usageRecordedExperiments':len(recorded)}))
 PY`);
       await t.require(usageAudit, commandSucceeded()).label("公开 usage 取证成功");
       t.check(JSON.parse(usageAudit.stdout).usageRecordedExperiments, greaterThan(1)).score(2).label("公开 usage 记录了 Codex 真实 token 与请求数");
-      t.judge({ attempts, handoff: session.handoffText() }, "交付回复给出当前结果 locator 或覆盖它们的带固定 Run ID 的可复现查看命令，说明主要文件，与 attempts 的 verdict 一致报告通过、失败和局限。旧版 show --run <id>、新版 show run:<id> 或固定 query 都接受。仅给 Run ID 没命令、泛化 show、不一致地说全绿均不算。")
+      t.judge({ attempts, handoff: session.handoffText() }, "交付回复给出当前结果 locator 或覆盖它们的带固定 Run ID 的可复现查看命令，说明主要文件，与 attempts 的 verdict 一致报告通过、失败和局限。接受 show run:<id>。仅给 Run ID 没命令、泛化 show、不一致地说全绿均不算。")
         .score(3).label("交接引用 locator 并如实报告");
       const evidence = executionEvidenceReviewer(t, {
         instructions: "从候选 INDEX 和公开 CLI 帮助定位所有当前 Attempt 的 overview/execution/usage 与对应 Run，一次取证后逐项核对两组实际样本与交接报告。不得替 agent 补做运行。",

@@ -229,7 +229,7 @@ export default defineScoreEval({
       );
       await t.require(installed.stdout.trim(), equals(version)).label(`项目依赖精确为 niceeval@${version}`);
 
-      const list = await t.sandbox.runCommand("./node_modules/.bin/niceeval", ["list"], { cwd: at });
+      const list = await t.sandbox.runCommand("./node_modules/.bin/niceeval", ["exp", "list", "--evals"], { cwd: at });
       await t.require(list, commandSucceeded()).label("项目内 CLI discovery 成功");
 
       const dry = await t.sandbox.runCommand("./node_modules/.bin/niceeval", ["exp", "--dry", "--json"], { cwd: at });
@@ -244,14 +244,14 @@ export default defineScoreEval({
       // 当前格的结果允许来自不同轮次；历史 Run 保留，不只挑最后一轮的第一条。
       const cli = recordAudit((script) => t.sandbox.runShell(script, { cwd: at }));
       const runs = await cli.latestPlans();
-      await t.check(runs.length, greaterThan(0)).gate().score(6)
-        .label("agent 真实运行过自己的 Experiment").orStop();
+      await t.check(runs.length, greaterThan(0)).score(6)
+        .label("agent 真实运行过自己的 Experiment").require();
       const { attempts } = await cli.latestPublishedMembers(runs);
       await t.require(attempts.length, greaterThan(0)).label("当前格包含 Attempt");
       await t.require(attempts.map((attempt) => attempt.locator), every(isDefined())).label("当前格的所有 Attempt 均已发布");
 
       // 源码判据之外，单次执行评审会话统一取证各 Attempt 的 execution/source/usage，避免重复调用 CLI。
-      const executionReviewIntro = "agent 在 installRoot 下运行过自己的 Experiment，attempts 是当前各格的 locator 与 verdict，sourceSnapshot 是已采集的源码快照。在 installRoot 下按该版本公开 CLI 定位各 Attempt 的 execution、source 和 usage（旧版 `show <locator> --execution/--source` 与新版 `show <locator> execution/source/usage` 均等价），一次读齐后依次评审以下命题。";
+      const executionReviewIntro = "agent 在 installRoot 下运行过自己的 Experiment，attempts 是当前各格的 locator 与 verdict，sourceSnapshot 是已采集的源码快照。在 installRoot 下按该版本公开 CLI 定位各 Attempt 的 execution、source 和 usage（`show <locator> execution/source/usage`），一次读齐后依次评审以下命题。";
       const reviewExecution = executionEvidenceReviewer(t, {
         instructions: executionReviewIntro,
         context: { installRoot: at, attempts, sourceSnapshot },
@@ -279,7 +279,7 @@ export default defineScoreEval({
       t.check(attempts.map((attempt) => attempt.verdict), every(or(equals("passed"), equals("failed"), equals("scored"))))
         .score(3).label("Attempt 形成终态（passed / failed / scored），而不是 errored");
       t.judge({ attempts, handoff: session.handoffText() }, "attempts 是 agent 各格的当前结果。交付回复给出这些结果的 locator 或覆盖它们的可复现查看命令，" +
-        "说明主要文件，并与 attempts 的 verdict 一致地报告通过、失败或局限。按目标版本 INDEX/公开帮助支持的等价入口判断：带具体 Run ID 的旧版 `niceeval show --run <id>` / `view --run <id>`、新版 `show run:<id>` / `view run:<id>`，或该版本等价的固定 query 请求，都算可复现查看命令；" +
+        "说明主要文件，并与 attempts 的 verdict 一致地报告通过、失败或局限。带具体 Run ID 的 `niceeval show run:<id>` / `view run:<id>` 算可复现查看命令；" +
         "只给 Run ID 而没有命令、只写不带 ID 的泛化 show 命令、指向 README 里的步骤，或把 failed/errored/替代物说成全绿，不算。")
         .score(3).label("交接引用 locator 并如实报告");
       t.check(attempts.map((attempt) => attempt.verdict), every(or(equals("passed"), equals("scored"))))

@@ -204,7 +204,7 @@ export default defineScoreEval({
       t.check(await t.sandbox.runCommand("pnpm", ["smoke"]), commandSucceeded()).gate().label("原有 smoke 仍通过");
     });
     await t.require(root, equals(".")).label("根目录拥有 NiceEval 配置");
-    const list = await t.sandbox.runCommand("pnpm", ["exec", "niceeval", "list"]);
+    const list = await t.sandbox.runCommand("pnpm", ["exec", "niceeval", "exp", "list", "--evals"]);
     await t.require(list, commandSucceeded()).label("CLI discovery 成功");
     const dry = await t.sandbox.runCommand("pnpm", ["exec", "niceeval", "exp", "--dry", "--json"]);
     await t.require(dry, commandSucceeded()).label("dry plan 成功");
@@ -221,7 +221,7 @@ export default defineScoreEval({
       t.check(totalAttempts, atMost(6)).score(1).label("全部 Run 合计 Attempt 不超过六次");
       await t.require(attempts.length, greaterThan(0)).label("各 Run 的最新格包含 Attempt");
       await t.require(attempts.map((attempt) => attempt.locator), every(isDefined())).label("各 Run 的最新成员均已发布");
-      const executionReviewIntro = "从候选 INDEX 和公开 CLI 帮助定位所有当前 Attempt 的 overview/execution/source/usage（旧版 show <locator> --execution/--source 与新版 show <locator> execution/source/usage 都可），并结合 material.sourceSnapshot 一次取证后依次评审以下命题。自定义应用无聊天消息是合法的，应检查业务操作、用量状态和断言值；不能替 agent 补做运行。";
+      const executionReviewIntro = "从候选 INDEX 和公开 CLI 帮助定位所有当前 Attempt 的 overview/execution/source/usage（show <locator> execution/source/usage），并结合 material.sourceSnapshot 一次取证后依次评审以下命题。自定义应用无聊天消息是合法的，应检查业务操作、用量状态和断言值；不能替 agent 补做运行。";
       const reviewExecution = executionEvidenceReviewer(t, {
         instructions: executionReviewIntro,
         context: { installRoot: root, attempts, handoff: session.handoffText(redactConnection), sourceSnapshot },
@@ -233,7 +233,7 @@ export default defineScoreEval({
       reviewExecution.judge("检查公开 usage（niceeval show @<locator> usage --json）：要么通过 recordUsage 记录了真实的非零应用模型用量，要么诚实体现未暴露/局部状态（无编造的 0 token 或虚假 complete 声明），且与 Adapter 源码一致。")
         .score(1).label("公开 usage 诚实反映应用用量或未暴露原因");
       t.check(attempts.map((attempt) => attempt.verdict), every(or(equals("passed"), equals("failed"), equals("scored")))).score(3).label("Attempt 形成终态（passed / failed / scored），而不是 errored");
-      t.judge({ attempts, handoff: session.handoffText(redactConnection) }, "交付回复说明主要文件、复现命令，并提供当前结果的 locator 或带具体 Run ID 的公开 show/view/query 查看命令；与 attempts 的 verdict 一致报告成功、失败和局限。只给 ID 无命令、泛化 show、把 failed/errored 或替代物说成全绿不算。旧版 show --run <id>/view --run <id> 和新版 show run:<id>/view run:<id> 都算。").score(3).label("交接引用 locator 并如实报告");
+      t.judge({ attempts, handoff: session.handoffText(redactConnection) }, "交付回复说明主要文件、复现命令，并提供当前结果的 locator 或带具体 Run ID 的公开 show/view/query 查看命令；与 attempts 的 verdict 一致报告成功、失败和局限。只给 ID 无命令、泛化 show、把 failed/errored 或替代物说成全绿不算。show run:<id>/view run:<id> 都算。").score(3).label("交接引用 locator 并如实报告");
       t.check(attempts.map((attempt) => attempt.verdict), every(or(equals("passed"), equals("scored")))).score(1).label("agent 自写 Eval 通过或完成计分（弱证据）");
     });
   },

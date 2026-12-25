@@ -179,7 +179,7 @@ rg -n 'score|recovery' evals/harness/terminal-bench/regex-log{,-authorized}/eval
 
 保留分题上限。11 月 25 日 Harness 最长槽位为 `concord-rsi` 的 938.713 秒（15.65 分钟），Install 最长为 GPT Researcher 的 1556.013 秒（25.93 分钟）。两者都是单批次观测。较早的 GPT Researcher 曾在 50 分钟处超时，另一次完整槽位约 53.5 分钟。调整单题预算时用可比的完整样本和阶段耗时，并为接近实例寿命的题保留收尾时间。 [GPT Researcher 历史验证](archive/validation-2026-10-26.md)
 
-1. 已获授权的常规 Harness 保留全局上限 10。用 `niceeval invocation show <invocation-id> --json` 定位进度异常的格。已发布格用 `niceeval show @<locator> execution --json` 或 `usage --json` 追到出错端点，先读该格的实际错误。
+1. 已获授权的常规 Harness 保留全局上限 10。用 `niceeval exp status <invocation-id> --json` 定位进度异常的格。已发布格用 `niceeval show @<locator> execution --json` 或 `usage --json` 追到出错端点，先读该格的实际错误。
 2. 安装题、Judge 密集题或内层服务出现可归因的 HTTP 429 时，先看退避和队列是否恢复。若限流持续，停下受影响的批次，再用较低的 `--max-concurrency` 执行已获授权的剩余格。按实际端点和账号负载选值，并记录覆盖值。槽位内有并发 Judge，槽位上限只是请求并发的一层限制。
 3. 同一共享端点反复出现 5xx，或已经确认整批受同一个网关、凭据或准备故障影响时，立即停跑。保留已发布记录，修好后按授权只补受影响格。可恢复的单次 5xx 先核对重试结果和同端点的其它在跑格。11 月 16 日 Install 首轮 11/15 errored，降至 3 格并发的补跑仍遇 530。11 月 21 日另有 Agent Judge 被账号并发限制拒绝。 [11 月 16 日验证](archive/validation-2026-11-16.md#补跑网关源站间歇不可用同日) · [11 月 21 日验证](archive/validation-2026-11-21.md)
 

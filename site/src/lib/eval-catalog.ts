@@ -105,8 +105,8 @@ export const EVAL_CATALOG: Record<string, EvalCatalogEntry> = {
     domain: "authoring",
     title: { en: "layered-sandbox-hidden-tests", zh: "layered-sandbox-hidden-tests" },
     description: {
-      en: "Author a layered sandbox coding eval with tracked hidden tests (loadText), validated via niceeval debug, oracle/leak/tamper probes, fingerprint invalidation, and sentinel checks.",
-      zh: "去明牌接入分层沙箱任务包与受追踪隐藏测试，经 niceeval debug、三探针（oracle/leak/tamper）、指纹失效与哨兵验收。",
+      en: "Author a layered sandbox coding eval with tracked hidden tests (loadText), validated via niceeval exp --dry=steps, oracle/leak/tamper probes, fingerprint invalidation, and sentinel checks.",
+      zh: "去明牌接入分层沙箱任务包与受追踪隐藏测试，经 niceeval exp --dry=steps、三探针（oracle/leak/tamper）、指纹失效与哨兵验收。",
     },
   },
   "harness/authoring/bugfix-guardrail-loop": {

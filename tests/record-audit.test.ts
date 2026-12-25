@@ -15,7 +15,6 @@ test("显式翻页查历史，最新计划不补题，引用不重复占用预�
   const previous = [published("old", "A", "executed"), published("kept", "B", "executed")];
   const current = [published("kept", "B", "accepted"), published("new", "C", "executed")];
   const cli = recordAudit(async (cmd) => {
-    if (cmd.endsWith("show --help")) return result("--include-history");
     if (cmd.includes("run:r1")) return success({ run: { plannedAttempts: previous } });
     if (cmd.includes("run:r2")) return success({ run: { plannedAttempts: current } });
     assert.match(cmd, /--include-history/);
@@ -34,10 +33,8 @@ test("显式翻页查历史，最新计划不补题，引用不重复占用预�
   assert.deepEqual(await cli.publicationActionsSince(["r1"]), ["accepted", "executed"]);
 });
 
-test("旧版 CLI 读取原有完整列表，未完成计划不能用早先成功覆盖", async () => {
+test("未完成计划不能用早先成功覆盖", async () => {
   const cli = recordAudit(async (cmd) => {
-    if (cmd.endsWith("show --help")) return result("niceeval show runs");
-    assert.doesNotMatch(cmd, /--include-history/);
     if (cmd.includes("run:earlier")) return success({ run: { plannedAttempts: [published("x", "A", "executed")] } });
     if (cmd.includes("run:latest")) return success({ run: { plannedAttempts: [{ evalId: "x", attemptOrdinal: 1, plannedAttemptId: "p" }] } });
     return success({ runs: [header("earlier", 1), header("latest", 2)] });
@@ -55,7 +52,7 @@ test("旧版 CLI 读取原有完整列表，未完成计划不能用早先成功
 test("缺页、重复页与缺失 ID 都不能证明复用或重跑", async () => {
   const single = [header("a", 1)];
   for (const extra of [{ selection: { truncated: true } }, { continuation: "loop" }]) {
-    const cli = recordAudit(async (cmd) => cmd.endsWith("--help") ? result("--include-history") : success({ runs: single, ...extra }));
+    const cli = recordAudit(async () => success({ runs: single, ...extra }));
     await assert.rejects(cli.history(), /不完整|重复/);
   }
   assert.equal(compareAttempt(undefined, undefined), "missing");

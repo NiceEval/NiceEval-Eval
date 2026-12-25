@@ -7,4 +7,6 @@ allowBuilds:
   protobufjs: true
   ssh2: true
 minimumReleaseAgeExclude:
+  - niceeval@0.24.2
+  # 站点读取已发布的旧格式成绩库，须用写出它的版本；用 0.24 重新发布成绩时一起升级。
   - niceeval@0.23.1-canary.186

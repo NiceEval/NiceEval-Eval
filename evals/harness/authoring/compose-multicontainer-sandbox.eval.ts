@@ -50,8 +50,8 @@ export default defineScoreEval({
     t.check(await cli.cells("oracle"), equals(expectPassed))
       .score(3).label("Agent 自己完成了 oracle（passed）验收");
 
-    const debugRes = await t.sandbox.runCommand("pnpm", ["exec", "niceeval", "debug", "oracle", "compose/kv-sync"]);
-    t.check(debugRes, commandSucceeded()).score(2).label("niceeval debug 多容器生命周期计划合法");
+    const debugRes = await t.sandbox.runCommand("pnpm", ["exec", "niceeval", "exp", "oracle", "compose/kv-sync", "--dry=steps"]);
+    t.check(debugRes, commandSucceeded()).score(2).label("exp --dry=steps 多容器生命周期计划合法");
 
     // 静态验证确实使用了 dockerComposeSandbox + workspaceService: "client"（支持直接在 Eval 内联或从独立模块导入）
     const workspaceSourcesRes = await t.sandbox.runShell(

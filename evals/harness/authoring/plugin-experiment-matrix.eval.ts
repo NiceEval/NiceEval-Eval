@@ -51,7 +51,7 @@ export default defineScoreEval({
     t.check(enhCells, and(hasLength(3), nonEmpty(), every(jsonMatch({ verdict: "passed" }))))
       .gate().score(4).label("enhanced 在挂载插件后 3/3 全部 passed");
 
-    // 检查 Plugin 已正式注册到 enhanced 实验元数据中（niceeval debug 或 show exp:enhanced --json）
+    // 检查 Plugin 已正式注册到 enhanced 实验元数据中（niceeval exp --dry=steps 或 show exp:enhanced --json）
     const dryReuse = await t.sandbox.runShell("./node_modules/.bin/niceeval exp enhanced --dry --json");
     let reuseTotal = -1;
     let reuseCount = -1;

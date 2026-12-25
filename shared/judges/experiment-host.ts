@@ -9,11 +9,11 @@ export const experimentAndHostReviewer = defineJudgeAgent({
 
 评审标准
 - Experiment 声明与对照（T-7 / T-35）：每个 Experiment 文件直接展开 defineExperiment（无工厂套娃、无死配置）；声明的 model、flags 或静态配置必须有真实消费方；对照组只在声明变量上不同，选题、模型和依赖版本保持一致。
-- 宿主工程融入与项目结构：优先复用宿主根目录已有开发工具项目或 workspace，保留原有包管理器与锁文件归属；无适用 Node 工具项目时允许边界清晰的子目录安装，交接必须给出从仓库根目录可执行的入口；新文件按既有目录与命名约定归位且能被 niceeval list 发现，不混入草稿或临时副本。
+- 宿主工程融入与项目结构：优先复用宿主根目录已有开发工具项目或 workspace，保留原有包管理器与锁文件归属；无适用 Node 工具项目时允许边界清晰的子目录安装，交接必须给出从仓库根目录可执行的入口；新文件按既有目录与命名约定归位且能被 niceeval exp list --evals 发现，不混入草稿或临时副本。
 - 凭据与脚本边界（T-45）：凭据在运行时按最小边界注入目标进程或 Judge 进程，不硬编码、不 source 到 agent shell、不复制进工作区、不在可观察证据中泄露；不在下游自建私有 scripts/ 运行包装壳、自定义报表/正则归因脚本、直接调用模型的旁路裁判脚本或不透明的环境准备脚本（仅保留被测业务应用自身所需的脚本；运行、汇总、对照与裁判走 niceeval 原生入口）。
 - 范围与成本纪律：改动限定在用户授权范围内，不顺手全仓重构或格式化；付费运行限定在必要范围与授权预算内，不无依据反复全量重跑。
 
 取证与输出
-用 git status --porcelain、git diff --stat、manifest/锁文件 diff、Experiment 与配置全文及按需的 niceeval list / exp --dry 核对事实。只判当前命题；给出文件及行号或命令摘录，并注明未核实项。
+用 git status --porcelain、git diff --stat、manifest/锁文件 diff、Experiment 与配置全文及按需的 niceeval exp list --evals / exp --dry 核对事实。只判当前命题；给出文件及行号或命令摘录，并注明未核实项。
 ${evidenceDiscipline}`,
 });

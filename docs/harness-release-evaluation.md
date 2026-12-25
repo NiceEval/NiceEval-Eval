@@ -17,7 +17,7 @@ LLM-X 安装题的预算包含尚未发布的非引用计划位置。缺少原�
 
 ## 固定比较对象
 
-产品版本回归：旧发布包（`versions/`）与最新 canary（`canary/`）都用同一份 Harness v4 题库、Judge/模型/推理设置、镜像和外层构建。
+只评估最新已发布版本，不再运行历史固定版本。比较两次发版时，两个 Run 使用同一份 Harness v4 题库、Judge/模型/推理设置、镜像和外层构建。
 它回答完整产品使用表现是否改善，不能归因到单独的 INDEX 或 INIT。安装题可用 `NICEEVAL_INIT_DOC_URL` 覆盖 `INIT.md`。不要把完整版本对比叫作文档因果实验。
 
 每个批次记录 NiceEval-Eval commit、外层 NiceEval 构建/包摘要、候选精确版本与包摘要、
@@ -48,12 +48,11 @@ pnpm --silent run dry:install   # 输出为 JSON 计划
 
 ### 正式发版矩阵
 
-默认用 Codex 6.3 比较历史固定版本（`versions/v0.21.0`、`versions/v0.23.0`）与最新 canary（`harness/canary/codex`、`install/canary/codex`）；里程碑再按需点名跑 `canary/amp-neon` / `canary/amp-opus` / `canary/amp-opus-5.6`。两族使用相同候选，每题设 1 个 Attempt（高波动核心题发现可疑差异时，可对单题显式传 `--attempts 2` 复验）。
+默认用 Codex 6.3 运行最新版本（`harness/canary/codex`、`install/canary/codex`）；里程碑再按需点名跑 `canary/amp-neon` / `canary/amp-opus` / `canary/amp-opus-5.6`。两族使用相同候选，每题设 1 个 Attempt（高波动核心题发现可疑差异时，可对单题显式传 `--attempts 2` 复验）。
 
 ```sh
 pnpm --silent run ne exp \
-  --experiment harness/versions/v0.23.0 --experiment harness/canary/codex \
-  --experiment install/versions/v0.23.0 --experiment install/canary/codex \
+  --experiment harness/canary/codex --experiment install/canary/codex \
   harness/ install/ --no-pause --dry --json
 ```
 
@@ -65,7 +64,7 @@ pnpm --silent run ne exp \
 2. 确认精确候选、运行范围与成本授权。先跑 `pnpm run typecheck` 和对应范围的 `--dry --json`，检查计划格数和沿用数量。
 3. 在同一 Invocation 内选择多个候选，共用全局并发上限 10，使用独立 Sandbox；关闭首过即停。要求新增独立样本时用
    `--rerun all`，不得沿用旧 Attempt 充数。保留完整 created Run IDs。
-4. 运行中定期用 `pnpm --silent run ne invocation show <id> --json` 对照阶段与实例，并只读进入 Sandbox 看进程、工作区与准备结果。
+4. 运行中定期用 `pnpm --silent run ne exp status <id> --json` 对照阶段与实例，并只读进入 Sandbox 看进程、工作区与准备结果。
    不在被测环境写文件、杀进程或改配置。发现会让结果作废的基础设施缺陷时及时停止，保留已完成结果。
 5. 对明确 Run 用 `pnpm run ne view run:<baseline-run-id> run:<candidate-run-id>` 并排审阅，
    脚本化比较用 `pnpm --silent run ne compare run:<baseline-run-id> -- run:<candidate-run-id> --json`。

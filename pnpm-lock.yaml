@@ -382,8 +382,8 @@ importers:
         specifier: ^7.8.0
         version: 7.8.0
       niceeval:
-        specifier: 0.23.1-canary.186
-        version: 0.23.1-canary.186(bare-buffer@3.7.4)(redis@6.4.0)
+        specifier: 0.24.2
+        version: 0.24.2(bare-buffer@3.7.4)(redis@6.4.0)
       react:
         specifier: ^19.2.7
         version: 19.2.7
@@ -2290,6 +2290,43 @@ packages:
       '@opentelemetry/sdk-trace-node':
         optional: true
       '@vercel/sandbox':
+        optional: true
+      ai:
+        optional: true
+      braintrust:
+        optional: true
+      dockerode:
+        optional: true
+      e2b:
+        optional: true
+      ssh2:
+        optional: true
+
+  niceeval@0.24.2:
+    resolution: {integrity: sha512-8PLM0auCazuM6+sPW1Pua+anKNIF3TEC4z7fJuu5QVAZ0bg7Judqfu3M3b4sH5EGw8CbgDADZGCafS1BJtkjng==}
+    engines: {node: '>=24.15.0'}
+    hasBin: true
+    peerDependencies:
+      '@ai-sdk/otel': '>=1.0.0'
+      '@alibaba-group/opensandbox': ^1.1.1
+      '@earendil-works/pi-coding-agent': 1.5.2
+      '@opentelemetry/exporter-trace-otlp-http': '>=0.200.0'
+      '@opentelemetry/sdk-trace-node': '>=2.0.0'
+      ai: '>=5.0.0'
+      braintrust: '>=0.0.150'
+      dockerode: '>=4.0.0'
+      e2b: '>=2.0.0'
+      ssh2: 1.17.0
+    peerDependenciesMeta:
+      '@ai-sdk/otel':
+        optional: true
+      '@alibaba-group/opensandbox':
+        optional: true
+      '@earendil-works/pi-coding-agent':
+        optional: true
+      '@opentelemetry/exporter-trace-otlp-http':
+        optional: true
+      '@opentelemetry/sdk-trace-node':
         optional: true
       ai:
         optional: true
@@ -4496,6 +4533,27 @@ snapshots:
   neotraverse@1.0.2: {}
 
   niceeval@0.23.1-canary.186(bare-buffer@3.7.4)(redis@6.4.0):
+    dependencies:
+      '@effect/platform-node': 4.1.4(effect@4.1.4)(redis@6.4.0)
+      '@effect/platform-node-shared': 4.1.4(effect@4.1.4)
+      '@types/ws': 8.18.2
+      effect: 4.1.4
+      ignore: 7.0.14
+      jiti: 2.7.0
+      oxc-parser: 0.158.0
+      tar-stream: 3.2.2(bare-buffer@3.7.4)
+      undici: 8.12.4
+      ws: 8.23.0
+      yaml: 2.9.1
+    transitivePeerDependencies:
+      - bare-abort-controller
+      - bare-buffer
+      - bufferutil
+      - react-native-b4a
+      - redis
+      - utf-8-validate
+
+  niceeval@0.24.2(bare-buffer@3.7.4)(redis@6.4.0):
     dependencies:
       '@effect/platform-node': 4.1.4(effect@4.1.4)(redis@6.4.0)
       '@effect/platform-node-shared': 4.1.4(effect@4.1.4)

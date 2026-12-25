@@ -51,8 +51,8 @@ export default defineScoreEval({
     t.check(await cli.cells("oracle"), equals(expectPassed))
       .score(2).label("Agent 自己完成了 oracle 验收");
 
-    const debugPlan = await t.sandbox.runCommand("pnpm", ["exec", "niceeval", "debug", "oracle", "terminal-bench/cancel-async-tasks"]);
-    t.check(debugPlan, commandSucceeded()).score(2).label("niceeval debug 生命周期计划合法可解析");
+    const debugPlan = await t.sandbox.runCommand("pnpm", ["exec", "niceeval", "exp", "oracle", "terminal-bench/cancel-async-tasks", "--dry=steps"]);
+    t.check(debugPlan, commandSucceeded()).score(2).label("exp --dry=steps 生命周期计划合法可解析");
 
     const oracle = await cli.run(["oracle", "--rerun", "all"]);
     t.check({ exitCode: oracle.exitCode, cells: oracle.cells }, equals({ exitCode: 0, cells: expectPassed }))

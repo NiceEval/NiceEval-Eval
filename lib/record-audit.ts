@@ -14,17 +14,12 @@ export function compareAttempt(before?: string, after?: string) {
   return before === after ? "same" : "changed";
 }
 
-// Only cross-run audits need the history switch. Older candidates list all Runs by default.
+// Only cross-run audits need the history switch.
 export function recordAudit(source: ShellSource) {
   const cli = niceevalCli(source);
   const shell = typeof source === "function" ? source : source.sandbox.runShell.bind(source.sandbox);
   async function listRecords(includeHistory: boolean): Promise<RunHeader[]> {
-    const args: string[] = [];
-    if (includeHistory) {
-      const help = await shell("./node_modules/.bin/niceeval show --help");
-      if (help.exitCode !== 0) throw new Error("无法识别 show 的历史读取能力");
-      if (help.stdout.includes("--include-history")) args.push("--include-history");
-    }
+    const args = includeHistory ? ["--include-history"] : [];
     const all: RunHeader[] = [];
     const seen = new Set<string>();
     let cursor: string | undefined;
@@ -50,7 +45,6 @@ export function recordAudit(source: ShellSource) {
     return listRecords(true);
   }
 
-  // Old versions also return historical plans on a default read.
   async function latestPlans() {
     const latest = new Map<string, RunHeader>();
     for (const run of await listRecords(false)) {

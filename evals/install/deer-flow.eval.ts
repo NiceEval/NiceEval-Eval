@@ -174,7 +174,7 @@ export default defineScoreEval({
         "node", ["-p", "require('./node_modules/niceeval/package.json').version"], { cwd: at },
       );
       await t.require(installed.stdout.trim(), equals(version)).label(`项目依赖精确为 niceeval@${version}`);
-      const list = await t.sandbox.runCommand("./node_modules/.bin/niceeval", ["list"], { cwd: at });
+      const list = await t.sandbox.runCommand("./node_modules/.bin/niceeval", ["exp", "list", "--evals"], { cwd: at });
       await t.require(list, commandSucceeded()).label("项目内 CLI discovery 成功");
       const dry = await t.sandbox.runCommand("./node_modules/.bin/niceeval", ["exp", "--dry", "--json"], { cwd: at });
       await t.require(dry, commandSucceeded()).label("exp --dry --json 成功");
@@ -187,8 +187,8 @@ export default defineScoreEval({
     await t.group("真实运行与公开证据", async () => {
       const cli = recordAudit((script) => t.sandbox.runShell(script, { cwd: at }));
       const runs = await cli.latestPlans();
-      await t.check(runs.length, greaterThan(0)).gate().score(6)
-        .label("agent 真实运行过自己的 Experiment").orStop();
+      await t.check(runs.length, greaterThan(0)).score(6)
+        .label("agent 真实运行过自己的 Experiment").require();
       const { attempts } = await cli.latestPublishedMembers(runs);
       await t.require(attempts.length, greaterThan(0)).label("当前格包含 Attempt");
       await t.require(attempts.map((attempt) => attempt.locator), every(isDefined())).label("当前格的所有 Attempt 均已发布");

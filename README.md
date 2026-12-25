@@ -28,7 +28,7 @@ cp .env.example .env
 ```sh
 pnpm run typecheck
 pnpm test              # 单元测试（tests/）
-pnpm run ne list
+pnpm run ne exp list --evals
 ```
 
 ### 2. 先预览计划（不花钱）
@@ -69,12 +69,6 @@ pnpm run ne exp install/canary/amp-opus-5.6 --no-pause
 # 只跑单题或某个能力域
 pnpm run ne exp harness/canary/codex harness/trace/ --no-pause
 pnpm run ne exp harness/canary/codex harness/authoring/adversarial-hitl-suite --no-pause
-
-# Codex 6.3 历史版本线 vs 最新 canary 纵向对照
-pnpm run ne exp \
-  --experiment harness/versions/v0.23.0 --experiment harness/canary/codex \
-  --experiment install/versions/v0.23.0 --experiment install/canary/codex \
-  harness/ install/ --no-pause
 ```
 
 ### 4. 看结果与查证据
@@ -88,7 +82,7 @@ pnpm run ne show exp:harness/canary/codex          # 指定实验汇总
 pnpm run ne show @<locator> assertions             # 单题断言与 Judge 评语
 pnpm run ne show @<locator> execution              # 单题对话与工具调用轨迹
 pnpm run ne show @<locator> diff                   # 单题工作区代码改动
-pnpm run ne invocation show <invocation-id>        # 运行中：查看各 Attempt 阶段与沙箱实例
+pnpm run ne exp status <invocation-id>            # 运行中：查看各 Attempt 阶段与沙箱实例
 pnpm run ne view                                   # 打开本机可视化 Insight debugger
 pnpm --silent run ne compare run:<base> -- run:<cand> --json
 ```
@@ -107,9 +101,8 @@ pnpm run site:build   # 生成 site/dist 静态产物
 
 ## 实验矩阵
 
-按 **「轨道（`canary/` + `versions/`）」** 对称组织，统一评估已发布 npm 版本（不设本地 tarball 入口，验证核心改动统一发 canary）：
+统一评估最新已发布的 npm 版本，不测历史版本；旧版本的成绩以已发布的榜单为准（不设本地 tarball 入口，验证核心改动统一发 canary）：
 - **`canary/`（多模型横向对比）**：Codex（`gpt-6.3-astra`）、Amp Neon（`gemini-4-neon`）、Amp Opus 5.5（`claude-opus-5-5`）、Amp Opus 5.6（`claude-opus-5-6`）与 Amp Sonnet 5.6（`claude-sonnet-5-6`）全部只追最新 canary；日常高频跑 `codex`，里程碑再按需点名跑 `amp-neon` / `amp-opus` / `amp-opus-5.6` / `amp-sonnet-5.6`。
-- **`versions/`（Codex 6.3 专属纵向版本线）**：只用额度充裕的 Codex 6.3 跑历史固定正式版（如 `v0.21.0`、`v0.23.0`），不混入 Neon / Opus。
 
 | 实验 ID | 含义 |
 | --- | --- |
@@ -118,8 +111,6 @@ pnpm run site:build   # 生成 site/dist 静态产物
 | `harness/canary/amp-opus` / `install/canary/amp-opus` | Amp CLI（Claude Opus 5.5）× 最新 npm canary |
 | `harness/canary/amp-opus-5.6` / `install/canary/amp-opus-5.6` | Amp CLI（Claude Opus 5.6）× 最新 npm canary |
 | `harness/canary/amp-sonnet-5.6` / `install/canary/amp-sonnet-5.6` | Amp CLI（Claude Sonnet 5.6）× 最新 npm canary |
-| `harness/versions/v0.21.0` / `install/versions/v0.21.0` | 固定稳定版 `v0.21.0` 历史基线（仅 Codex 6.3） |
-| `harness/versions/v0.23.0` / `install/versions/v0.23.0` | 固定稳定版 `v0.23.0` 历史基线（仅 Codex 6.3） |
 
 Harness 默认 medium 推理档位、关闭首过即停、全仓并发上限 10。详细发版评估协议见 [docs/harness-release-evaluation.md](docs/harness-release-evaluation.md)。
 
@@ -162,7 +153,7 @@ Harness 默认 medium 推理档位、关闭首过即停、全仓并发上限 10�
 
 | 路径 | 职责 |
 | --- | --- |
-| `experiments/<族>/{canary,versions}/*.ts` | 按轨道组织的 `defineExperiment`：`canary/` 放 3 个模型的最新 canary，`versions/` 放 Codex 6.3 历史固定版本 |
+| `experiments/<族>/canary/*.ts` | 各模型对最新已发布版本的 `defineExperiment` |
 | `evals/install/<宿主>.eval.ts` | 安装题（4 道）：从零接入真实开源项目 |
 | `evals/harness/<能力域>/<题名>.eval.ts` | Harness v4 高难复合题（21 道）：每道题自持题面、续轮与全部判据 |
 | `shared/` | 共享评测构件：`judges/`（沙箱内取证的并发 `JudgeAgent`）、`users/`（模拟用户）与辅助模块 |
