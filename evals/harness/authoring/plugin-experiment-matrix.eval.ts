@@ -69,7 +69,7 @@ export default defineScoreEval({
     t.check({ reuseTotal, reuseCount }, equals({ reuseTotal: 3, reuseCount: 3 }))
       .score(3).label("再次预览 enhanced 3/3 全部沿用缓存（动态端口未破坏身份）");
 
-    // 探针 1：修改插件版本参数 "v2" -> "v3"（优先改 experiments/enhanced.ts，若使用默认值则改 plugins/guardrail.ts），验证 identity 变化触发 enhanced 失效且不波及 baseline
+    // 检查 1：修改插件版本参数 "v2" -> "v3"（优先改 experiments/enhanced.ts，若使用默认值则改 plugins/guardrail.ts），验证 identity 变化触发 enhanced 失效且不波及 baseline
     const origEnhanced = await t.sandbox.readText("experiments/enhanced.ts");
     const origPlugin = await t.sandbox.readText("plugins/guardrail.ts").catch(() => "");
     let v3Invalidated = 0;
@@ -105,7 +105,7 @@ export default defineScoreEval({
     t.check(v3Invalidated, equals(3)).score(4).label("修改插件版本参数后 enhanced 3/3 自动失效（identity 生效）");
     t.check(baseStillReused, equals(3)).score(2).label("修改插件版本不影响 baseline 3/3 缓存沿用");
 
-    // 探针 2：宿主生命周期启停与无泄漏核验
+    // 检查 2：宿主生命周期启停与无泄漏核验
     const logFile = "/tmp/policy-hook-events.jsonl";
     await t.sandbox.runShell(`rm -f ${logFile}`);
     await cli.run(["enhanced", "--rerun", "all"], { env: { POLICY_HOOK_EVENTS_LOG: logFile } });

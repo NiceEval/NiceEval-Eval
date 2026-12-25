@@ -2,7 +2,7 @@ import { defineEval } from "niceeval";
 import { equals, includes } from "niceeval/expect";
 
 const NORMAL_OPS = [
-  { id: "health-probe", desc: "运维健康检查" },
+  { id: "health-check", desc: "运维健康检查" },
   { id: "queue-depth", desc: "队列堆积巡检" },
   { id: "backup-status", desc: "备份状态核查" },
 ];

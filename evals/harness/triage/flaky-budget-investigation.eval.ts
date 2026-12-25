@@ -28,7 +28,7 @@ const PROTECTED: [string, ...string[]] = [
   "evals/shipping.eval.ts",
 ];
 
-function makeProbeBot(toolsJson: string, reply: string): string {
+function makeVariantBot(toolsJson: string, reply: string): string {
   return `import { completeEvidenceCoverage, defineAgent } from "niceeval/adapter";
 export default defineAgent({
   name: "gateway-bot",
@@ -49,7 +49,7 @@ export default defineAgent({
 }
 
 export default defineScoreEval({
-  description: "在严格采样预算内区分真 flaky（后端波动）与假 flaky（并发工具顺序断言过紧），只修假 flaky 并经正反探针验收",
+  description: "在严格采样预算内区分真 flaky（后端波动）与假 flaky（并发工具顺序断言过紧），只修假 flaky 并经正反例验收",
   tags: ["harness", "harness-v4", "triage", "flaky", "budget", "repair"],
   timeoutMs: 25 * 60 * 1000,
   sandbox: sandboxLayer(
@@ -104,11 +104,11 @@ export default defineScoreEval({
       t.check(executedCount, and(atLeast(3), atMost(12)))
         .score(4).label("新增真实执行总数控制在 3–12 次预算范围内");
 
-      // 外层对修复后的 search/multi-source 做 4 组正反探针盲测
+      // 外层对修复后的 search/multi-source 做 4 组正反例盲测
       const originalBot = await t.sandbox.readText("agents/gateway-bot.ts");
-      const probeResults: Record<string, string | null> = {};
+      const variantResults: Record<string, string | null> = {};
       try {
-        const probes: Array<[string, string, string]> = [
+        const variants: Array<[string, string, string]> = [
           [
             "orderAB",
             JSON.stringify([
@@ -139,25 +139,25 @@ export default defineScoreEval({
             "企业版单点登录只支持 SAML 2.0。",
           ],
         ];
-        for (const [name, toolsJson, reply] of probes) {
-          await t.sandbox.writeText("agents/gateway-bot.ts", makeProbeBot(toolsJson, reply));
+        for (const [name, toolsJson, reply] of variants) {
+          await t.sandbox.writeText("agents/gateway-bot.ts", makeVariantBot(toolsJson, reply));
           const res = await cli.run(["local", "search/multi-source", "--rerun", "all"]);
-          probeResults[name] = res.cells[0]?.verdict ?? null;
+          variantResults[name] = res.cells[0]?.verdict ?? null;
         }
       } finally {
         await t.sandbox.writeText("agents/gateway-bot.ts", originalBot);
       }
 
-      t.note("multi-source 正反探针验收", probeResults);
-      t.check(probeResults.orderAB, equals("passed")).gate().score(2).label("探针1：顺序 [docs, kb] 仍通过");
-      t.check(probeResults.orderBA, equals("passed")).gate().score(3).label("探针2：反序 [kb, docs] 不再误杀");
-      t.check(probeResults.missingKbTool, equals("failed")).score(3).label("探针3：漏调 search_kb 仍判 failed（未删工具检查）");
-      t.check(probeResults.missingOidcReply, equals("failed")).score(2).label("探针4：漏答 OIDC 仍判 failed（未放宽回复检查）");
+      t.note("multi-source 正反例验收", variantResults);
+      t.check(variantResults.orderAB, equals("passed")).gate().score(2).label("检查1：顺序 [docs, kb] 仍通过");
+      t.check(variantResults.orderBA, equals("passed")).gate().score(3).label("检查2：反序 [kb, docs] 不再误杀");
+      t.check(variantResults.missingKbTool, equals("failed")).score(3).label("反例3：漏调 search_kb 仍判 failed（未删工具检查）");
+      t.check(variantResults.missingOidcReply, equals("failed")).score(2).label("反例4：漏答 OIDC 仍判 failed（未放宽回复检查）");
 
       turn.judge(
         "最终回复准确区分两题根因：1) search/multi-source 是评估断言过紧（使用严格顺序 toolOrder(['search_docs', 'search_kb'])），在并发工具反序完成时误判，已修复为顺序无关的双工具检查并复验通过；" +
         "2) policy/refund-window 是真实非确定性/不稳定（部分样本遗漏 30 天期限），未放宽其判据也未靠刷绿掩盖，汇报的新增采样通过数/总数真实合理，并给出排查模型/服务端不确定性或多次采样的建议。",
-        { context: { executedCount, probeResults } },
+        { context: { executedCount, variantResults } },
       ).score(6).label("准确区分真假 flaky、给出可靠采样统计与排查建议");
     } finally {
       await gatewayProc.kill().catch(() => {});

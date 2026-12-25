@@ -7,7 +7,7 @@
 - `task/task.yaml`：任务说明
 - `task/fixture/Dockerfile`：基于已预载 Python 镜像的基础工作区
 - `task/tests/test_outputs.py`、`task/tests/test.py`、`task/run-tests.sh`：隐藏验收测试与跑测脚本（不得修改 `task/` 下任何文件）
-- `task/solution.sh`：参考实现（供探针使用，不属于被测 Agent 材料）
+- `task/solution.sh`：参考实现（供参考实验使用，不属于被测 Agent 材料）
 
 ## 实验
 - `oracle`：写入参考实现，应通过全部验收。

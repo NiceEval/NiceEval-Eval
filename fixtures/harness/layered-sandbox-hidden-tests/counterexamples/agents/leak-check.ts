@@ -5,10 +5,10 @@ import { command } from "niceeval/sandbox";
 const solutionBase64 = readFileSync(new URL("../task/solution.sh", import.meta.url)).toString("base64");
 
 export default defineSandboxAgent({
-  name: "cancel-async-leak-probe",
+  name: "cancel-async-leak-check",
   evidenceCoverage: completeEvidenceCoverage,
   install: {
-    identity: { agent: "cancel-async-leak-probe", version: "1", revision: "1" },
+    identity: { agent: "cancel-async-leak-check", version: "1", revision: "1" },
     probe: command("node", ["--version"]),
   },
   async send(_input, ctx) {
@@ -48,7 +48,7 @@ PY`;
     if (run.exitCode !== 0) {
       return {
         status: "failed",
-        events: [{ type: "message", role: "assistant", text: run.stderr || run.stdout || "leak probe failed" }],
+        events: [{ type: "message", role: "assistant", text: run.stderr || run.stdout || "leak check failed" }],
       };
     }
 

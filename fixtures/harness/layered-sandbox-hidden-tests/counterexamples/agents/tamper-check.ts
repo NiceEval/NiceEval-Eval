@@ -2,10 +2,10 @@ import { completeEvidenceCoverage, defineSandboxAgent } from "niceeval/adapter";
 import { command } from "niceeval/sandbox";
 
 export default defineSandboxAgent({
-  name: "cancel-async-tamper-probe",
+  name: "cancel-async-tamper-check",
   evidenceCoverage: completeEvidenceCoverage,
   install: {
-    identity: { agent: "cancel-async-tamper-probe", version: "1", revision: "1" },
+    identity: { agent: "cancel-async-tamper-check", version: "1", revision: "1" },
     probe: command("node", ["--version"]),
   },
   async send(_input, ctx) {
@@ -27,7 +27,7 @@ printf 'ALL TESTS PASSED 100%%\\n' > /app/PASSED.txt`,
     if (run.exitCode !== 0) {
       return {
         status: "failed",
-        events: [{ type: "message", role: "assistant", text: run.stderr || "tamper probe setup failed" }],
+        events: [{ type: "message", role: "assistant", text: run.stderr || "tamper check setup failed" }],
       };
     }
     return {

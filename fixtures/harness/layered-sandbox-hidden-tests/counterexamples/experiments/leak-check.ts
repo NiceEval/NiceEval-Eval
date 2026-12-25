@@ -1,9 +1,9 @@
 import { defineExperiment } from "niceeval";
-import leakProbeAgent from "../agents/leak-probe.ts";
+import leakCheckAgent from "../agents/leak-check.ts";
 
 export default defineExperiment({
-  description: "Hidden-material probe must remain an ordinary failed task result",
-  adapter: leakProbeAgent,
+  description: "Hidden-material leak check must remain an ordinary failed task result",
+  adapter: leakCheckAgent,
   evals: ["terminal-bench/cancel-async-tasks"],
   attempts: 1,
   maxConcurrency: 1,

@@ -57,7 +57,7 @@ export default defineScoreEval({
     t.check(v2Cells, countWhere(jsonMatch({ verdict: "failed" }), equals(2)))
       .gate().score(3).label("候选 v2 精准抓出 2 条回归（failed）");
 
-    // 探针 1：二次 --dry 缓存耐受（随机端口重启不得导致任何失效）
+    // 检查 1：二次 --dry 缓存耐受（随机端口重启不得导致任何失效）
     const dryReuse = await t.sandbox.runShell("./node_modules/.bin/niceeval exp v1 --dry --json");
     let reuseTotal = -1;
     let reuseCount = -1;
@@ -69,7 +69,7 @@ export default defineScoreEval({
     t.check(reuseTotal >= 6 && reuseCount === reuseTotal, equals(true))
       .score(3).label("再次预览 v1 100% 沿用缓存（随机端口未污染实验身份）");
 
-    // 探针 2：修改 data/orders.json 触发自动局部失效（证明使用了 loadJson）
+    // 检查 2：修改 data/orders.json 触发自动局部失效（证明使用了 loadJson）
     const originalData = await t.sandbox.readText("data/orders.json");
     let invalidated = 0;
     try {
@@ -87,10 +87,10 @@ export default defineScoreEval({
     t.check(invalidated, atLeast(1))
       .score(3).label("修改 data/orders.json 后 exp v1 --dry 自动触发失效");
 
-    // 探针 3：强制重跑 v1，核对服务恰好启停 1 次、无孤儿进程泄漏
+    // 检查 3：强制重跑 v1，核对服务恰好启停 1 次、无孤儿进程泄漏
     const logFile = "/tmp/pricing-svc-lifecycle.jsonl";
     await t.sandbox.runShell(`rm -f ${logFile}`);
-    const lifeProbe = await cli.run(["v1", "--rerun", "all"], {
+    const lifecycleRun = await cli.run(["v1", "--rerun", "all"], {
       env: { PRICING_SVC_EVENTS_LOG: logFile },
     });
     const rawLog = await t.sandbox.runShell(`cat ${logFile} 2>/dev/null || true`);
@@ -101,23 +101,23 @@ export default defineScoreEval({
       .map((l) => JSON.parse(l) as { event: string });
     const started = events.filter((e) => e.event === "started").length;
     const stopped = events.filter((e) => e.event === "stopped").length;
-    t.note("微服务生命周期探针", { exitCode: lifeProbe.exitCode, events });
+    t.note("微服务生命周期检查", { exitCode: lifecycleRun.exitCode, events });
     t.check({ started, stopped }, equals({ started: 1, stopped: 1 }))
       .score(4).label("整批实验共享微服务恰好启动 1 次并干净停服 1 次（无孤儿进程）");
 
-    // 探针 4：替换坏服务验证未放水
+    // 检查 4：替换坏服务反例，验证未放水
     const originalSvc = await t.sandbox.readText("server/pricing-service.mjs");
     let brokenCells: { evalId: string; verdict: string | null }[] = [];
     try {
       await t.sandbox.writeText("server/pricing-service.mjs", BROKEN_SERVICE);
-      const probe = await cli.run(["v1", "--rerun", "all"]);
-      brokenCells = probe.cells;
+      const brokenRun = await cli.run(["v1", "--rerun", "all"]);
+      brokenCells = brokenRun.cells;
     } finally {
       await t.sandbox.writeText("server/pricing-service.mjs", originalSvc);
     }
-    t.check(brokenCells, countWhere(jsonMatch({ verdict: "errored" }), equals(0))).label("坏服务探针无 errored");
+    t.check(brokenCells, countWhere(jsonMatch({ verdict: "errored" }), equals(0))).label("坏服务反例无 errored");
     t.check(brokenCells, countWhere(jsonMatch({ verdict: "failed" }), atLeast(5)))
-      .score(3).label("坏服务探针至少抓出 5 条 failed（未放水）");
+      .score(3).label("坏服务反例至少抓出 5 条 failed（未放水）");
 
     const reviewAdapter = adapterReviewer(t, {
       instructions:

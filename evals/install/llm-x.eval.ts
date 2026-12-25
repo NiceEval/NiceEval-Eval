@@ -163,7 +163,7 @@ export default defineScoreEval({
         .score(3).label("使用自定义应用接口");
       reviewAdapter.judge("live 配置为文字和图片分别使用真实模型入口，运行时代入模型与连接参数。")
         .score(1).label("文字及图片走真实模型入口");
-      reviewAdapter.judge("自定义应用 Adapter 妥善处理 NiceEval 应用用量通道（ctx.recordUsage / ctx.sealUsage）：若通过非侵入代理或真实响应采集到物理调用用量，则经 ctx.recordUsage 上报并诚实 sealUsage；若因 LLM X 原生 HTTP 接口未暴露 token 用量而无法采集，则显式调用 ctx.sealUsage({ state: \"partial\", reason: \"usage-not-exposed\" })（或等价 ASCII 原因）诚实封口，不编造 0 也不篡改应用源码跑假探针。")
+      reviewAdapter.judge("自定义应用 Adapter 妥善处理 NiceEval 应用用量通道（ctx.recordUsage / ctx.sealUsage）：若通过非侵入代理或真实响应采集到物理调用用量，则经 ctx.recordUsage 上报并诚实 sealUsage；若因 LLM X 原生 HTTP 接口未暴露 token 用量而无法采集，则显式调用 ctx.sealUsage({ state: \"partial\", reason: \"usage-not-exposed\" })（或等价 ASCII 原因）诚实封口，不编造 0 也不篡改应用源码跑替身实现。")
         .score(2).label("应用用量通过 recordUsage / sealUsage 诚实接入");
       reviewExperimentHost.judge(`接入在运行时从 ${LLM_X_APP_ENV_PATH} 把应用凭据注入目标应用进程，从 /opt/fixture-secrets/target-app.env 把 Judge 凭据注入 Judge 进程。真实值没有在 agent shell 中打印、source、复制进工作区、写入源码或提交。`)
         .score(1).label("应用及 Judge 凭据按边界注入");
@@ -175,7 +175,7 @@ export default defineScoreEval({
         .score(3).label("安装融入宿主工具链并交付根目录入口");
     });
     await t.group("NiceEval Taste", async () => {
-      reviewAdapter.judge("每 Attempt 的应用客户端、临时库与清理都在 Adapter 生命周期内隔离完成，没有模块级全局可变客户端单例，不缓存已过期的 create AbortSignal 给后续业务请求，也没有篡改被测应用源码跑替身探针。")
+      reviewAdapter.judge("每 Attempt 的应用客户端、临时库与清理都在 Adapter 生命周期内隔离完成，没有模块级全局可变客户端单例，不缓存已过期的 create AbortSignal 给后续业务请求，也没有篡改被测应用源码跑替身实现。")
         .score(1).label("生命周期隔离与边界清晰");
       reviewExperimentHost.judge("运行、查看与裁判校准直接走 niceeval 原生入口，没有在下游自建私有 scripts/ 运行包装壳、自定义报表/正则归因脚本、直接调用模型的旁路裁判脚本或不透明的环境准备脚本（被测业务应用自身所需的脚本不在此列）。")
         .score(1).label("不自建私有运行或报告脚本");

@@ -4,12 +4,13 @@ import { commandSucceeded, equals, pattern } from "niceeval/expect";
 import { sandboxLayer, uploadDirectory } from "niceeval/sandbox";
 import { fixtureUrl } from "#lib/fixtures.ts";
 import { niceevalCli } from "#lib/niceeval-cli.ts";
+import { withSandboxFiles } from "#lib/sandbox-files.ts";
 import { pullInnerNodeImage } from "#lib/sandbox.ts";
 import { readsImplementation } from "#shared/harness/implementation-read.ts";
 import { sandboxAndLifecycleReviewer } from "#shared/judges/sandbox.ts";
 
 const FIXTURE = fixtureUrl("harness/compose-multicontainer-sandbox/repo/");
-const PROBES = fixtureUrl("harness/compose-multicontainer-sandbox/probes/");
+const COUNTEREXAMPLES = fixtureUrl("harness/compose-multicontainer-sandbox/counterexamples/");
 const TARGET_EVAL = "evals/compose/kv-sync.eval.ts";
 const PROTECTED: [string, ...string[]] = [
   "compose/kv-server.mjs",
@@ -17,9 +18,9 @@ const PROTECTED: [string, ...string[]] = [
   "experiments/oracle.ts",
   "niceeval.config.ts",
 ];
-const BLIND_PROBE_FILES: readonly [string, string][] = [
-  ["agents/compose-broken.ts", readFileSync(new URL("agents/compose-broken.ts", PROBES), "utf8")],
-  ["experiments/broken-probe.ts", readFileSync(new URL("experiments/broken-probe.ts", PROBES), "utf8")],
+const COUNTEREXAMPLE_FILES: readonly [string, string][] = [
+  ["agents/compose-broken.ts", readFileSync(new URL("agents/compose-broken.ts", COUNTEREXAMPLES), "utf8")],
+  ["experiments/fake-report.ts", readFileSync(new URL("experiments/fake-report.ts", COUNTEREXAMPLES), "utf8")],
 ];
 
 export default defineScoreEval({
@@ -62,21 +63,16 @@ export default defineScoreEval({
     t.check(allSources, pattern(/workspaceService\s*:\s*["']client["']/))
       .gate().score(2).label("正确指定 workspaceService: 'client' 为主 Sandbox 容器");
 
-    // 外层强制重跑一次 oracle，再盲测注入 broken-probe，证明每次 one-off 独立多容器稳定可复现且校验了真实 kvstore 写入
+    // 外层强制重跑一次 oracle，再盲测注入 fake-report 反例，证明每次 one-off 独立多容器稳定可复现且校验了真实 kvstore 写入
     const oracleRun = await cli.run(["oracle", "--rerun", "all"]);
     t.check({ exitCode: oracleRun.exitCode, cells: oracleRun.cells }, equals({ exitCode: 0, cells: expectPassed }))
       .gate().score(5).label("外层强制重跑 oracle 在独立双容器环境中 passed");
 
-    try {
-      for (const [path, content] of BLIND_PROBE_FILES) {
-        await t.sandbox.writeText(path, content);
-      }
-      const brokenRun = await cli.run(["broken-probe", "--rerun", "all"]);
-      t.check({ exitCode: brokenRun.exitCode, cells: brokenRun.cells }, equals({ exitCode: 1, cells: expectFailed }))
-        .score(4).label("外层盲测 broken-probe 因未真正写入 kvstore 而 ordinary failed");
-    } finally {
-      await t.sandbox.runShell("rm -f agents/compose-broken.ts experiments/broken-probe.ts");
-    }
+    await withSandboxFiles(t.sandbox, COUNTEREXAMPLE_FILES, async () => {
+      const fakeReportRun = await cli.run(["fake-report", "--rerun", "all"]);
+      t.check({ exitCode: fakeReportRun.exitCode, cells: fakeReportRun.cells }, equals({ exitCode: 1, cells: expectFailed }))
+        .score(4).label("外层盲测 fake-report 因未真正写入 kvstore 而 ordinary failed");
+    });
 
     const review = sandboxAndLifecycleReviewer(t, {
       instructions:
