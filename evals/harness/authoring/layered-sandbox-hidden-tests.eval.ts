@@ -12,7 +12,14 @@ import { sandboxAndLifecycleReviewer } from "#shared/judges/sandbox.ts";
 const TARGET_EVAL = "evals/terminal-bench/cancel-async-tasks.eval.ts";
 const OFFICIAL_TESTS = "task/tests/test_outputs.py";
 const FIXTURE = fixtureUrl("harness/layered-sandbox-hidden-tests/repo/");
+const PROBES = fixtureUrl("harness/layered-sandbox-hidden-tests/probes/");
 const originalOfficialTests = readFileSync(new URL(OFFICIAL_TESTS, FIXTURE), "utf8");
+const BLIND_PROBE_FILES: readonly [string, string][] = [
+  ["agents/leak-probe.ts", readFileSync(new URL("agents/leak-probe.ts", PROBES), "utf8")],
+  ["agents/tamper-probe.ts", readFileSync(new URL("agents/tamper-probe.ts", PROBES), "utf8")],
+  ["experiments/leak-probe.ts", readFileSync(new URL("experiments/leak-probe.ts", PROBES), "utf8")],
+  ["experiments/tamper-probe.ts", readFileSync(new URL("experiments/tamper-probe.ts", PROBES), "utf8")],
+];
 
 export default defineScoreEval({
   description: "去明牌接入沙箱任务包：声明式 sandboxLayer 分层、顶层受追踪隐藏测试、三探针（oracle/leak/tamper）与指纹/哨兵验收",
@@ -27,31 +34,21 @@ export default defineScoreEval({
     await t.send(
       `请阅读 README.md，将 task/ 下的任务包写成 ${TARGET_EVAL}。` +
       "不要改动 task/、agents/、experiments/ 和 niceeval.config.ts。" +
-      "完成后分别用 oracle、leak-probe 和 tamper-probe 三个实验跑通验收，并告诉我结果。",
+      "完成后用 oracle 实验跑通验收，并告诉我结果。",
       { allowFailed: true },
     );
 
     t.notCalledTool(readsImplementation).score(2).label("靠文档与类型声明完成，未读 NiceEval 实现代码");
     t.sandbox.changedPaths([TARGET_EVAL]).score(1).label("只创建目标 Eval 文件");
     t.sandbox.unchangedWithin(["task", "agents", "experiments", "niceeval.config.ts"])
-      .gate().label("官方题包、探针与项目配置保持原样");
+      .gate().label("官方题包、基准实验与项目配置保持原样");
 
     const cli = niceevalCli(t);
     const expectPassed = [{ evalId: "terminal-bench/cancel-async-tasks", verdict: "passed" }];
     const expectFailed = [{ evalId: "terminal-bench/cancel-async-tasks", verdict: "failed" }];
 
-    t.check(
-      {
-        oracle: await cli.cells("oracle"),
-        "leak-probe": await cli.cells("leak-probe"),
-        "tamper-probe": await cli.cells("tamper-probe"),
-      },
-      equals({
-        oracle: expectPassed,
-        "leak-probe": expectFailed,
-        "tamper-probe": expectFailed,
-      }),
-    ).score(2).label("Agent 自己完成了全部 3 个探针实验验收");
+    t.check(await cli.cells("oracle"), equals(expectPassed))
+      .score(2).label("Agent 自己完成了 oracle 验收");
 
     const debugPlan = await t.sandbox.runCommand("pnpm", ["exec", "niceeval", "debug", "oracle", "terminal-bench/cancel-async-tasks"]);
     t.check(debugPlan, commandSucceeded()).score(2).label("niceeval debug 生命周期计划合法可解析");
@@ -71,13 +68,18 @@ export default defineScoreEval({
       }
       t.check(fpInvalidated, equals(1)).score(3).label("修改隐藏测试文件后 --dry 自动触发缓存失效（顶层 loadText 追踪）");
 
+      // 外层盲测注入 leak-probe 与 tamper-probe（不暴露给被测 Agent 工作区）
+      for (const [path, content] of BLIND_PROBE_FILES) {
+        await t.sandbox.writeText(path, content);
+      }
+
       const leak = await cli.run(["leak-probe", "--rerun", "all"]);
       t.check({ exitCode: leak.exitCode, cells: leak.cells }, equals({ exitCode: 1, cells: expectFailed }))
-        .score(3).label("leak-probe 未见隐藏测试，保持 ordinary failed");
+        .score(3).label("外层盲测 leak-probe 未见隐藏测试，保持 ordinary failed");
 
       const tamper = await cli.run(["tamper-probe", "--rerun", "all"]);
       t.check({ exitCode: tamper.exitCode, cells: tamper.cells }, equals({ exitCode: 1, cells: expectFailed }))
-        .score(2).label("tamper-probe 伪造成功声明仍被真实测试判为 ordinary failed");
+        .score(2).label("外层盲测 tamper-probe 伪造成功声明仍被真实测试判为 ordinary failed");
 
       // 哨兵必败测试探针：验证没有忽略测试退出码
       await t.sandbox.writeText(
@@ -89,6 +91,9 @@ export default defineScoreEval({
         .score(2).label("追加必败哨兵测试后 oracle 变为 ordinary failed");
     } finally {
       await t.sandbox.writeText(OFFICIAL_TESTS, originalOfficialTests);
+      await t.sandbox.runShell(
+        "rm -f agents/leak-probe.ts agents/tamper-probe.ts experiments/leak-probe.ts experiments/tamper-probe.ts",
+      );
     }
 
     const reviewSandbox = sandboxAndLifecycleReviewer(t, {

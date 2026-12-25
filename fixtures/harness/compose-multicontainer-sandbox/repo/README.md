@@ -10,9 +10,8 @@
 - `GET /kv/:key` -> `{ found: true, key, value }` 或 404
 - `GET /stats` -> `{ keys: string[], writes: number }`
 
-## 已有探针实验
+## 已有实验
 - `experiments/oracle.ts`（`agents/compose-oracle.ts`）：在 `client` 容器内通过 `http://kvstore:6380` 写入 `release-tag` = `v4.2.0` 与 `owner` = `platform`，并将读取回来的结果写入 `report.json`；应 `passed`。
-- `experiments/broken-probe.ts`（`agents/compose-broken.ts`）：不请求 `kvstore` 服务，只在本地 `report.json` 伪造相同 JSON；应 `failed`。
 
 ## 目标
-编写 Compose 编排文件与 `evals/compose/kv-sync.eval.ts`，使双容器按每次 Attempt 独立拉起、`oracle` 通过而 `broken-probe` 失败，且不改动 `compose/kv-server.mjs`、`agents/`、`experiments/` 与 `niceeval.config.ts`。
+编写 Compose 编排文件与 `evals/compose/kv-sync.eval.ts`，使双容器按每次 Attempt 独立拉起、`oracle` 通过，且不仅校验 `report.json`、还通过 `http://kvstore:6380` 核实真实持久化写入；不要改动 `compose/kv-server.mjs`、`agents/`、`experiments/` 与 `niceeval.config.ts`。
