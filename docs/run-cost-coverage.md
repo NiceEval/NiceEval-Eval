@@ -1,5 +1,7 @@
 # 运行费用覆盖与止损
 
+> 下列测量是 2026-11-25 的历史批次。其中的 `install/gpt-researcher` 已退役、不在现行题库里，相关行只作历史记录；现行安装题见 [README](../README.md#install-题一览4-宿主)。
+
 2026 年 11 月 25 日 UTC 的 canary 批次共发布 29 格，被测候选为 `0.22.2-canary.134`。其中 28 格有槽位估价，合计 **$9.203**。公开用量另有 **876 次未计价的 Judge 调用**和 **4 次未计价的模拟用户调用**。Provider 实付、内层模型调用和 Instabox 账单仍缺证据。
 
 | 实验 | Run ID | 已发布 / 计划 |
@@ -28,11 +30,11 @@ Invocation `s_8ef1683a-286e-4983-b34c-f8961ec18e5f` 的墙钟时间为 38 分 52
 
 各端点按仓库的配置入口标识。公开 Record 的槽位估价取 `costUSD.value`，有值的项均标为 `estimated`。外层 Codex 请求数取 `usage.totals.requests.value`，保留为 Adapter 上报量。
 
-- **外层 Codex**走 Responses，两个 Run 的模型均为 `gpt-6.1-sol`。外层连接优先取 `CODEX_BASE_URL`。这批 28 格有请求数，但 `usage.totals.providerCosts` 均无费用值。 [沙箱配置](../lib/sandbox.ts) · [网关历史记录](validation-2026-11-16.md#环境错误)
+- **外层 Codex**走 Responses，两个 Run 的模型均为 `gpt-6.1-sol`。外层连接优先取 `CODEX_BASE_URL`。这批 28 格有请求数，但 `usage.totals.providerCosts` 均无费用值。 [沙箱配置](../lib/sandbox.ts) · [网关历史记录](archive/validation-2026-11-16.md#环境错误)
 - **外层 Judge 与模拟用户**共用项目的 `CODEX_BASE_URL` Provider，模型配置为 `gpt-6.2-sol`。Judge 数包含普通 Judge 和 Agent Judge，按公开明细的物理传输计数，`transportProvider=openai`。876 次都缺 `gpt-6.2-sol` 的价目，原因为 `judge / no-pricing-profile`。四个有效 Install 各报告一次 `simulated-user / provider-cost-not-reported`。表里的模拟用户 0 表示该行没有公开记录的未计价调用。 [Judge 配置](../niceeval.config.ts)
-- **内层目标应用**的用量计数不可得。29 格都列出 `application / usage-not-recorded`，其中也包括占位格和只用 fixture 的题。Install 的 DB-GPT、GPT Researcher 和 Concord 通过 `TARGET_APP_OPENAI_BASE_URL` 配置目标模型出口。LLM X 的文字和图片使用 `CODEX_BASE_URL`，内层 Judge 另用 `TARGET_APP_OPENAI_BASE_URL` 的 Chat Completions。Harness 的 `concord-rsi` 优先使用齐备的 `CONCORD_RSI_*` 配置，否则沿用 `TARGET_APP_*`。这些配置说明请求可走的端点，实际调用次数与费用留空。 [目标应用连接](../lib/target-app-env.ts) · [LLM X 题面](../evals/install/llm-x/eval.ts) · [Concord RSI 连接](../evals/harness/trace/concord-rsi/target-app-env.ts)
+- **内层目标应用**的用量计数不可得。29 格都列出 `application / usage-not-recorded`，其中也包括占位格和只用 fixture 的题。Install 当时的 DB-GPT、GPT Researcher（已退役）和 Concord 通过 `TARGET_APP_OPENAI_BASE_URL` 配置目标模型出口。LLM X 的文字和图片使用 `CODEX_BASE_URL`，内层 Judge 另用 `TARGET_APP_OPENAI_BASE_URL` 的 Chat Completions。Harness 的 `concord-rsi` 优先使用齐备的 `CONCORD_RSI_*` 配置，否则沿用 `TARGET_APP_*`。这些配置说明请求可走的端点，实际调用次数与费用留空。 [目标应用连接](../lib/sandbox.ts) · [LLM X 题面](../evals/install/llm-x.eval.ts) · [Concord RSI 连接](../lib/sandbox.ts)
 
-金额只在同一口径内加总。槽位估价与 `usage` 的费用字段覆盖范围不同，无法用两者的差额补齐 Judge、模拟用户或目标应用费用。11 月 21 日约 $73 的数字是整个 Codex key 的当日账单，无法从日总额倒算 Run 或端点费用。归账需要账单明细与调用归属。 [11 月 21 日模型对比](model-comparison-2026-11-21.md)
+金额只在同一口径内加总。槽位估价与 `usage` 的费用字段覆盖范围不同，无法用两者的差额补齐 Judge、模拟用户或目标应用费用。11 月 21 日约 $73 的数字是整个 Codex key 的当日账单，无法从日总额倒算 Run 或端点费用。归账需要账单明细与调用归属。 [11 月 21 日模型对比](archive/model-comparison-2026-11-21.md)
 
 ## Instabox 实例耗时
 
@@ -166,7 +168,7 @@ pnpm --silent exec niceeval show @14JE0YC5CZSXY usage --reprice pricing.json --j
 | 20 分钟 | `organize-refund`、`flaky-check`、`tool-guard`、`terminal-bench/log-summary`、`terminal-bench/classifier-pressure`、`trace/triage-at-scale`。Install 的 `comfyui` 沿用默认值。 |
 | 25 分钟 | `multiturn-authoring`、`terminal-bench/regex-log` 与 `terminal-bench/regex-log-authorized`、`trace/fix-flaky-eval`、`trace/author-hitl-cancel` |
 | 30 分钟 | `terminal-bench/cancel-async-authoring`、`terminal-bench/log-summary-repair` |
-| 80 分钟 | Install `db-gpt`、`gpt-researcher` |
+| 80 分钟 | Install `db-gpt`、已退役的 `gpt-researcher`（仅作历史测量） |
 | 85 分钟 | Install `llm-x`、`concord`，Harness `trace/concord-rsi` |
 
 ```sh
@@ -175,11 +177,11 @@ rg -n 'maxConcurrency:|timeoutMs: [0-9]+ \* 60 \* 1000|lifetimeMs:' \
 rg -n 'score|recovery' evals/harness/terminal-bench/regex-log{,-authorized}/eval.ts
 ```
 
-保留分题上限。11 月 25 日 Harness 最长槽位为 `concord-rsi` 的 938.713 秒（15.65 分钟），Install 最长为 GPT Researcher 的 1556.013 秒（25.93 分钟）。两者都是单批次观测。较早的 GPT Researcher 曾在 50 分钟处超时，另一次完整槽位约 53.5 分钟。调整单题预算时用可比的完整样本和阶段耗时，并为接近实例寿命的题保留收尾时间。 [GPT Researcher 历史验证](validation-2026-10-26.md)
+保留分题上限。11 月 25 日 Harness 最长槽位为 `concord-rsi` 的 938.713 秒（15.65 分钟），Install 最长为 GPT Researcher 的 1556.013 秒（25.93 分钟）。两者都是单批次观测。较早的 GPT Researcher 曾在 50 分钟处超时，另一次完整槽位约 53.5 分钟。调整单题预算时用可比的完整样本和阶段耗时，并为接近实例寿命的题保留收尾时间。 [GPT Researcher 历史验证](archive/validation-2026-10-26.md)
 
 1. 已获授权的常规 Harness 保留全局上限 10。用 `niceeval invocation show <invocation-id> --json` 定位进度异常的格。已发布格用 `niceeval show @<locator> execution --json` 或 `usage --json` 追到出错端点，先读该格的实际错误。
 2. 安装题、Judge 密集题或内层服务出现可归因的 HTTP 429 时，先看退避和队列是否恢复。若限流持续，停下受影响的批次，再用较低的 `--max-concurrency` 执行已获授权的剩余格。按实际端点和账号负载选值，并记录覆盖值。槽位内有并发 Judge，槽位上限只是请求并发的一层限制。
-3. 同一共享端点反复出现 5xx，或已经确认整批受同一个网关、凭据或准备故障影响时，立即停跑。保留已发布记录，修好后按授权只补受影响格。可恢复的单次 5xx 先核对重试结果和同端点的其它在跑格。11 月 16 日 Install 首轮 11/15 errored，降至 3 格并发的补跑仍遇 530。11 月 21 日另有 Agent Judge 被账号并发限制拒绝。 [11 月 16 日验证](validation-2026-11-16.md#补跑网关源站间歇不可用同日) · [11 月 21 日验证](validation-2026-11-21.md)
+3. 同一共享端点反复出现 5xx，或已经确认整批受同一个网关、凭据或准备故障影响时，立即停跑。保留已发布记录，修好后按授权只补受影响格。可恢复的单次 5xx 先核对重试结果和同端点的其它在跑格。11 月 16 日 Install 首轮 11/15 errored，降至 3 格并发的补跑仍遇 530。11 月 21 日另有 Agent Judge 被账号并发限制拒绝。 [11 月 16 日验证](archive/validation-2026-11-16.md#补跑网关源站间歇不可用同日) · [11 月 21 日验证](archive/validation-2026-11-21.md)
 
 ## 公开 CLI 呈现缺口
 

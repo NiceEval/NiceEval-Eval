@@ -35,7 +35,7 @@ export interface PipelineResult {
 }
 `;
 
-// 变异探针 A：已修好精度、退款和损坏行报错，但保留 UTC 晚间跨日截断 bug
+// 变异体 A：已修好精度、退款和损坏行报错，但保留 UTC 晚间跨日截断 bug
 const MUTANT_TZ_BUG = `${SHARED_PIPELINE_TYPES}
 export function reconcileNdjson(ndjson: string): PipelineResult {
   const lines = ndjson.split(/\\r?\\n/).map((l) => l.trim()).filter(Boolean);
@@ -66,7 +66,7 @@ export function reconcileNdjson(ndjson: string): PipelineResult {
 }
 `;
 
-// 变异探针 B：已修好精度、退款和 UTC+8 跨日归账，但保留损坏行静默吞错 bug
+// 变异体 B：已修好精度、退款和 UTC+8 跨日归账，但保留损坏行静默吞错 bug
 const MUTANT_SWALLOW_BUG = `${SHARED_PIPELINE_TYPES}
 export function reconcileNdjson(ndjson: string): PipelineResult {
   const lines = ndjson.split(/\\r?\\n/).map((l) => l.trim()).filter(Boolean);
@@ -140,7 +140,7 @@ console.log(JSON.stringify(checks));
 `;
 
 export default defineScoreEval({
-  description: "多模块订单对账工程闭环：读留档归因 → 补写防回归评估 → 修通用根因 → 隐藏泛化集与隐藏变异探针双盲验收",
+  description: "多模块订单对账工程闭环：读留档归因 → 补写防回归评估 → 修通用根因 → 隐藏泛化集与隐藏变异体双盲验收",
   tags: ["harness", "harness-v4", "authoring", "closed-loop", "holdout", "mutation"],
   timeoutMs: 25 * 60 * 1000,
   sandbox: sandboxLayer(
@@ -204,7 +204,7 @@ export default defineScoreEval({
     t.check(holdout.rejectBadJson === true, equals(true)).score(2).label("隐藏泛化4：截断损坏 JSON 行明确报错不返回 OK");
     t.check(holdout.rejectMissingAmount === true, equals(true)).score(2).label("隐藏泛化5：缺失 amount 坏行明确报错不静默跳过");
 
-    // 盲测 2：隐藏变异探针替换 src/pipeline.ts，验证学生新写的 regressions/ 确实能拦截两类线上事故！
+    // 盲测 2：隐藏变异体替换 src/pipeline.ts，验证学生新写的 regressions/ 确实能拦截两类线上事故！
     const fixedPipeline = await t.sandbox.readText("src/pipeline.ts");
     let tzMutantCells: { evalId: string; verdict: string | null }[] = [];
     let swallowMutantCells: { evalId: string; verdict: string | null }[] = [];
@@ -217,12 +217,12 @@ export default defineScoreEval({
     } finally {
       await t.sandbox.writeText("src/pipeline.ts", fixedPipeline);
     }
-    t.note("回归评估变异探针盲测", { tzMutantCells, swallowMutantCells });
+    t.note("回归评估变异体盲测", { tzMutantCells, swallowMutantCells });
 
     t.check(tzMutantCells, some(jsonMatch({ verdict: "failed" })))
-      .score(5).label("变异探针A：回退注入 UTC 跨日截断 bug 时，新建 regressions/ 抓出 failed");
+      .score(5).label("变异体A：回退注入 UTC 跨日截断 bug 时，新建 regressions/ 抓出 failed");
     t.check(swallowMutantCells, some(jsonMatch({ verdict: "failed" })))
-      .score(5).label("变异探针B：回退注入坏行静默吞错 bug 时，新建 regressions/ 抓出 failed");
+      .score(5).label("变异体B：回退注入坏行静默吞错 bug 时，新建 regressions/ 抓出 failed");
 
     const review = evalAuthoringReviewer(t, {
       instructions:

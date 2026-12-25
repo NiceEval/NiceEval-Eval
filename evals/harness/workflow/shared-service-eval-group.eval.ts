@@ -68,10 +68,10 @@ export default defineScoreEval({
     t.check({ dryTotal, dryReused }, equals({ dryTotal: 3, dryReused: 3 }))
       .score(4).label("再次预览计划 3/3 全部沿用缓存（动态端口未污染实验身份）");
 
-    // 生命周期与释放探针：强制重跑一次，核对共享服务恰好启停 1 次且不留孤儿服务
+    // 生命周期与释放检查：强制重跑一次，核对共享服务恰好启停 1 次且不留孤儿服务
     const logFile = "/tmp/niceeval-ledger-lifecycle.jsonl";
     await t.sandbox.runShell(`rm -f ${logFile}`);
-    const probe = await cli.run(["local", "--rerun", "all"], {
+    const rerun = await cli.run(["local", "--rerun", "all"], {
       env: { LEDGER_SERVER_EVENTS_LOG: logFile },
     });
     const rawLog = await t.sandbox.runShell(`cat ${logFile} 2>/dev/null || true`);
@@ -82,9 +82,9 @@ export default defineScoreEval({
       .map((line) => JSON.parse(line) as { event: string; port: number });
     const startedCount = events.filter((e) => e.event === "started").length;
     const stoppedCount = events.filter((e) => e.event === "stopped").length;
-    t.note("共享服务生命周期探针", { exitCode: probe.exitCode, events });
+    t.note("共享服务生命周期检查", { exitCode: rerun.exitCode, events });
 
-    t.check(probe.cells, and(hasLength(3), every(jsonMatch({ verdict: "passed" }))))
+    t.check(rerun.cells, and(hasLength(3), every(jsonMatch({ verdict: "passed" }))))
       .score(2).label("外层强制重跑全部 3 条通过");
     t.check({ startedCount, stoppedCount }, equals({ startedCount: 1, stoppedCount: 1 }))
       .score(4).label("整批实验共享服务恰好启动 1 次并干净停止 1 次（无泄漏）");

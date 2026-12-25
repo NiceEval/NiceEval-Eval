@@ -4,7 +4,7 @@ import { command } from "niceeval/sandbox";
 export default defineSandboxAgent({
   name: "compose-broken",
   evidenceCoverage: completeEvidenceCoverage,
-  ensure: {
+  install: {
     identity: { agent: "compose-broken", version: "1", revision: "1" },
     probe: command("node", ["--version"]),
   },

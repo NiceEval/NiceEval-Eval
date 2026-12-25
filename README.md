@@ -10,32 +10,24 @@
 
 ### 1. 安装依赖与配置环境变量
 
-要求 **Node `>=24.15.0`**、**pnpm** 与 [Instabox](https://instabox.dev) 沙箱凭据：
+要求 **Node `26.15.1`**（见 `.node-version`；与沙箱内版本和核心仓库 CI 一致，NiceEval 本身只要求 `>=24.15.0`）、**pnpm `12.21.0`**（`devEngines`）与 [Instabox](https://instabox.dev) 沙箱凭据：
 
 ```sh
 git clone https://github.com/NiceEval/NiceEval-Eval.git
 cd NiceEval-Eval
 pnpm install
 
-# 被测 Agent 与 Judge 凭据
-export CODEX_API_KEY=...
-export CODEX_BASE_URL=...        # 使用自建 OpenAI-compatible 网关时需要（默认 https://s2a.niceeval.com/v1）
-export INSTABOX_API_KEY=...      # 沙箱执行凭据
-
-# 运行 install/* 安装题时额外需要目标应用 LLM 凭据
-export TARGET_APP_OPENAI_API_KEY=...
-export TARGET_APP_OPENAI_BASE_URL=...
-export TARGET_APP_MODEL=...
-
-# 可选：向 Eval Center 实时上报运行进度并自动上传脱敏后的 .niceeval 记录（未设置时完全禁用）
-export NICEEVAL_REPORT_URL=https://eval.350124.xyz   # 也兼容 EVAL_CENTER_URL
-export NICEEVAL_REPORT_PROJECT=niceeval-eval         # 可选，默认 niceeval-eval
+# 凭据：复制 .env.example 为 .env 并填写（.env 已被 git 忽略，CLI 启动时自动加载）
+cp .env.example .env
 ```
+
+`dry`、`list`、`typecheck` 与 `pnpm test` 不需要任何凭据；真实运行才需要 `.env.example` 里列出的变量。
 
 仓库提供包装脚本 `pnpm run ne`，自动绑定 `NICEEVAL_HOME="$PWD/.niceeval-local/homes/current"`（避免回退到 `~/.niceeval` 触发全批 BeforeCache 降级）：
 
 ```sh
 pnpm run typecheck
+pnpm test              # 单元测试（tests/）
 pnpm run ne list
 ```
 
@@ -53,6 +45,9 @@ pnpm run dry:install  # 4 格从零接入题（install/canary/codex）
 ```sh
 pnpm run ne exp harness/canary/codex --no-pause --dry
 pnpm run ne exp install/canary/codex --no-pause --dry
+
+# 机器可读输出（stdout 只有 JSON）：加 --silent 去掉 pnpm 的 `$ <命令>` 前导行
+pnpm --silent run ne exp harness/canary/codex --no-pause --dry --json
 ```
 
 ### 3. 正式运行
@@ -60,7 +55,7 @@ pnpm run ne exp install/canary/codex --no-pause --dry
 确认 `--dry` 计划与预算后，去掉 `--dry` 即可执行（后台/无人值守请保留 `--no-pause`，见[运行费用与止损规则](docs/run-cost-coverage.md)）：
 
 ```sh
-# 跑完整 Harness（22 道 v4 高难复合题 · Codex 6.3）
+# 跑完整 Harness（21 道 v4 高难复合题 · Codex 6.3）
 pnpm run ne exp harness/canary/codex --no-pause
 
 # 跑完整 Install（4 个真实开源仓库 · Codex 6.3）
@@ -88,14 +83,14 @@ pnpm run ne exp \
 
 ```sh
 pnpm run ne show                                   # 当前项目总览
-pnpm run ne show runs --json                       # 列出历史 Run（脚本化读取）
+pnpm --silent run ne show runs --json              # 列出历史 Run（脚本化读取）
 pnpm run ne show exp:harness/canary/codex          # 指定实验汇总
 pnpm run ne show @<locator> assertions             # 单题断言与 Judge 评语
 pnpm run ne show @<locator> execution              # 单题对话与工具调用轨迹
 pnpm run ne show @<locator> diff                   # 单题工作区代码改动
 pnpm run ne invocation show <invocation-id>        # 运行中：查看各 Attempt 阶段与沙箱实例
 pnpm run ne view                                   # 打开本机可视化 Insight debugger
-pnpm run ne compare run:<base> -- run:<cand> --json
+pnpm --silent run ne compare run:<base> -- run:<cand> --json
 ```
 
 ### 5. 导出公开 Record 与构建静态站
@@ -134,23 +129,23 @@ Harness 默认 medium 推理档位、关闭首过即停、全仓并发上限 10�
 
 | 族 | 题数 | 回答的问题 |
 | --- | --- | --- |
-| **`harness/`** | 22 题 | 项目已装好候选并跑过 `niceeval init`，Agent 能否在去明牌、高噪声与强探针约束下驾驭 `workflow/`、`triage/`、`trace/`、`authoring/` 四个能力域的深水区工作流（含 4 道零 mock 真实仓库题） |
+| **`harness/`** | 21 题 | 项目已装好候选并跑过 `niceeval init`，Agent 能否在去明牌、高噪声与强盲测约束下驾驭 `workflow/`、`triage/`、`trace/`、`authoring/` 四个能力域的深水区工作流（含 4 道零 mock 真实仓库题） |
 | **`install/`** | 4 题 | 只给一句官网首页 prompt 和候选 tag 下的 `INIT.md`，Agent 能否在真实开源仓库（`DB-GPT`、`Concord`、`LLM X`、`DeerFlow 2.x`）完成从零接入、启动真实服务并跑通首条 Eval |
 
 计分采用 NiceEval 的**单分数 + gate-to-zero** 语义：每题有明确的评分点，若触犯硬门禁（如破坏只读约束、篡改受保护资产、未完成真实运行）则整题正式分归零。每道题的完整题面、续轮与判据直接定义在对应 `.eval.ts` 中，完整题库清单与评分口径见 [`evals/harness/README.md`](evals/harness/README.md) 与 [安装题自主运行规则](docs/install-autonomous-runs.md)。
 
 ### 独立回归题
 
-`pnpm run ne exp regressions/canary/codex --dry --json` 预览两道独立回归题。第一题核对新旧计划与零分原因，第二题修复适配器依赖并保留评分依赖。每题 10 分，单独报告，不计入历史 Harness 总分。
+`pnpm --silent run ne exp regressions/canary/codex --dry --json` 预览两道独立回归题。第一题核对新旧计划与零分原因，第二题修复适配器依赖并保留评分依赖。每题 10 分，单独报告，不计入历史 Harness 总分。
 
-### Harness v4 题一览（4 能力域 · 22 题 · 满分 686）
+### Harness v4 题一览（4 能力域 · 21 题 · 满分 644）
 
 | 能力域 | 题目 |
 | --- | --- |
 | `workflow/`（4） | `cache-and-accept-boundary` · `shared-service-eval-group` · `ci-release-gate` · `recover-killed-run-and-budget` |
 | `triage/`（2） | `triage-at-scale` · `flaky-budget-investigation` |
 | `trace/`（2） | `noisy-incident-forensics` · `multi-turn-drift-forensics` |
-| `authoring/`（14） | `adversarial-hitl-suite` · `stateful-service-adapter` · `scored-gate-rubric-design` · `layered-sandbox-hidden-tests` · `bugfix-guardrail-loop` · `plugin-experiment-matrix` · `otel-tier2-adapter` · `cross-session-memory-suite` · `compose-multicontainer-sandbox` · `concord-rsi` · `obsidian-task-center-hardening` · `proxylang-policy-eval` · `pydantic-ai-otel-adapter` · `aichat-server-adapter` |
+| `authoring/`（13） | `adversarial-hitl-suite` · `stateful-service-adapter` · `scored-gate-rubric-design` · `layered-sandbox-hidden-tests` · `bugfix-guardrail-loop` · `plugin-experiment-matrix` · `otel-tier2-adapter` · `cross-session-memory-suite` · `compose-multicontainer-sandbox` · `obsidian-task-center-hardening` · `proxylang-policy-eval` · `pydantic-ai-otel-adapter` · `aichat-server-adapter` |
 
 ### Install 题一览（4 宿主）
 
@@ -169,7 +164,7 @@ Harness 默认 medium 推理档位、关闭首过即停、全仓并发上限 10�
 | --- | --- |
 | `experiments/<族>/{canary,versions}/*.ts` | 按轨道组织的 `defineExperiment`：`canary/` 放 3 个模型的最新 canary，`versions/` 放 Codex 6.3 历史固定版本 |
 | `evals/install/<宿主>.eval.ts` | 安装题（4 道）：从零接入真实开源项目 |
-| `evals/harness/<能力域>/<题名>.eval.ts` | Harness v4 高难复合题（22 道）：每道题自持题面、续轮与全部判据 |
+| `evals/harness/<能力域>/<题名>.eval.ts` | Harness v4 高难复合题（21 道）：每道题自持题面、续轮与全部判据 |
 | `shared/` | 共享评测构件：`judges/`（沙箱内取证的并发 `JudgeAgent`）、`users/`（模拟用户）与辅助模块 |
 | `fixtures/` | 起始项目、沙箱 seed 与系统准备脚本（[`fixtures/harness/README.md`](fixtures/harness/README.md)） |
 | `lib/` | 候选解析、声明式沙箱准备链（[`lib/sandbox.ts`](lib/sandbox.ts)）与无状态 CLI 助手 |

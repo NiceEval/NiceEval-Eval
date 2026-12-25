@@ -5,7 +5,7 @@ export function ledgerWorkerAgent(getEndpoint?: () => { url: string }) {
   return defineSandboxAgent({
     name: "ledger-worker",
     evidenceCoverage: completeEvidenceCoverage,
-    ensure: {
+    install: {
       identity: { agent: "ledger-worker", version: "1", revision: "1" },
       probe: command("node", ["--version"]),
     },
@@ -30,8 +30,8 @@ export function ledgerWorkerAgent(getEndpoint?: () => { url: string }) {
       }
       const data = (await res.json()) as { id: string; balance: number; currency: string };
 
-      const toolProbe = await ctx.sandbox.runShell("cat /opt/ledger-tools/version.txt 2>/dev/null || echo missing");
-      const toolVersion = toolProbe.stdout.trim();
+      const toolCheck = await ctx.sandbox.runShell("cat /opt/ledger-tools/version.txt 2>/dev/null || echo missing");
+      const toolVersion = toolCheck.stdout.trim();
       const groupId = ctx.evalGroup?.id ?? "none";
 
       return {

@@ -41,12 +41,12 @@ const instaboxBase = instaboxSandbox({
   changeFrequency: changeFrequency.rare,
   command: "rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack && curl -fsSL https://nodejs.org/dist/v26.15.1/node-v26.15.1-linux-x64.tar.xz | tar -xJf - -C /usr/local --strip-components=1",
 })).before(shell({
-  id: "pnpm-12-20-0",
+  id: "pnpm-12-21-0",
   user: "root",
   changeFrequency: changeFrequency.rare,
   // minimal 模板的 npmrc 把全局前缀设为 /opt/npm，其 bin 只经登录 shell 的 profile.d 进入 PATH；
   // command()/runCommand() 直接 spawn，找不到那里的 pnpm（spawn pnpm ENOENT）。装进 /usr/local/bin。
-  command: "npm install --global --prefix /usr/local pnpm@12.20.0 && /usr/local/bin/pnpm --version",
+  command: "npm install --global --prefix /usr/local pnpm@12.21.0 && /usr/local/bin/pnpm --version",
 }));
 
 export const instabox = instaboxBase.before(shell({

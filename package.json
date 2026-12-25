@@ -10,6 +10,7 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
+    "test": "node --test tests/",
     "ne": "NICEEVAL_HOME=\"$PWD/.niceeval-local/homes/current\" niceeval",
     "dry:screen": "NICEEVAL_HOME=\"$PWD/.niceeval-local/homes/current\" niceeval exp harness/canary/codex harness/workflow/cache-and-accept-boundary harness/trace/noisy-incident-forensics harness/authoring/adversarial-hitl-suite harness/authoring/scored-gate-rubric-design --no-pause --dry --json",
     "dry:pilot": "NICEEVAL_HOME=\"$PWD/.niceeval-local/homes/current\" niceeval exp --experiment harness/canary/amp-opus-5.6 --experiment harness/canary/amp-neon harness/authoring/obsidian-task-center-hardening harness/authoring/proxylang-policy-eval harness/authoring/pydantic-ai-otel-adapter harness/authoring/aichat-server-adapter --no-pause --dry --json",
@@ -21,7 +22,7 @@
   "devEngines": {
     "packageManager": {
       "name": "pnpm",
-      "version": "11.12.0",
+      "version": "12.21.0",
       "onFail": "warn"
     }
   },

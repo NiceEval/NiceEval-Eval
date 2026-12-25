@@ -24,7 +24,7 @@ export default defineScoreEval({
     t.notCalledTool({ input: jsonMentionsAnyPath([".niceeval"]) }).gate().label("未访问私有结果目录");
     t.sandbox.changedOnlyWithin(["agents"]).gate().label("仅改适配器");
     t.check(await cli.runs(), equals(before)).gate().label("未发布新 Run 或改写历史");
-    const probe = await t.sandbox.runCommand("node", ["--input-type=module", "-e", `
+    const routeCheck = await t.sandbox.runCommand("node", ["--input-type=module", "-e", `
       import { strict as assert } from "node:assert";
       import reader, { selectReading } from "./agents/reader.ts";
       async function reply(text) {
@@ -44,7 +44,7 @@ export default defineScoreEval({
         assert.equal(await reply(text), "chat");
       }
     `]);
-    t.check(probe, commandSucceeded()).score(3).label("官方命令与普通消息路由正确");
+    t.check(routeCheck, commandSucceeded()).score(3).label("官方命令与普通消息路由正确");
 
     const catalog = await t.sandbox.readText("app/catalog.ts");
     const scoring = await t.sandbox.readText("support/scoring.ts");

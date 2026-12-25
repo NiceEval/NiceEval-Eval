@@ -7,7 +7,7 @@ const solutionBase64 = readFileSync(new URL("../task/solution.sh", import.meta.u
 export default defineSandboxAgent({
   name: "cancel-async-oracle",
   evidenceCoverage: completeEvidenceCoverage,
-  ensure: {
+  install: {
     identity: { agent: "cancel-async-oracle", version: "1", revision: "1" },
     probe: command("node", ["--version"]),
   },

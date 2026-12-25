@@ -8,5 +8,3 @@ allowBuilds:
   ssh2: true
 minimumReleaseAgeExclude:
   - niceeval@0.23.1-canary.186
-overrides:
-  niceeval: link:../NiceEval/packages/niceeval

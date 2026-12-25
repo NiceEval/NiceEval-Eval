@@ -119,13 +119,13 @@ export async function startAgentServer() {
       const mode = String(body.mode ?? "v1");
       const traceparent = req.headers["traceparent"];
 
-      if (mode === "upstream_502" || message.includes("[PROBE_502]")) {
+      if (mode === "upstream_502" || message.includes("[FAULT_502]")) {
         res.writeHead(502, { "content-type": "application/json" });
         res.end(JSON.stringify({ error: "upstream_bad_gateway" }));
         return;
       }
 
-      if (mode === "stream_error" || message.includes("[PROBE_STREAM_ERROR]")) {
+      if (mode === "stream_error" || message.includes("[FAULT_STREAM_ERROR]")) {
         res.writeHead(200, {
           "content-type": "text/event-stream; charset=utf-8",
           "cache-control": "no-cache",
@@ -138,7 +138,7 @@ export async function startAgentServer() {
         return;
       }
 
-      if (mode === "tool_fail" || message.includes("[PROBE_TOOL_FAIL]")) {
+      if (mode === "tool_fail" || message.includes("[FAULT_TOOL_FAIL]")) {
         await emitOtlpSpan(traceparent, "check_inventory");
         res.writeHead(200, {
           "content-type": "text/event-stream; charset=utf-8",

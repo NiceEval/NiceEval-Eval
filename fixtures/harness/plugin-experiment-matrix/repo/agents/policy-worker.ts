@@ -5,7 +5,7 @@ export function policyWorkerAgent(getEndpoint?: () => { url: string } | undefine
   return defineSandboxAgent({
     name: "policy-worker",
     evidenceCoverage: completeEvidenceCoverage,
-    ensure: {
+    install: {
       identity: { agent: "policy-worker", version: "1", revision: "1" },
       probe: command("node", ["--version"]),
     },

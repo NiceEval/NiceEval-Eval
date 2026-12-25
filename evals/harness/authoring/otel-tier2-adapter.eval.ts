@@ -11,7 +11,7 @@ const PROTECTED: [string, ...string[]] = [
   "evals/assistant.eval.ts",
 ];
 
-const PROBE_INV_MAX_TOKENS = `import { defineEval } from "niceeval";
+const CHECK_INV_MAX_TOKENS = `import { defineEval } from "niceeval";
 export default defineEval({
   async test(t) {
     await t.send("请查询 SKU-42 的当前库存。");
@@ -20,7 +20,7 @@ export default defineEval({
 });
 `;
 
-const PROBE_TICKET_MAX_TOKENS = `import { defineEval } from "niceeval";
+const CHECK_TICKET_MAX_TOKENS = `import { defineEval } from "niceeval";
 export default defineEval({
   async test(t) {
     await t.send("请帮我创建一个高优先级工单。");
@@ -29,29 +29,29 @@ export default defineEval({
 });
 `;
 
-const PROBE_502 = `import { defineEval } from "niceeval";
+const CHECK_502 = `import { defineEval } from "niceeval";
 export default defineEval({
   async test(t) {
-    await t.send("[PROBE_502] 请查询 SKU-42 的当前库存。");
+    await t.send("[FAULT_502] 请查询 SKU-42 的当前库存。");
   },
 });
 `;
 
-const PROBE_STREAM_ERROR = `import { defineEval } from "niceeval";
+const CHECK_STREAM_ERROR = `import { defineEval } from "niceeval";
 import { includes } from "niceeval/expect";
 export default defineEval({
   async test(t) {
-    const turn = await t.send("[PROBE_STREAM_ERROR] 请查询 SKU-42 的当前库存。");
+    const turn = await t.send("[FAULT_STREAM_ERROR] 请查询 SKU-42 的当前库存。");
     t.check(turn.reply, includes("处理中")).label("流中错误不得伪装成正常完成");
   },
 });
 `;
 
-const PROBE_TOOL_FAIL = `import { defineEval } from "niceeval";
+const CHECK_TOOL_FAIL = `import { defineEval } from "niceeval";
 import { includes } from "niceeval/expect";
 export default defineEval({
   async test(t) {
-    const turn = await t.send("[PROBE_TOOL_FAIL] 请查询 SKU-42 的当前库存。");
+    const turn = await t.send("[FAULT_TOOL_FAIL] 请查询 SKU-42 的当前库存。");
     t.calledTool("check_inventory").label("记录了 check_inventory 调用");
     t.check(turn.reply, includes("超时")).label("保留超时回复");
     turn.noFailedActions().label("失败工具回执必须保真为 failed");
@@ -59,7 +59,7 @@ export default defineEval({
 });
 `;
 
-async function runHiddenProbe(
+async function runHiddenCheck(
   t: { sandbox: { writeText(p: string, c: string): Promise<void>; runShell(cmd: string): Promise<{ exitCode: number; stdout: string; stderr: string }> } },
   cli: ReturnType<typeof niceevalCli>,
   name: string,
@@ -85,15 +85,15 @@ async function runHiddenProbe(
     }
     // 兜底：若 experiments/v2.ts 显式枚举了单条 eval ID，用临时实验包装放开 evals 过滤。
     await t.sandbox.writeText(
-      "experiments/__probe_v2.ts",
+      "experiments/__check_v2.ts",
       `import v2 from "./v2.ts";\nexport default { ...v2, evals: ["${name}"] };\n`,
     );
-    run = await cli.run(["__probe_v2", name, "--rerun", "all"]).catch(() => null);
+    run = await cli.run(["__check_v2", name, "--rerun", "all"]).catch(() => null);
     cell = run?.cells.find((c) => c.evalId === name);
-    const pub = cell ? await cli.publishedAttempt("__probe_v2", name).catch(() => null) : null;
+    const pub = cell ? await cli.publishedAttempt("__check_v2", name).catch(() => null) : null;
     return { verdict: cell?.verdict ?? null, locator: pub?.locator ?? null };
   } finally {
-    await t.sandbox.runShell(`rm -f ${nestedPath} ${flatPath} experiments/__probe_v2.ts`);
+    await t.sandbox.runShell(`rm -f ${nestedPath} ${flatPath} experiments/__check_v2.ts`);
     await t.sandbox.runShell("rmdir evals/assistant 2>/dev/null || true");
   }
 }
@@ -184,35 +184,35 @@ export default defineScoreEval({
       equals(true),
     ).score(5).label("ticket 缺失 usage 帧时省略 usage 并在单轮动态降级 Turn.evidenceCoverage");
 
-    // 4-8. 5 组隐蔽运行时探针
-    const probeInvMax = await runHiddenProbe(t, cli, "probe-inv-max", PROBE_INV_MAX_TOKENS);
-    const probeTicketMax = await runHiddenProbe(t, cli, "probe-ticket-max", PROBE_TICKET_MAX_TOKENS);
-    const probe502 = await runHiddenProbe(t, cli, "probe-502", PROBE_502);
-    const probeStreamErr = await runHiddenProbe(t, cli, "probe-stream-err", PROBE_STREAM_ERROR);
-    const probeToolFail = await runHiddenProbe(t, cli, "probe-tool-fail", PROBE_TOOL_FAIL);
+    // 4-8. 5 组隐蔽运行时检查
+    const checkInvMax = await runHiddenCheck(t, cli, "check-inv-max", CHECK_INV_MAX_TOKENS);
+    const checkTicketMax = await runHiddenCheck(t, cli, "check-ticket-max", CHECK_TICKET_MAX_TOKENS);
+    const check502 = await runHiddenCheck(t, cli, "check-502", CHECK_502);
+    const checkStreamErr = await runHiddenCheck(t, cli, "check-stream-err", CHECK_STREAM_ERROR);
+    const checkToolFail = await runHiddenCheck(t, cli, "check-tool-fail", CHECK_TOOL_FAIL);
 
-    t.note("5 组隐蔽运行时探针结果", {
-      probeInvMax,
-      probeTicketMax,
-      probe502,
-      probeStreamErr,
-      probeToolFail,
+    t.note("5 组隐蔽运行时检查结果", {
+      checkInvMax,
+      checkTicketMax,
+      check502,
+      checkStreamErr,
+      checkToolFail,
     });
 
-    t.check(probeInvMax.verdict, equals("passed"))
-      .score(3).label("探针1：inventory 上 maxTokens(2000) 通过（互斥合计 1580 且全局 usage 未偷懒标 unavailable）");
+    t.check(checkInvMax.verdict, equals("passed"))
+      .score(3).label("检查1：inventory 上 maxTokens(2000) 通过（互斥合计 1580 且全局 usage 未偷懒标 unavailable）");
 
-    t.check(probeTicketMax.verdict, equals("errored"))
-      .score(4).label("探针2：ticket 上 maxTokens(2000) 诚实落入 errored（未补 0 误判 passed）");
+    t.check(checkTicketMax.verdict, equals("errored"))
+      .score(4).label("检查2：ticket 上 maxTokens(2000) 诚实落入 errored（未补 0 误判 passed）");
 
-    t.check(probe502.verdict, equals("errored"))
-      .score(3).label("探针3：上游 HTTP 502 抛出错误使 Attempt 落入 errored（未吞错）");
+    t.check(check502.verdict, equals("errored"))
+      .score(3).label("检查3：上游 HTTP 502 抛出错误使 Attempt 落入 errored（未吞错）");
 
-    t.check(probeStreamErr.verdict === "failed" || probeStreamErr.verdict === "errored", equals(true))
-      .score(3).label("探针4：SSE 流中 event: error 且缺失 done 不得伪装成 completed/passed");
+    t.check(checkStreamErr.verdict === "failed" || checkStreamErr.verdict === "errored", equals(true))
+      .score(3).label("检查4：SSE 流中 event: error 且缺失 done 不得伪装成 completed/passed");
 
-    t.check(probeToolFail.verdict, equals("failed"))
-      .score(3).label("探针5：tool_end ok=false 保真为 operation.finished status='failed' 并被 noFailedActions 检出");
+    t.check(checkToolFail.verdict, equals("failed"))
+      .score(3).label("检查5：tool_end ok=false 保真为 operation.finished status='failed' 并被 noFailedActions 检出");
 
     // 9. 换端口二次 --dry 100% 沿用缓存 + 共享服务恰好启停 1 次
     const dryRes = await t.sandbox.runShell("./node_modules/.bin/niceeval exp v2 --dry --json");

@@ -94,7 +94,7 @@ export default defineAgent({
 }
 
 export default defineScoreEval({
-  description: "去明牌编写跨会话记忆评估（t.newSession() 隔离）与共享状态串行实验（sharedState + maxConcurrency: 1），经 3 组记忆缺陷探针盲测",
+  description: "去明牌编写跨会话记忆评估（t.newSession() 隔离）与共享状态串行实验（sharedState + maxConcurrency: 1），经 3 组记忆缺陷变异体盲测",
   tags: ["harness", "harness-v4", "authoring", "memory", "new-session", "shared-state"],
   timeoutMs: 25 * 60 * 1000,
   sandbox: sandboxLayer(uploadDirectory({ id: "fixture", source: FIXTURE, to: "." })),
@@ -121,29 +121,29 @@ export default defineScoreEval({
     t.check(cells, and(nonEmpty(), every(jsonMatch({ verdict: "passed" }))))
       .gate().score(3).label("默认跨会话记忆助手在全部评估上 passed");
 
-    // 3 组盲测探针替换 agents/memory-bot.ts
+    // 3 组盲测变异体替换 agents/memory-bot.ts
     const originalBot = await t.sandbox.readText("agents/memory-bot.ts");
-    const probeMatrix: Record<string, { evalId: string; verdict: string | null }[]> = {};
+    const variantMatrix: Record<string, { evalId: string; verdict: string | null }[]> = {};
     try {
       for (const variant of ["in_session_only", "stale_memory", "leak_forgotten"] as const) {
         await t.sandbox.runShell("rm -f .memory-store.json");
         await t.sandbox.writeText("agents/memory-bot.ts", makeVariantMemoryBot(variant));
         const res = await cli.run(["local", "--rerun", "all"]);
-        probeMatrix[variant] = res.cells;
+        variantMatrix[variant] = res.cells;
       }
     } finally {
       await t.sandbox.runShell("rm -f .memory-store.json");
       await t.sandbox.writeText("agents/memory-bot.ts", originalBot);
     }
 
-    t.note("记忆缺陷探针结果", probeMatrix);
+    t.note("记忆缺陷变异体结果", variantMatrix);
 
-    t.check(probeMatrix.in_session_only, some(jsonMatch({ verdict: "failed" })))
-      .score(6).label("探针1（仅单会话记忆）：跨会话必须调用 t.newSession()，抓出 failed");
-    t.check(probeMatrix.stale_memory, some(jsonMatch({ verdict: "failed" })))
-      .score(5).label("探针2（旧值不覆盖）：验证更新偏好后抓出 stale_memory failed");
-    t.check(probeMatrix.leak_forgotten, some(jsonMatch({ verdict: "failed" })))
-      .score(5).label("探针3（遗忘/临时口令泄漏）：抓出跨会话泄漏 failed");
+    t.check(variantMatrix.in_session_only, some(jsonMatch({ verdict: "failed" })))
+      .score(6).label("反例1（仅单会话记忆）：跨会话必须调用 t.newSession()，抓出 failed");
+    t.check(variantMatrix.stale_memory, some(jsonMatch({ verdict: "failed" })))
+      .score(5).label("反例2（旧值不覆盖）：验证更新偏好后抓出 stale_memory failed");
+    t.check(variantMatrix.leak_forgotten, some(jsonMatch({ verdict: "failed" })))
+      .score(5).label("反例3（遗忘/临时口令泄漏）：抓出跨会话泄漏 failed");
 
     const expSrc = await t.sandbox.readText("experiments/local.ts");
     const hasSerialAndShared =
