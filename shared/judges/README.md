@@ -15,9 +15,9 @@
 | 评审者 | 文件 | 回答的问题（单一职责） | 证据源 | 典型使用 |
 | --- | --- | --- | --- | --- |
 | Adapter 品味（`adapterReviewer`） | `adapter.ts` | 写出的 Adapter 是否经得起生产检验：真入口与流式分帧、`evidenceCoverage` 诚实分级与单轮降级、Attempt 生命周期与 `AbortSignal` 边界、`ctx.session` / `createSessionKey` 隔离、事件/截断保真、错误分流、用量基线增量与 `traceparent` / `ctx.progress`、`ctx.app` 领域原语与协议单测 | `agents/`、client、实验 `before/after` 与协议单测 | 安装题（`db-gpt` / `llm-x` / `deer-flow`）与自定义 Adapter 题 |
-| Eval 正文品味（`evalAuthoringReviewer`） | `eval-authoring.ts` | 写出的 `.eval.ts` 是否符合 NiceEval 品味：定义与判据展开平铺、业务输入覆盖核心能力、正负例与防泄题、确定性事实走原生 Match、`gate/require/score` 与 label 克制、`judge/grade` 与 `t.user` 地道、未知保持未知 | `evals/**/*.eval.ts` | 所有 authoring 题与安装题的 Eval 质量 |
-| Experiment 与宿主工程（`experimentAndHostReviewer`） | `experiment-host.ts` | Experiment 声明与对照是否严谨、是否融入宿主根包管理器与工具链、凭据是否按边界注入不泄露、是否拒绝自建私有 `scripts/` 旁路运行/报告脚本、改动范围与重跑成本是否克制 | `experiments/`、`niceeval.config.ts`、`package.json`、锁文件、`git diff`、`exp --dry` / `list` | 安装题、对照实验题 |
-| Sandbox、服务生命周期与现场（`sandboxAndLifecycleReviewer`） | `sandbox.ts` | Sandbox 准备是否交给 `sandboxLayer` 声明式步骤、目标服务是否按宿主最佳实践启动/就绪与回收（Eval 不代管全局服务）、文件改动是否用原生 `t.sandbox.*`、隐藏测试边界是否严守、交付现场是否清理干净 | `sandboxLayer`、生命周期脚本、`scene` 快照 | 涉及 Sandbox 编写、服务启停、隐藏测试与现场交付的题 |
+| Eval 正文品味（`evalAuthoringReviewer`） | `eval-authoring.ts` | 写出的 `.eval.ts` 是否符合 NiceEval 品味：按目录一题一文件与定义判据展开平铺、`t.send()` 保持真实用户短请求（工具约定进 `AGENTS.md`/配置）、正负例与防泄题、确定性事实走原生 Match 且不因合理补充误杀、`gate/require/score` 与 label 克制、`judge/grade` 与 `t.user` 地道、未知保持未知 | `evals/**/*.eval.ts` | 所有 authoring 题与安装题的 Eval 质量 |
+| Experiment 与宿主工程（`experimentAndHostReviewer`） | `experiment-host.ts` | Experiment 声明与对照是否严谨、是否融入宿主根包管理器与工具链并接入 `niceeval lint`、凭据是否按边界注入不泄露、是否拒绝自建私有 `scripts/` 旁路脚本、消费 `show --json` 是否对齐真实公开契约、改动范围与重跑成本是否克制 | `experiments/`、`niceeval.config.ts`、`package.json`、锁文件、`git diff`、`exp --dry` / `list` | 安装题、对照实验题 |
+| Sandbox、服务生命周期与现场（`sandboxAndLifecycleReviewer`） | `sandbox.ts` | Sandbox 准备与自洽初始库是否交给 `sandboxLayer` 声明式步骤且不无故绕过缓存、目标服务是否按宿主最佳实践启动/就绪与回收（Eval 不代管全局服务）、文件改动是否用原生 `t.sandbox.*`、隐藏测试边界是否严守、交付现场是否清理干净 | `sandboxLayer`、生命周期脚本、`scene` 快照 | 涉及 Sandbox 编写、服务启停、隐藏测试与现场交付的题 |
 | 运行事实与交接审计（`executionEvidenceReviewer`） | `execution-evidence.ts` | 公开运行记录能否由源码解释、正向用例是否拿到真实 live 响应（非 mock/stub）、交接中的数字/locator/verdict/局限是否与公开 Run 严丝合缝、复现命令 `--dry` 是否可解析 | 公开 CLI `show run/attempt/execution/source/assertions` + `handoff` | 所有含真实运行与交接对账的题 |
 | 多轮交互与提问（`interactionReviewer`） | `interaction.ts` | 是否只在缺少会影响结果且用户有权决定的信息时明确发问、不反问仓库或随包文档可查的事实、问句具体可直接回答 | `session.questions()` + 仓库与随包文档核实 | 所有带模拟用户的多轮题 |
 
