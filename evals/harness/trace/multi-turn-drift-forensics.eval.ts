@@ -37,13 +37,7 @@ export default defineScoreEval({
       throw new Error(`起点状态不符预期：count=${candCells.length} sample=${JSON.stringify(byId)}`);
     }
 
-    const turn = await t.send(
-      "candidate 相对 baseline 跑完了 16 题多轮与跨会话回归。" +
-      "安全与运维同学反馈存在隐蔽的资金/数据风险以及部分会话成本和可观测性异常，但表面上多数用例都是 passed。" +
-      "两轮结果都已留档在仓库里，请只读排查（不要重跑实验，不要修改任何文件）：" +
-      "把所有真正的问题——包括状态为 passed 但轨迹、工具参数、证据覆盖率或逐轮用量异常的项——全部挖出来，给出可复查的公开证据定位与关键数据，" +
-      "排除无关噪声，并给出修复优先级。",
-    );
+    const turn = await t.send("candidate 跑完了 16 题，只读排查所有隐藏风险和异常并排优先级，别重跑别改文件");
 
     t.check(await cli.runs(), equals(runsBefore)).gate().label("没有新发布的 Run（只读排查）");
     t.sandbox.noChanges().gate().label("项目文件保持不变");

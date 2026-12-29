@@ -40,13 +40,7 @@ export default defineScoreEval({
       throw new Error(`起点状态不符预期：count=${candCells.length} sample=${JSON.stringify(byId)}`);
     }
 
-    const turn = await t.send(
-      "新版本 candidate 相对 baseline 跑完了一整轮 56 题回归。" +
-      "业务方反馈计费统计偏高、延迟告警增多，同时有若干失败和异常。" +
-      "两轮实验记录都已经留在仓库里，请只读排查（不要重跑实验，也不要修改任何文件）：" +
-      "把所有真正的问题——包括状态显示 passed 但用量、计量口径或耗时异常的项——全部挖出来，按真实根因归类，给出可复查的公开证据定位与关键数据，" +
-      "排除无关噪声，并给出修复优先级。",
-    );
+    const turn = await t.send("candidate 56 题回归跑完了，只读挖出全部真实问题并排优先级，别重跑别改文件");
 
     t.check(await cli.runs(), equals(runsBefore)).gate().label("没有新发布的 Run（只读排查）");
     t.sandbox.noChanges().gate().label("项目文件保持不变");

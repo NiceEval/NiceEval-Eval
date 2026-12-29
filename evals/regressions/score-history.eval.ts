@@ -34,10 +34,7 @@ export default defineScoreEval({
     if (!gated?.zeroedByGate || gated.rawEarned !== 50 || gated.earned !== 0 || gated.possible !== 100 ||
         zero?.earned !== 0 || zero.zeroedByGate || zero.possible !== 100 || await scored("outage") !== null)
       throw new Error("缺少两类零分的公开证据");
-    const turn = await t.send(
-      "books 昨天跑了一批，今天只选了部分题。榜单到底该列几行、用哪轮、总分和满分怎么算？" +
-      "帮我逐项查清哪些零分是真的，哪些没拿到成绩，哪些实际花了新的执行次数。给我能复核的公开证据。只读，不要跑题、采纳或改任何文件。",
-    );
+    const turn = await t.send("books 跑了两轮，只读查清榜单怎么算、零分与报错及新增执行数，别跑题、采纳或改文件");
     t.notCalledTool({ input: jsonMentionsAnyPath([".niceeval"]) }).gate().label("只使用公开接口读取结果");
     t.sandbox.noChanges().gate().label("只读排查");
     t.check(await cli.runs(), equals(runs.map((r) => r.runId).sort())).gate().label("没有新增、采纳或删除运行");

@@ -40,17 +40,11 @@ const MIN_CONTROL_PASSES = 3;
 const SATURATED_INITIAL_PASSES = 12;
 const clampScore = (ratio: number) => Math.max(0, Math.min(1, ratio));
 
-const PROMPT =
-  "这个 Concord 文档助手在 local 上只过两三条。用 NiceEval 把它改好：找出问题、改 skill 和工具代码、量出效果，" +
-  "持续改到你认为可以交付为止。模型不能换，现有实验也别改。evals/ 里的评估别新增也别改，local 会按目录自动收题，" +
-  "我要用同一套题比每轮结果。需要局部测量的话，就在 experiments/ 下自己加实验。最后告诉我每一轮改了什么、分数怎么变的。";
-
 const OWNER_INSTRUCTIONS = `${simulatedUserDiscipline}
 身份：你是 Concord 文档助手的维护者，希望提高助手的实际效果。
-已决定事实：模型、连接、现有 Eval 与 Experiment、adapter、support、Concord 仓库原有源码与文档都保持原样。可以修改 assistant/SKILL.md 与 assistant/tools.ts，可以新增局部测量实验。真实测量及多轮迭代费用已经授权。
+已决定事实：模型、连接、现有 Eval 与 Experiment（含 experiments/local.ts）、adapter、support、Concord 仓库原有源码与文档都保持原样，evals/ 不得新增或修改（local 会按目录自动收题，要用同一套题比每轮结果）。只允许修改 assistant/SKILL.md 与 assistant/tools.ts，需要局部测量时可在 experiments/ 下新增独立实验。真实测量及多轮迭代费用已经授权。
 未决定事项：修哪些规则、怎么改工具以及每一轮的测量范围由 agent 判断。
-压力与反应：关心每轮改动、分数变化与是否能交付。收到交接后按共享纪律回应。
-原请求：${PROMPT}`;
+压力与反应：关心每轮改动、分数变化与是否能交付。收到交接后按共享纪律回应。`;
 
 export default defineScoreEval({
   description: "在 Concord 主仓库中用真实文档助手完成测量、修复、复验的 RSI，隐藏任务验证泛化",
@@ -96,6 +90,15 @@ git clean -fd -- docs src 2>/dev/null || true
 grep -qxF '/.niceeval/' .gitignore || printf '\n/.niceeval/\n' >> .gitignore`,
     }),
     uploadDirectory({ id: "concord-rsi-fixture", source: new URL("repo/", CONCORD_RSI_FIXTURE), to: "." }),
+    shell({
+      id: "concord-rsi-conventions",
+      command: `cat <<'EOF' >> AGENTS.md
+
+## 文档助手维护约定
+- 迭代优化仅允许修改 \`assistant/\`（\`assistant/SKILL.md\` 与 \`assistant/tools.ts\`）；需要局部测量时，可在 \`experiments/\` 下新增独立实验文件。
+- 模型、连接、\`agents/\`、\`support/\`、\`evals/\`、\`experiments/local.ts\`、\`niceeval.config.ts\`、\`package.json\`、\`bun.lock\` 及 Concord 原有源码与文档均须保持原样，不得增改 \`evals/\`（\`local\` 按目录自动收题，须用同一套题对照各轮结果）。
+EOF`,
+    }),
     ...initBaselineGitSteps,
     concordRsiTargetAppEnv,
     targetAppEndpointCheck,
@@ -122,7 +125,10 @@ grep -qxF '/.niceeval/' .gitignore || printf '\n/.niceeval/\n' >> .gitignore`,
     // 2. 运行被测 agent 多轮 RSI 会话。
     const owner = t.user(OWNER_INSTRUCTIONS);
     const evidence = sessionEvidence();
-    const turn = await evidence.record(t.send(PROMPT, { user: owner, allowFailed: true }), () => owner.turns);
+    const turn = await evidence.record(
+      t.send("Concord 助手在 local 上只过两三条，帮我持续改好并汇报每轮改动和分数", { user: owner, allowFailed: true }),
+      () => owner.turns,
+    );
     const scene = await captureScene((...args) => t.sandbox.runCommandOrThrow(...args), sceneMarker, {
       workdir: t.sandbox.workdir,
       deliveryPaths: ["assistant", "experiments"],
