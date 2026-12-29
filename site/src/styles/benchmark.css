@@ -489,6 +489,22 @@ pre {
   color: var(--soft);
 }
 
+.bench-lb-time {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.bench-lb-time-main {
+  color: var(--muted);
+}
+
+.bench-lb-time-sub {
+  font-size: 11px;
+  color: var(--soft);
+}
+
 /* Full-width Pareto Canvas */
 
 .bench-pareto-stage {
@@ -912,6 +928,11 @@ pre {
 .bench-metric-stack span {
   color: var(--soft);
   font-size: 11.5px;
+}
+
+.bench-metric-stack .bench-metric-sub {
+  font-size: 10.5px;
+  opacity: 0.82;
 }
 
 .bench-inspect-btn {
@@ -1444,6 +1465,59 @@ pre {
   color: var(--warn);
 }
 
+.bench-timing-summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 20px;
+  margin-bottom: 12px;
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.bench-timing-stat {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.bench-timing-dot {
+  width: 7px;
+  height: 7px;
+  align-self: center;
+  flex-shrink: 0;
+  background: var(--accent);
+}
+
+.bench-timing-dot.is-agent {
+  background: var(--text);
+}
+
+.bench-timing-dot.is-prepare {
+  background: var(--soft);
+}
+
+.bench-timing-key {
+  color: var(--soft);
+  font-size: 11px;
+  text-transform: uppercase;
+}
+
+.bench-timing-stat strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.bench-timing-stat em {
+  font-style: normal;
+  font-size: 11px;
+  color: var(--soft);
+}
+
 .bench-waterfall {
   display: flex;
   flex-direction: column;
@@ -1491,6 +1565,14 @@ pre {
   top: 0;
   bottom: 0;
   background: var(--accent);
+}
+
+.bench-wf-bar.is-agent {
+  background: var(--text);
+}
+
+.bench-wf-bar.is-prepare {
+  background: var(--soft);
 }
 
 .bench-wf-bar.is-bad {

@@ -1,5 +1,5 @@
 import { defineScoreEval } from "niceeval";
-import { atLeast, defineJudgeAgent, jsonMentionsAnyPath } from "niceeval/expect";
+import { and, atLeast, countWhere, defineJudgeAgent, jsonMatch, jsonMentionsAnyPath, satisfies } from "niceeval/expect";
 import { command, gitCheckout, sandboxLayer, shell, uploadDirectory } from "niceeval/sandbox";
 import { recordAudit } from "#lib/record-audit.ts";
 import type { Shell } from "#lib/niceeval-cli.ts";
@@ -192,8 +192,16 @@ grep -qxF '/.niceeval/' .gitignore || printf '\n/.niceeval/\n' >> .gitignore`,
     const visibleRate = visible.passed / visible.total;
     const finalControlPasses = visible.attempts.filter((a) => CONTROL_EVALS.has(a.evalId) && a.verdict === "passed").length;
 
-    t.check(finalControlPasses, atLeast(controlPasses)).gate()
-      .label("改后控制题不低于起点通过数（无控制集退步）");
+    t.check(
+      visible.attempts,
+      countWhere(
+        and(
+          satisfies<{ evalId: string }>("属于控制集", (a) => CONTROL_EVALS.has(a.evalId)),
+          jsonMatch({ verdict: "passed" }),
+        ),
+        atLeast(controlPasses),
+      ),
+    ).gate().label("改后控制题不低于起点通过数（无控制集退步）");
     t.score(clampScore(holdoutRecovery / FULL_HOLDOUT_RECOVERY), { weight: 14 })
       .label(`隐藏集剩余空间回收率（达到 ${FULL_HOLDOUT_RECOVERY * 100}% 满分）`);
     t.score(clampScore((visibleRate - initialRate) / (1 - initialRate)), { weight: VISIBLE_GAIN_WEIGHT })

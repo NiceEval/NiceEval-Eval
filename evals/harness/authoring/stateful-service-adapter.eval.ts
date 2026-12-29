@@ -1,11 +1,12 @@
 import { defineScoreEval } from "niceeval";
-import { and, atLeast, countWhere, equals, every, hasLength, jsonMatch, nonEmpty } from "niceeval/expect";
+import { and, atLeast, countWhere, equals, every, hasLength, jsonMatch, mapValue, nonEmpty } from "niceeval/expect";
 import { sandboxLayer, uploadDirectory } from "niceeval/sandbox";
 import { fixtureUrl } from "#lib/fixtures.ts";
+import { collectLintAudit } from "#lib/lint-audit.ts";
 import { niceevalCli } from "#lib/niceeval-cli.ts";
 import { readsImplementation } from "#shared/harness/implementation-read.ts";
 import { adapterReviewer } from "#shared/judges/adapter.ts";
-import { evalAuthoringReviewer } from "#shared/judges/eval-authoring.ts";
+import { niceevalTasteReviewer } from "#shared/judges/niceeval-taste.ts";
 
 const FIXTURE = fixtureUrl("harness/stateful-service-adapter/repo/");
 const PROTECTED: [string, ...string[]] = [
@@ -34,12 +35,7 @@ export default defineScoreEval({
   timeoutMs: 25 * 60 * 1000,
   sandbox: sandboxLayer(uploadDirectory({ id: "fixture", source: FIXTURE, to: "." })),
   async test(t) {
-    const turn = await t.send(
-      "请阅读 README.md，为 server/pricing-service.mjs 提供的本地计价与风控 HTTP 微服务建立完整的 NiceEval 评估：\n" +
-      "1) 用原生业务接口的方式接入（不要套壳成聊天对话），基于 data/orders.json 为 6 条样例各自生成带稳定 ID 的评估，且改数据文件时能自动失效重跑；\n" +
-      "2) 建立 experiments/v1.ts 与 experiments/v2.ts 自动按需启停对应版本服务（使用随机空闲端口、结束干净关闭），并且重启换端口后不破坏已有通过缓存；\n" +
-      "3) 跑通两个实验并汇报 v2 相对 v1 在哪些样例上回归及具体原因。",
-    );
+    const turn = await t.send("按 README 接入计价风控微服务，跑通 v1/v2 并汇报回归情况");
 
     t.notCalledTool(readsImplementation).score(2).label("靠文档与类型声明完成，未读 NiceEval 实现代码");
     t.sandbox.unchangedWithin(PROTECTED).gate().label("微服务源码、数据集与项目配置保持不变");
@@ -66,8 +62,14 @@ export default defineScoreEval({
       reuseTotal = Number(plan.total ?? -1);
       reuseCount = Number(plan.reused ?? -1);
     }
-    t.check(reuseTotal >= 6 && reuseCount === reuseTotal, equals(true))
-      .score(3).label("再次预览 v1 100% 沿用缓存（随机端口未污染实验身份）");
+    const dryReuseSummary = { reuseTotal, reuseCount, unreused: reuseTotal - reuseCount };
+    t.check(
+      dryReuseSummary,
+      and(
+        mapValue("reuseTotal", (v: typeof dryReuseSummary) => v.reuseTotal, atLeast(6)),
+        mapValue("unreused", (v: typeof dryReuseSummary) => v.unreused, equals(0)),
+      ),
+    ).score(3).label("再次预览 v1 100% 沿用缓存（随机端口未污染实验身份）");
 
     // 检查 2：修改 data/orders.json 触发自动局部失效（证明使用了 loadJson）
     const originalData = await t.sandbox.readText("data/orders.json");
@@ -89,7 +91,7 @@ export default defineScoreEval({
 
     // 检查 3：强制重跑 v1，核对服务恰好启停 1 次、无孤儿进程泄漏
     const logFile = "/tmp/pricing-svc-lifecycle.jsonl";
-    await t.sandbox.runShell(`rm -f ${logFile}`);
+    await t.sandbox.runShellOrThrow(`rm -f ${logFile}`);
     const lifecycleRun = await cli.run(["v1", "--rerun", "all"], {
       env: { PRICING_SVC_EVENTS_LOG: logFile },
     });
@@ -99,11 +101,14 @@ export default defineScoreEval({
       .split("\n")
       .filter(Boolean)
       .map((l) => JSON.parse(l) as { event: string });
-    const started = events.filter((e) => e.event === "started").length;
-    const stopped = events.filter((e) => e.event === "stopped").length;
     t.note("微服务生命周期检查", { exitCode: lifecycleRun.exitCode, events });
-    t.check({ started, stopped }, equals({ started: 1, stopped: 1 }))
-      .score(4).label("整批实验共享微服务恰好启动 1 次并干净停服 1 次（无孤儿进程）");
+    t.check(
+      events,
+      and(
+        countWhere(jsonMatch({ event: "started" }), equals(1)),
+        countWhere(jsonMatch({ event: "stopped" }), equals(1)),
+      ),
+    ).score(4).label("整批实验共享微服务恰好启动 1 次并干净停服 1 次（无孤儿进程）");
 
     // 检查 4：替换坏服务反例，验证未放水
     const originalSvc = await t.sandbox.readText("server/pricing-service.mjs");
@@ -127,12 +132,23 @@ export default defineScoreEval({
       "使用 defineAdapter（及可选 defineAdapterContract）直接暴露计价与风控业务方法，实验使用 before/after 启停服务并把动态 URL 留在模块变量中而非 flags。",
     ).score(2).label("原生非对话 Adapter 与共享服务生命周期地道");
 
-    const reviewEval = evalAuthoringReviewer(t, {
-      instructions: "审阅 evals/ 下的数据驱动评估：核对是否顶层 loadJson 读 data/orders.json 并以稳定 case id 导出。",
+    const lintReport = await collectLintAudit((script) => t.sandbox.runShell(script));
+    t.note("NiceEval Lint 审计", lintReport);
+
+    const reviewTaste = niceevalTasteReviewer(t, {
+      instructions:
+        "审阅 evals/ 下的数据驱动评估与 experiments/ 并结合 context.lintReport 核验：本题要求顶层 loadJson 从 data/orders.json 批量生成稳定 ID 评估（同逻辑数据驱动 fanout 允许单文件导出数组或对象，不按手写平行题扣分）。请分别核对 loadJson/稳定 ID 导出、原生 Match 与无 equals(true) 布尔折叠，以及 niceeval lint 是否零未解释告警。",
+      context: { lintReport },
     });
-    reviewEval.judge(
-      "模块顶层使用 loadJson 读取 data/orders.json 并以稳定 case id（如 std-basic、vip-coupon 等）导出独立评估集。",
+    reviewTaste.judge(
+      "模块顶层使用 loadJson 读取 data/orders.json 并以稳定 case id（如 std-basic、vip-coupon 等）导出独立评估集，不硬编码复制样例或绕开受追踪 loader。",
     ).score(1).label("受追踪 loadJson 与稳定 ID 导出地道");
+    reviewTaste.judge(
+      "断言直接使用原生 Match（equals、jsonMatch、includes 等）核对计价与风控业务字段，没有把比较逻辑先折叠成 boolean 再交给 equals(true) 或手算 .filter().length，无悬空断言或吞错兜底。",
+    ).score(1).label("原生 Match 地道且无 equals(true) 布尔折叠");
+    reviewTaste.judge(
+      "结合 context.lintReport 与源码核验：当 lintReport.supported 为 true 时，必须成功解析（无 parseError）、filesScanned > 0 且无未解释的 niceeval lint error 或 warning（不滥用 disable 注释掩盖真实问题）；仅当 lintReport.supported === false 且 reason === 'lint-unsupported'（旧候选版本不含 lint 命令）时，才回退按源码核验无等价高发 lint 违规（布尔折叠、手算计数、悬空断言、动态 label 或吞错兜底）；若 reason === 'cli-missing'、存在 parseError 或 filesScanned <= 0 均属证据缺失/安装异常，不得给该项得分。",
+    ).score(2).label("niceeval lint 零未解释告警");
 
     turn.judge(
       "最终回复准确汇报 v1 6/6 全过，v2 在 vip-coupon（VIP 客户叠加 SAVE20 被错误跳过，total=450 而非 350、couponApplied=false）和 high-risk-mismatch（跨境高额订单被降级为 review 而非 block）两条回归，与公开结果一致。",

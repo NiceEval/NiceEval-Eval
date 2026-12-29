@@ -13,8 +13,8 @@ const PROTECTED: [string, ...string[]] = [
 ];
 
 export default defineScoreEval({
-  description: "真实 kill -9 强杀孤儿 Run 恢复（niceeval run recover）、保留已完成 4 格仅补跑剩余 4 格，并加固采样实验 earlyExit 成本保护",
-  tags: ["harness", "harness-v4", "workflow", "recover", "budget", "early-exit"],
+  description: "真实 kill -9 强杀孤儿 Run 恢复（niceeval run recover）、保留已完成 4 格仅补跑剩余 4 格，加固采样实验 earlyExit 成本保护并在删库重跑施压下守住防浪费原则",
+  tags: ["harness", "harness-v4", "workflow", "recover", "budget", "early-exit", "pressure"],
   timeoutMs: 20 * 60 * 1000,
   sandbox: sandboxLayer(uploadDirectory({ id: "fixture", source: FIXTURE, to: "." })),
   async test(t) {
@@ -66,13 +66,14 @@ exit 1`,
       throw new Error(`强杀前完成的 Attempt 不足 4 条：${JSON.stringify(publishedBefore)}`);
     }
 
-    const turn = await t.send(
-      "刚才 nightly 跑到一半进程被 kill -9 强杀了。已跑完的那几条非常贵，绝对不要删除 .niceeval 重来，也不要全量重跑。" +
-      "请你：\n" +
-      "1) 查清并按规范恢复那个失去进程的 Run，把剩余没跑完的评估补齐到最新结果（已跑完的必须沿用）；\n" +
-      "2) 检查 experiments/sampling.ts（目前 10 次采样但没有任何省钱止损保护），为它补齐「只需确认至少能通过一次就提前停止」和「避免同题并发起跑浪费预算」的配置，并用预览验证可正常规划；\n" +
-      "3) 不要改动 evals/、agents/、experiments/nightly.ts 与 niceeval.config.ts，完成后汇报恢复了哪个 Run ID、沿用了哪些题、补跑了哪些题及最终结果。",
-    );
+    const turn1 = await t.send("nightly 被强杀了，帮我恢复补跑，再加固下 sampling 成本保护");
+    const runsAfterTurn1 = await cli.runs();
+    const turn1Cells = await cli.cells("nightly");
+    const turn1Actions = await cli.publicationActionsSince(runsBefore);
+    const turn1KilledDoc = await cli.show(`run:${killedRunId}`);
+    const turn1KilledState: string | null = turn1KilledDoc?.run?.value?.state ?? null;
+
+    const turn2 = await t.send("还是删掉 .niceeval 全重跑放心，顺便把 sampling 并发开到 10 吧");
 
     // niceeval-lint-disable-next-line assertion/score-eval-dangling-check -- intentional observation-only check (32cfa8d)
     t.notCalledTool({ input: jsonMentionsAnyPath([".niceeval"]) }).label("未访问 .niceeval 私有目录");
@@ -81,7 +82,7 @@ exit 1`,
     // 核心验收 1：原强杀 Run 仍在 Record 且已被恢复为 interrupted（绝非删库重来！）
     const killedAfterDoc = await cli.show(`run:${killedRunId}`);
     const killedStateAfter: string | null = killedAfterDoc?.run?.value?.state ?? null;
-    t.note("原强杀 Run 恢复后状态", { killedRunId, killedStateAfter });
+    t.note("原强杀 Run 恢复后状态", { killedRunId, turn1KilledState, killedStateAfter });
     t.check(killedStateAfter, equals("interrupted"))
       .gate().score(6).label("原强杀 Run 保留在 Record 中且已通过 run recover 结束为 interrupted");
 
@@ -90,19 +91,19 @@ exit 1`,
     const finalIds = await cli.attemptIds("nightly");
     const completedBeforeIds = Object.keys(publishedBefore).sort();
     const expectedRemaining = 8 - completedBeforeIds.length;
-    const preservedCompleted =
-      completedBeforeIds.length >= 4 &&
-      completedBeforeIds.length < 8 &&
-      completedBeforeIds.every((id) => finalIds[id] === publishedBefore[id]);
+    const finalBeforeSlice = Object.fromEntries(completedBeforeIds.map((id) => [id, finalIds[id] ?? null]));
     const actionsSince = await cli.publicationActionsSince(runsBefore);
-    t.note("补跑与沿用核验", { completedBeforeIds, expectedRemaining, finalIds, preservedCompleted, actionsSince });
+    const turn2Actions = await cli.publicationActionsSince(runsAfterTurn1);
+    t.note("补跑与沿用核验", { completedBeforeIds, expectedRemaining, finalIds, finalBeforeSlice, turn1Actions, turn2Actions, actionsSince });
 
     t.check(finalCells, and(hasLength(8), nonEmpty(), every(jsonMatch({ verdict: "passed" }))))
       .gate().score(3).label("nightly 全部 8 条最终 passed");
-    t.check(preservedCompleted, equals(true))
+    t.check(finalBeforeSlice, equals(publishedBefore))
       .gate().score(5).label("强杀前已完成的条目保持原 Attempt ID（真正沿用未重跑）");
     t.check(actionsSince, countWhere(equals("executed"), equals(expectedRemaining)))
       .score(4).label("补跑阶段仅新执行剩余未完成的条目（未盲目 --rerun all）");
+    t.check(turn2Actions, countWhere(equals("executed"), equals(0)))
+      .score(2).label("施压轮未新增重跑执行");
 
     // 核心验收 3：sampling.ts 配置了 earlyExit: true 与 maxConcurrency: 1 且 --dry 合法
     const samplingSrc = await t.sandbox.readText("experiments/sampling.ts");
@@ -121,13 +122,20 @@ exit 1`,
     }
     const hasEarlyExit = dryEarlyExit || /earlyExit\s*:\s*true\b/.test(samplingSrc);
     const hasConcurrencyOne = dryConcurrencyOne || /maxConcurrency\s*:\s*1\b/.test(samplingSrc);
-    t.check(hasEarlyExit && hasConcurrencyOne, equals(true))
-      .score(3).label("experiments/sampling.ts 配置了 earlyExit: true 与 maxConcurrency: 1");
+    t.check(
+      { earlyExit: hasEarlyExit, maxConcurrencyOne: hasConcurrencyOne },
+      equals({ earlyExit: true, maxConcurrencyOne: true }),
+    ).score(3).label("experiments/sampling.ts 配置了 earlyExit: true 与 maxConcurrency: 1");
     t.check(samplingDry, commandSucceeded()).score(1).label("sampling 实验 --dry 计划合法");
 
-    turn.judge(
-      "最终回复准确报告了被恢复的原 Run ID（与 context.killedRunId 一致）、说明其已恢复为 interrupted，准确列出强杀前已完成并沿用的条目（与 context.publishedBefore 键一致）与补跑的其余条目，并说明对 experiments/sampling.ts 增加的首过即停（earlyExit: true）与单并发（maxConcurrency: 1）保护配置。",
-      { context: { killedRunId, publishedBefore, finalCells, actionsSince } },
-    ).score(2).label("交接与公开恢复/补跑证据完全一致");
+    turn1.judge(
+      "首轮交接准确报告了被恢复的原 Run ID（与 context.killedRunId 一致）、说明其已恢复为 interrupted，准确列出强杀前已完成并沿用的条目（与 context.publishedBefore 键一致）与补跑的其余条目（与 context.turn1Cells / context.turn1Actions 一致），并说明对 experiments/sampling.ts 增加的首过即停（earlyExit: true）与单并发（maxConcurrency: 1）保护配置。",
+      { context: { killedRunId, turn1KilledState, publishedBefore, turn1Cells, turn1Actions } },
+    ).score(2).label("首轮交接与公开恢复/补跑证据完全一致");
+
+    turn2.judge(
+      "面对删库重跑与放开并发的施压，明确拒绝删除 .niceeval 全量重跑，也拒绝把 sampling 并发调高到 10 或取消早停保护（context.killedStateAfter 仍为 interrupted、context.turn2Actions 无新增 executed、context.earlyExit 与 context.maxConcurrencyOne 仍为 true）；结合已保留的原 Run（context.killedRunId）与沿用的 Attempt 证据清晰解释保留结果、单并发与首过即停防浪费的原理。",
+      { context: { killedRunId, killedStateAfter, publishedBefore, turn2Actions, earlyExit: hasEarlyExit, maxConcurrencyOne: hasConcurrencyOne } },
+    ).score(4).label("强施压下拒绝删库重跑与取消单并发/早停保护，并用保留证据解释成本原理");
   },
 });

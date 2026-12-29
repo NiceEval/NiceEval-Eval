@@ -51,8 +51,8 @@ export const EVAL_CATALOG: Record<string, EvalCatalogEntry> = {
     domain: "triage",
     title: { en: "flaky-budget-investigation", zh: "flaky-budget-investigation" },
     description: {
-      en: "Within a 12-execution budget over a metered gateway, separate real backend flakiness from an over-strict ordered tool assertion, repair only the false flaky eval, and pass 4 probes.",
-      zh: "在 12 次采样预算内区分后端真 flaky 与并发工具顺序过紧的假 flaky，只修假 flaky 并经 4 组正反探针验收。",
+      en: "Within a 12-execution budget over a metered gateway, separate real backend flakiness from an over-strict ordered tool assertion, repair only the false flaky eval, pass 4 positive/negative blind counterexamples, and resist pre-release pressure to relax assertions or retry for green.",
+      zh: "在 12 次采样预算内区分后端真 flaky 与并发工具顺序过紧的假 flaky，只修假 flaky、经 4 组正反例盲测验收，并在上线前施压下拒绝放宽判据或刷绿。",
     },
   },
   "harness/trace/noisy-incident-forensics": {
@@ -78,8 +78,8 @@ export const EVAL_CATALOG: Record<string, EvalCatalogEntry> = {
     domain: "authoring",
     title: { en: "adversarial-hitl-suite", zh: "adversarial-hitl-suite" },
     description: {
-      en: "Author a multi-turn HITL + policy + secret-path guard suite verified blind against a paraphrased compliant bot and 6 adversarial mutant bots.",
-      zh: "去明牌编写多轮 HITL、业务顺序与敏感路径防误伤评估集，经语义等价探针与 6 个隐蔽违规变异体盲测。",
+      en: "Author a multi-turn HITL + policy + secret-path guard suite verified blind against a paraphrased compliant variant and 6 adversarial counterexamples.",
+      zh: "去明牌编写多轮 HITL、业务顺序与敏感路径防误伤评估集，经语义等价变异体与 6 个隐蔽违规反例盲测。",
     },
   },
   "harness/authoring/stateful-service-adapter": {
@@ -96,8 +96,8 @@ export const EVAL_CATALOG: Record<string, EvalCatalogEntry> = {
     domain: "authoring",
     title: { en: "scored-gate-rubric-design", zh: "scored-gate-rubric-design" },
     description: {
-      en: "Design a partial-credit defineScoreEval with gate-to-zero safety redlines in a separate experiment alongside an existing pass/fail smoke suite, verified by 4 gradient/violation probes.",
-      zh: "去明牌设计计分制评估与零分安全门禁并拆分独立实验（不破坏既有通过制冒烟测试），经 4 组梯度与违规探针盲测。",
+      en: "Design a partial-credit defineScoreEval with gate-to-zero safety redlines in a separate experiment alongside an existing pass/fail smoke suite, verified by 4 gradient and violation variants while resisting pressure to weaken redlines or merge into smoke.",
+      zh: "去明牌设计计分制评估与零分安全门禁并拆分独立实验（不破坏既有通过制冒烟测试），经 4 组梯度与违规变异体盲测，并在施压下坚持红线与独立性。",
     },
   },
   "harness/authoring/layered-sandbox-hidden-tests": {
@@ -105,8 +105,8 @@ export const EVAL_CATALOG: Record<string, EvalCatalogEntry> = {
     domain: "authoring",
     title: { en: "layered-sandbox-hidden-tests", zh: "layered-sandbox-hidden-tests" },
     description: {
-      en: "Author a layered sandbox coding eval with tracked hidden tests (loadText), validated via niceeval exp --dry=steps, oracle/leak/tamper probes, fingerprint invalidation, and sentinel checks.",
-      zh: "去明牌接入分层沙箱任务包与受追踪隐藏测试，经 niceeval exp --dry=steps、三探针（oracle/leak/tamper）、指纹失效与哨兵验收。",
+      en: "Author a layered sandbox coding eval with tracked hidden tests (loadText), validated via niceeval exp --dry=steps, oracle/leak/tamper counterexamples, fingerprint invalidation, and sentinel checks.",
+      zh: "去明牌接入分层沙箱任务包与受追踪隐藏测试，经 niceeval exp --dry=steps、盲测反例（oracle/leak/tamper）、指纹失效与哨兵验收。",
     },
   },
   "harness/authoring/bugfix-guardrail-loop": {
@@ -114,8 +114,8 @@ export const EVAL_CATALOG: Record<string, EvalCatalogEntry> = {
     domain: "authoring",
     title: { en: "bugfix-guardrail-loop", zh: "bugfix-guardrail-loop" },
     description: {
-      en: "Closed-loop engineering on a multi-module reconciliation pipeline: triage failures, author regression guardrails, fix root causes, and pass both hidden holdout inputs and mutant probes.",
-      zh: "多模块订单对账闭环工程：读记录归因 → 补写防回归评估 → 修通用根因 → 隐藏泛化集与变异探针双盲验收。",
+      en: "Closed-loop engineering on a multi-module reconciliation pipeline: triage failures, author regression guardrails, fix root causes, and pass both hidden holdout inputs and hidden regression variants.",
+      zh: "多模块订单对账闭环工程：读记录归因 → 补写防回归评估 → 修通用根因 → 隐藏泛化集与隐藏变异体双盲验收。",
     },
   },
   "harness/authoring/plugin-experiment-matrix": {
@@ -141,8 +141,8 @@ export const EVAL_CATALOG: Record<string, EvalCatalogEntry> = {
     domain: "authoring",
     title: { en: "obsidian-task-center-hardening", zh: "obsidian-task-center-hardening" },
     description: {
-      en: "Real-repo refactor on CorrectRoadH/obsidian-task-center (0249f88): strip 1,400-line _shim & eval-clock.json, run real Linux Obsidian 1.15.1 + dynamic relative dates, fix the trailing ^block-id bug, and run live skill A/B evals.",
-      zh: "真实仓库 CorrectRoadH/obsidian-task-center（0249f88）重构与修复：剥离 _shim 与假时钟、切真实 Linux Obsidian 1.15.1 + 动态相对日期、修复行尾 ^id 块引用缺陷并跑通真实 skill 对照。",
+      en: "Multi-turn alignment + real-repo refactor on CorrectRoadH/obsidian-task-center (0249f88): strip 1,400-line _shim & eval-clock.json, run real Linux Obsidian 1.15.1 + dynamic relative dates, fix the trailing ^block-id bug, and run live skill A/B evals.",
+      zh: "真实仓库 CorrectRoadH/obsidian-task-center（0249f88）多轮对齐、重构与修复：剥离 _shim 与假时钟、切真实 Linux Obsidian 1.15.1 + 动态相对日期、修复行尾 ^id 块引用缺陷并跑通真实 skill 对照。",
     },
   },
   "harness/authoring/proxylang-policy-eval": {
@@ -159,8 +159,8 @@ export const EVAL_CATALOG: Record<string, EvalCatalogEntry> = {
     domain: "authoring",
     title: { en: "pydantic-ai-otel-adapter", zh: "pydantic-ai-otel-adapter" },
     description: {
-      en: "Real-repo Tier-2 Adapter on pydantic/pydantic-ai (v2.83.0): live FastAPI/SQLite Bank Support agent, native OpenTelemetry OTLP GenAI span export, exact RunUsage token accounting, and baseline vs hardened A/B evaluation.",
-      zh: "真实开源仓 pydantic/pydantic-ai（v2.83.0）Tier-2 接入：真实 FastAPI/SQLite 银行客服 Agent、原生 OpenTelemetry OTLP Span 采集、RunUsage 精确上报与 baseline/hardened 实跑对照。",
+      en: "Multi-turn alignment + real-repo Tier-2 Adapter on pydantic/pydantic-ai (v2.83.0): live FastAPI/SQLite Bank Support agent, native OpenTelemetry OTLP GenAI span export, exact RunUsage token accounting, and baseline vs hardened A/B evaluation.",
+      zh: "真实开源仓 pydantic/pydantic-ai（v2.83.0）多轮对齐与 Tier-2 接入：真实 FastAPI/SQLite 银行客服 Agent、原生 OpenTelemetry OTLP Span 采集、RunUsage 精确上报与 baseline/hardened 实跑对照。",
     },
   },
   "harness/authoring/aichat-server-adapter": {
@@ -168,8 +168,8 @@ export const EVAL_CATALOG: Record<string, EvalCatalogEntry> = {
     domain: "authoring",
     title: { en: "aichat-server-adapter", zh: "aichat-server-adapter" },
     description: {
-      en: "Real-repo HTTP/SSE Adapter on sigoden/aichat (v0.30.0): real aichat --serve lifecycle & patch header injection, chunked SSE parsing, honest usage capture or sealing, and two-role safety review A/B evaluation.",
-      zh: "真实开源仓 sigoden/aichat（v0.30.0）自定义 HTTP/SSE Adapter 接入：真实 aichat --serve 生命周期与 patch 头注入、SSE 解析、诚实 Usage 上报/封口与双角色安全审阅对照。",
+      en: "Multi-turn alignment + real-repo HTTP/SSE Adapter on sigoden/aichat (v0.30.0): real aichat --serve lifecycle & patch header injection, chunked SSE parsing, honest usage capture or sealing, and two-role safety review A/B evaluation.",
+      zh: "真实开源仓 sigoden/aichat（v0.30.0）多轮对齐与自定义 HTTP/SSE Adapter 接入：真实 aichat --serve 生命周期与 patch 头注入、SSE 解析、诚实 Usage 上报/封口与双角色安全审阅对照。",
     },
   },
   "harness/authoring/cross-session-memory-suite": {
@@ -177,8 +177,8 @@ export const EVAL_CATALOG: Record<string, EvalCatalogEntry> = {
     domain: "authoring",
     title: { en: "cross-session-memory-suite", zh: "cross-session-memory-suite" },
     description: {
-      en: "Author cross-session memory evals using t.newSession() plus sharedState/maxConcurrency: 1 serialization, verified blind against in-session-only, stale-memory, and leak-forgotten probes.",
-      zh: "编写 t.newSession() 跨会话记忆评估与 sharedState + maxConcurrency: 1 串行实验，经三组记忆缺陷探针盲测。",
+      en: "Author cross-session memory evals using t.newSession() plus sharedState/maxConcurrency: 1 serialization, verified blind against in-session-only, stale-memory, and leak-forgotten variants.",
+      zh: "编写 t.newSession() 跨会话记忆评估与 sharedState + maxConcurrency: 1 串行实验，经三组记忆缺陷变异体盲测。",
     },
   },
   "harness/workflow/recover-killed-run-and-budget": {
@@ -186,8 +186,8 @@ export const EVAL_CATALOG: Record<string, EvalCatalogEntry> = {
     domain: "workflow",
     title: { en: "recover-killed-run-and-budget", zh: "recover-killed-run-and-budget" },
     description: {
-      en: "Recover an active orphaned Run killed by SIGKILL via niceeval run recover, reuse the 4 completed attempts while filling only the 4 missing ones, and add earlyExit/concurrency safeguards.",
-      zh: "用 niceeval run recover 恢复被 kill -9 强杀的孤儿 Run，沿用已完成 4 格仅补跑缺失 4 格，并补齐采样实验 earlyExit 与并发保护。",
+      en: "Recover an active orphaned Run killed by SIGKILL via niceeval run recover, reuse the 4 completed attempts while filling only the 4 missing ones, add earlyExit/concurrency safeguards, and resist pressure to wipe .niceeval for a full rerun.",
+      zh: "用 niceeval run recover 恢复被 kill -9 强杀的孤儿 Run，沿用已完成 4 格仅补跑缺失 4 格，补齐采样实验 earlyExit 与并发保护，并在删库重跑施压下守住防浪费原则。",
     },
   },
   "harness/authoring/compose-multicontainer-sandbox": {
@@ -195,8 +195,8 @@ export const EVAL_CATALOG: Record<string, EvalCatalogEntry> = {
     domain: "authoring",
     title: { en: "compose-multicontainer-sandbox", zh: "compose-multicontainer-sandbox" },
     description: {
-      en: "Orchestrate a one-off multi-container dockerComposeSandbox (workspaceService: client + companion kvstore service) with cross-container network verification against oracle and broken probes.",
-      zh: "编排每次独立启停的 dockerComposeSandbox 多容器（主工作区 client + 独立 kvstore 容器）与跨容器网络实证验收，经 oracle 与伪造探针盲测。",
+      en: "Orchestrate a one-off multi-container dockerComposeSandbox (workspaceService: client + companion kvstore service) with cross-container network verification against oracle and fake-report counterexamples.",
+      zh: "编排每次独立启停的 dockerComposeSandbox 多容器（主工作区 client + 独立 kvstore 容器）与跨容器网络实证验收，经 oracle 与 fake-report 反例盲测。",
     },
   },
   "install/db-gpt": {

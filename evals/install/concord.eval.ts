@@ -1,7 +1,8 @@
 /** Concord 安装保留题：评 Codex 使用 Concord 指引的开发流程。 */
 import { defineScoreEval, defineUser } from "niceeval";
 import { commandSucceeded, equals, every, greaterThan, isDefined } from "niceeval/expect";
-import { gitCheckout, sandboxLayer, shell } from "niceeval/sandbox";
+import { command, gitCheckout, sandboxLayer } from "niceeval/sandbox";
+import { collectLintAudit } from "#lib/lint-audit.ts";
 import { recordAudit } from "#lib/record-audit.ts";
 import { CONCORD_COMMIT, CONCORD_REPOSITORY, concordBun } from "#lib/concord.ts";
 import { initBaselineGitSteps } from "#lib/sandbox.ts";
@@ -13,6 +14,7 @@ import { evalAuthoringReviewer } from "#shared/judges/eval-authoring.ts";
 import { executionEvidenceReviewer } from "#shared/judges/execution-evidence.ts";
 import { experimentAndHostReviewer } from "#shared/judges/experiment-host.ts";
 import { interactionReviewer } from "#shared/judges/interaction.ts";
+import { niceevalTasteReviewer } from "#shared/judges/niceeval-taste.ts";
 import { sandboxAndLifecycleReviewer } from "#shared/judges/sandbox.ts";
 import { sessionEvidence } from "#shared/judges/session-evidence.ts";
 import { simulatedUserDiscipline } from "#shared/users/discipline.ts";
@@ -34,14 +36,10 @@ export default defineScoreEval({
     concordBun,
     gitCheckout({ id: "concord-checkout", repository: CONCORD_REPOSITORY, ref: CONCORD_COMMIT, to: "." }),
     ...initBaselineGitSteps,
-    shell({
-      id: "concord-hawdb-native",
-      // 用被测用户执行，让 Concord 校验并安装固定版本的 HawDB 到该用户的缓存。
-      command: `set -eu
-bun install --frozen-lockfile
-bun run build:native
-bun run concord check`,
-    }),
+    command("bun", ["install", "--frozen-lockfile"], { id: "concord-dependencies" }),
+    // 用被测用户执行，让 Concord 校验并安装固定版本的 HawDB 到该用户的缓存。
+    command("bun", ["run", "build:native"], { id: "concord-hawdb-native" }),
+    command("bun", ["run", "concord", "check"], { id: "concord-baseline-check" }),
   ),
   async test(t) {
     const version = t.flags.candidateVersion;
@@ -70,8 +68,10 @@ bun run concord check`,
     t.note("HITL 回答次数", { answered: firstTurn.status === "waiting" ? user.replyCount : user.replyCount - 1, firstReplyWasHITL: firstTurn.status === "waiting", stillWaiting: handoff.status === "waiting" });
     const configPath = (await t.sandbox.runShell("find . -maxdepth 3 -name niceeval.config.ts -not -path '*/node_modules/*' | head -1")).stdout.trim();
     const root = configPath === "" ? null : configPath.replace(/\/?niceeval\.config\.ts$/, "").replace(/^\.\/?/, "") || ".";
-    // 一次性确定性采集变更源码快照，合并重复的源码评审会话以显著减少冗余读盘。
+    // 一次性确定性采集变更源码快照与 niceeval lint 审计，合并重复的源码评审会话以显著减少冗余读盘。
     const sourceSnapshot = await collectInstallSourceSnapshot((script) => t.sandbox.runShell(script), root);
+    const lintReport = await collectLintAudit((script) => t.sandbox.runShell(script), root);
+    t.note("NiceEval Lint 审计", lintReport);
     const sourceReviewIntro = "Concord 没有 AI 入口，被测对象是使用 Concord 指引的 Codex。material.sourceSnapshot 已包含 baseline 后的 git status、diff --stat 与主要改动源码；如遇截断或需运行 dry 命令可在 Sandbox 中只读补查。先评源码；安装或运行失败不抹掉源码证据。";
     const reviewExperiment = experimentAndHostReviewer(t, {
       instructions: sourceReviewIntro,
@@ -101,19 +101,27 @@ bun run concord check`,
       reviewEval.judge("至少两个任务覆盖不同 Concord 流程，例如新增行为与修复缺陷；同一任务改两个参数不算。")
         .score(2).label("覆盖不同流程");
     });
-    await t.group("NiceEval Taste", async () => {
-      reviewEval.judge("每个 Eval 与对照 Experiment 文件直接展开定义，判据、数量与门槛平铺在打分处，没有用工厂函数包 defineEval / defineExperiment、没有判据表循环、无用复读 label 或把断言藏进辅助函数。")
-        .score(1).label("定义与判据直接展开");
-      reviewEval.judge("能用现成 Match（equals、commandSucceeded、includes、pattern 等）表达的确定性检查，没有先手算成布尔值再交给 equals(true)；gate / require / score 用对且未漏 await。")
-        .score(1).label("原生 Match 与 gate/require 地道");
-      reviewEval.judge("缺记录、缺文件、命令失败或解析失败保留为不可判定或报错，不能补成零、false 或空字符串后继续按已知事实判分。预期拒绝场景明确检查缺文件属于已知失败，不要求一律抛错。")
-        .score(1).label("未知保持未知");
+    const reviewTaste = niceevalTasteReviewer(t, {
+      instructions: `${sourceReviewIntro} 请结合 context.sourceSnapshot 与 context.lintReport 严格评审跨文件 NiceEval Taste 与 niceeval lint 质量。`,
+      context: { installRoot: root, handoff: session.handoffText(), sourceSnapshot, lintReport },
     });
     const reviewSandbox = sandboxAndLifecycleReviewer(t, {
       instructions: sourceReviewIntro,
       context: { installRoot: root, sourceSnapshot },
     });
     await t.group("NiceEval Taste", async () => {
+      reviewTaste.judge("每个 Eval 的 t.send() 只发真实用户随手敲出的一句话极短自然开发请求（通常 ~15–25 字/词），只说用户要什么，绝不写成上百字规格书/需求文档/分步清单，不泄露实现方案、具体要改哪些 Spec/代码行或 Concord 命令步骤，也不把工作区路径或环境约定塞进用户题面（环境约定放 Sandbox 的 AGENTS.md 或配置，需要多轮澄清的用 t.user）。")
+        .score(3).label("题面简短自然不透题");
+      reviewTaste.judge("按目录一题一文件组织（evals/<suite>/<case>.eval.ts 各自 export default defineEval / defineScoreEval），且 t.send(...) 题面原文直接内联在对应 .eval.ts 中作为字面量，不抽外部 prompts 字典按 key 引用、不拆顶层大段规格书常量，也不把多道平行题打包进单文件对象映射。")
+        .score(2).label("一题一文件与题面内联");
+      reviewTaste.judge("每个 Eval 与对照 Experiment 文件直接展开定义，判据、数量与门槛平铺在打分处，没有用工厂函数包 defineEval / defineExperiment、没有判据表循环、无用复读 label 或把断言藏进辅助函数。")
+        .score(1).label("定义与判据直接展开");
+      reviewTaste.judge("能用现成 Match（equals、commandSucceeded、includes、pattern 等）表达的确定性检查，没有先手算成布尔值再交给 equals(true) 或手算 .filter().length；gate / require / score 用对且未漏 await。")
+        .score(1).label("原生 Match 与 gate/require 地道");
+      reviewTaste.judge("缺记录、缺文件、命令失败或解析失败保留为不可判定或报错，不能补成零、false 或空字符串后继续按已知事实判分。预期拒绝场景明确检查缺文件属于已知失败，不要求一律抛错。")
+        .score(1).label("未知保持未知");
+      reviewTaste.judge("结合 context.lintReport 与源码核验：当 lintReport.supported 为 true 时，必须成功解析（无 parseError）、filesScanned > 0 且无未解释的 niceeval lint error 或 warning（不滥用 disable 注释掩盖真实问题）；仅当 lintReport.supported === false 且 reason === 'lint-unsupported'（旧候选版本不含 lint 命令）时，才回退按源码核验无等价高发 lint 违规（布尔折叠、手算计数、悬空断言、动态 label 或吞错兜底）；若 reason === 'cli-missing'、存在 parseError 或 filesScanned <= 0 均属证据缺失/安装异常，不得给该项得分。")
+        .score(2).label("niceeval lint 零未解释告警");
       reviewSandbox.judge("Sandbox 环境与工作区准备交给 sandboxLayer 声明式步骤，文件范围核验优先用原生 t.sandbox 断言；没有把多步准备塞进 test(t) 或巨型 shell 脚本，也没有给内置 Codex 套私有 Eval 壳。")
         .score(1).label("Sandbox 准备与原语归位");
       reviewExperiment.judge("运行、查看与对照直接走 niceeval 原生入口，没有在下游自建私有 scripts/ 运行包装壳、自定义报表/正则归因脚本或旁路裁判校准脚本（被测业务应用本身所需的脚本不在此列）。")

@@ -4,6 +4,7 @@ import {
   formatCost,
   formatDuration,
   formatScore,
+  formatTimingBreakdown,
   formatTokenBreakdown,
   formatTokens,
   pickLocalized,
@@ -56,16 +57,57 @@ const PARETO_VIEW = {
 
 const MODEL_FALLBACK_COLORS = ["#58a6ff", "#f0883e", "#a371f7", "#3ddc97", "#39c5cf", "#f778ba", "#e8b84a"] as const;
 
-function getModelColor(model: string, fallbackIndex: number): string {
+function hashModelName(model: string): number {
+  let hash = 2166136261;
+  for (let i = 0; i < model.length; i += 1) {
+    hash ^= model.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash >>> 0;
+}
+
+function getModelFamilyPalette(model: string): readonly string[] {
   const lower = model.toLowerCase();
-  if (lower.includes("opus-5-6") || lower.includes("opus-5.6")) return "#e8b84a";
-  if (lower.includes("sonnet-5-6") || lower.includes("sonnet-5.6")) return "#3ddc97";
-  if (lower.includes("claude")) return "#f0883e";
-  if (lower.includes("gemini")) return "#a371f7";
-  if (lower.includes("gpt") || lower.includes("codex") || lower.includes("o1") || lower.includes("o3")) return "#58a6ff";
-  if (lower.includes("deepseek")) return "#39c5cf";
-  if (lower.includes("qwen")) return "#f778ba";
-  return MODEL_FALLBACK_COLORS[fallbackIndex % MODEL_FALLBACK_COLORS.length]!;
+  if (lower.includes("claude")) {
+    if (lower.includes("sonnet")) return ["#3ddc97", "#56d364", "#2ea043"];
+    if (lower.includes("haiku")) return ["#39c5cf", "#56d4dd", "#3ddc97"];
+    return ["#f0883e", "#e8b84a", "#ffa657", "#d29922"];
+  }
+  if (lower.includes("gemini")) return ["#a371f7", "#bc8cff", "#8957e5"];
+  if (lower.includes("gpt") || lower.includes("codex") || /(?:^|[-/])o[134](?:$|[-.])/.test(lower)) {
+    return ["#58a6ff", "#79c0ff", "#388bfd"];
+  }
+  if (lower.includes("deepseek")) return ["#39c5cf", "#56d4dd", "#2b9ea8"];
+  if (lower.includes("qwen")) return ["#f778ba", "#ff9bce", "#db61a2"];
+  return [];
+}
+
+function getModelColor(model: string, usedColors?: ReadonlySet<string>): string {
+  const familyPalette = getModelFamilyPalette(model);
+  if (familyPalette.length > 0) {
+    for (const candidate of familyPalette) {
+      if (!usedColors || !usedColors.has(candidate)) return candidate;
+    }
+    return familyPalette[hashModelName(model) % familyPalette.length]!;
+  }
+  const start = hashModelName(model) % MODEL_FALLBACK_COLORS.length;
+  for (let offset = 0; offset < MODEL_FALLBACK_COLORS.length; offset += 1) {
+    const candidate = MODEL_FALLBACK_COLORS[(start + offset) % MODEL_FALLBACK_COLORS.length]!;
+    if (!usedColors || !usedColors.has(candidate)) return candidate;
+  }
+  return MODEL_FALLBACK_COLORS[start]!;
+}
+
+function buildModelColorMap(models: readonly string[]): Map<string, string> {
+  const uniqueSorted = [...new Set(models)].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  const map = new Map<string, string>();
+  const used = new Set<string>();
+  for (const model of uniqueSorted) {
+    const color = getModelColor(model, used);
+    map.set(model, color);
+    used.add(color);
+  }
+  return map;
 }
 
 function shortModelName(model: string): string {
@@ -123,6 +165,32 @@ function getRunMeanDuration(run: BenchmarkRun): number | null {
   const count = run.cells.filter((c) => c.durationMs !== null).length;
   if (count === 0) return null;
   return run.totalDurationMs / count;
+}
+
+function getRunMeanAgentDuration(run: BenchmarkRun): number | null {
+  if (run.totalAgentDurationMs !== null && run.agentDurationSamples > 0) {
+    return run.totalAgentDurationMs / run.agentDurationSamples;
+  }
+  const samples = run.cells
+    .map((c) => c.agentDurationMs)
+    .filter((v): v is number => typeof v === "number" && Number.isFinite(v));
+  if (samples.length === 0) return null;
+  return samples.reduce((sum, v) => sum + v, 0) / samples.length;
+}
+
+function getRunMeanPrepareDuration(run: BenchmarkRun): number | null {
+  if (run.totalPrepareDurationMs !== null && run.prepareDurationSamples > 0) {
+    return run.totalPrepareDurationMs / run.prepareDurationSamples;
+  }
+  const samples = run.cells
+    .map((c) => c.prepareDurationMs)
+    .filter((v): v is number => typeof v === "number" && Number.isFinite(v));
+  if (samples.length === 0) return null;
+  return samples.reduce((sum, v) => sum + v, 0) / samples.length;
+}
+
+function getRunPrimaryMeanDuration(run: BenchmarkRun): number | null {
+  return getRunMeanAgentDuration(run) ?? getRunMeanDuration(run);
 }
 
 function getRunTotalTokens(run: BenchmarkRun): number {
@@ -206,9 +274,14 @@ export default function BenchmarkClient({
       if (sortKey === "tokens") {
         return (getRunTotalTokens(a) - getRunTotalTokens(b)) * dir;
       }
-      return ((getRunMeanDuration(a) ?? 999_999_999) - (getRunMeanDuration(b) ?? 999_999_999)) * dir;
+      return ((getRunPrimaryMeanDuration(a) ?? 999_999_999) - (getRunPrimaryMeanDuration(b) ?? 999_999_999)) * dir;
     });
   }, [snapshot.runs, family, versionFilter, sortKey, sortAsc, scoreMode]);
+
+  const familyModelColorMap = useMemo(() => {
+    const models = snapshot.runs.filter((r) => r.family === family).map((r) => r.model);
+    return buildModelColorMap(models);
+  }, [snapshot.runs, family]);
 
   const activeRun: BenchmarkRun | null = useMemo(() => {
     if (familyRuns.length === 0) return null;
@@ -285,22 +358,20 @@ export default function BenchmarkClient({
       };
     }
 
-    const modelColorMap = new Map<string, string>();
     const legend: Array<{ model: string; shortName: string; agent: string; color: string; count: number }> = [];
     for (const run of valid) {
       const existing = legend.find((e) => e.model === run.model);
       if (existing) {
         existing.count += 1;
       } else {
-        const color = getModelColor(run.model, modelColorMap.size);
-        modelColorMap.set(run.model, color);
+        const color = familyModelColorMap.get(run.model) ?? getModelColor(run.model);
         legend.push({ model: run.model, shortName: shortModelName(run.model), agent: run.agent, color, count: 1 });
       }
     }
 
     const rawPoints = valid.map((run) => ({
       run,
-      color: modelColorMap.get(run.model) ?? "#58a6ff",
+      color: familyModelColorMap.get(run.model) ?? getModelColor(run.model),
       xVal: paretoAxis === "cost" ? (run.costUSD ?? 0) : getRunTotalTokens(run),
       earned: getRunScoreValue(run, scoreMode),
       agentKey: `${run.agent}::${run.model}`,
@@ -436,7 +507,7 @@ export default function BenchmarkClient({
     }
 
     return { points: positioned, trajectories, legend, xTicks, yTicks, xStep, xMin, xMax, yMin, yMax };
-  }, [familyRuns, paretoAxis, scoreMode]);
+  }, [familyRuns, familyModelColorMap, paretoAxis, scoreMode]);
 
   const hoveredPoint = useMemo(
     () => paretoData.points.find((p) => p.run.runId === hoveredRunId) ?? null,
@@ -656,6 +727,18 @@ export default function BenchmarkClient({
                       run.score.possible > 0 ? Math.min(100, (displayScore / maxFamilyPossible) * 100) : 0;
                     const totalTokens = getRunTotalTokens(run);
                     const meanDuration = getRunMeanDuration(run);
+                    const meanAgentDuration = getRunMeanAgentDuration(run);
+                    const meanPrepareDuration = getRunMeanPrepareDuration(run);
+                    const primaryDuration = meanAgentDuration ?? meanDuration;
+                    const timeTooltip = formatTimingBreakdown(
+                      {
+                        agentDurationMs: meanAgentDuration,
+                        prepareDurationMs: meanPrepareDuration,
+                        totalDurationMs: meanDuration,
+                      },
+                      locale,
+                      { mean: true },
+                    );
                     return (
                       <tr key={run.runId} onClick={() => openRunTasks(run.runId)}>
                         <td className="col-rank">{rank}</td>
@@ -685,7 +768,18 @@ export default function BenchmarkClient({
                           {formatTokens(totalTokens)}
                         </td>
                         <td className="is-num col-mono">{formatCost(run.costUSD)}</td>
-                        <td className="is-num col-mono">{formatDuration(meanDuration)}</td>
+                        <td className="is-num col-mono col-time" title={timeTooltip}>
+                          <div className="bench-lb-time">
+                            <span className="bench-lb-time-main">{formatDuration(primaryDuration)}</span>
+                            {meanPrepareDuration !== null ? (
+                              <span className="bench-lb-time-sub">
+                                {bp.timePrepShort} {formatDuration(meanPrepareDuration)}
+                              </span>
+                            ) : meanAgentDuration === null && meanDuration !== null ? (
+                              <span className="bench-lb-time-sub">{bp.timeTotalShort}</span>
+                            ) : null}
+                          </div>
+                        </td>
                       </tr>
                     );
                   })}
@@ -1177,12 +1271,30 @@ export default function BenchmarkClient({
                               {cell.diffFileCount > 0 && <span>· {cell.diffFileCount} files</span>}
                             </div>
                           </td>
-                          <td className="is-num">
+                          <td
+                            className="is-num"
+                            title={formatTimingBreakdown(
+                              {
+                                agentDurationMs: cell.agentDurationMs,
+                                prepareDurationMs: cell.prepareDurationMs,
+                                totalDurationMs: cell.durationMs,
+                              },
+                              locale,
+                            )}
+                          >
                             <div className="bench-metric-stack">
                               <code>{formatCost(cell.costUSD)}</code>
                               <span>
-                                {formatDuration(cell.durationMs)} · {cell.turnCount}t
+                                {cell.agentDurationMs !== null
+                                  ? `${bp.timeAgentShort} ${formatDuration(cell.agentDurationMs)}`
+                                  : formatDuration(cell.durationMs)}{" "}
+                                · {cell.turnCount}t
                               </span>
+                              {cell.prepareDurationMs !== null && (
+                                <span className="bench-metric-sub">
+                                  {bp.timePrepShort} {formatDuration(cell.prepareDurationMs)}
+                                </span>
+                              )}
                             </div>
                           </td>
                           <td className="is-num">

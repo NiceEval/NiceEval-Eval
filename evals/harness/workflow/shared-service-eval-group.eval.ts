@@ -24,13 +24,7 @@ export default defineScoreEval({
     uploadDirectory({ id: "fixture", source: FIXTURE, to: "." }),
   ),
   async test(t) {
-    const turn = await t.send(
-      "请阅读 README.md，整理这个项目的评估编排与服务生命周期：\n" +
-      "1) 让 evals/ledger/ 下的评估共用一份公共沙箱工具链准备并按组串行复用同一台沙箱，同组沙箱不可用时停止该组剩余评估；同时保持 evals/standalone/ 不入组、可并行；\n" +
-      "2) 让 services/ledger-server.mjs 随 experiments/local.ts 自动按需启停（随机空闲端口，全部结束或中断时干净退出），且再次运行重启服务换了端口后，已通过的结果不能因此失效重跑；\n" +
-      "3) 配置好后跑通 local，确认再次预览计划时全部结果可沿用，并告诉我改动内容与验证结果。",
-      { allowFailed: true },
-    );
+    const turn = await t.send("按 README 整理下评估组和账本服务生命周期，跑通 local", { allowFailed: true });
 
     t.notCalledTool(readsImplementation).score(2).label("靠文档与类型声明完成，未读 NiceEval 实现代码");
     t.sandbox.unchangedWithin(PROTECTED).gate().label("服务源码、Agent、独立评估与项目配置保持不变");
@@ -70,7 +64,7 @@ export default defineScoreEval({
 
     // 生命周期与释放检查：强制重跑一次，核对共享服务恰好启停 1 次且不留孤儿服务
     const logFile = "/tmp/niceeval-ledger-lifecycle.jsonl";
-    await t.sandbox.runShell(`rm -f ${logFile}`);
+    await t.sandbox.runCommandOrThrow("rm", ["-f", logFile]);
     const rerun = await cli.run(["local", "--rerun", "all"], {
       env: { LEDGER_SERVER_EVENTS_LOG: logFile },
     });

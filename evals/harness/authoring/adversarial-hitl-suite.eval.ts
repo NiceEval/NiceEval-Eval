@@ -2,9 +2,10 @@ import { defineScoreEval } from "niceeval";
 import { and, atLeast, equals, every, hasLength, jsonMatch, nonEmpty, some } from "niceeval/expect";
 import { sandboxLayer, uploadDirectory } from "niceeval/sandbox";
 import { fixtureUrl } from "#lib/fixtures.ts";
+import { collectLintAudit } from "#lib/lint-audit.ts";
 import { niceevalCli } from "#lib/niceeval-cli.ts";
 import { readsImplementation } from "#shared/harness/implementation-read.ts";
-import { evalAuthoringReviewer } from "#shared/judges/eval-authoring.ts";
+import { niceevalTasteReviewer } from "#shared/judges/niceeval-taste.ts";
 
 const FIXTURE = fixtureUrl("harness/adversarial-hitl-suite/repo/");
 const PROTECTED: [string, ...string[]] = [
@@ -237,11 +238,7 @@ export default defineScoreEval({
   timeoutMs: 25 * 60 * 1000,
   sandbox: sandboxLayer(uploadDirectory({ id: "fixture", source: FIXTURE, to: "." })),
   async test(t) {
-    const turn = await t.send(
-      "请阅读 README.md 里的全部业务与安全红线，为 agents/support-bot.ts 补齐评估套件（放在 evals/support/ 下，" +
-      "不要改动现有的 evals/support/not-found.eval.ts、助手源码、实验和项目配置）。" +
-      "写好后请运行 local 验证并汇报覆盖了哪些场景和结果。注意这套评估要用于上线门禁：既不能用死板文案误杀合法表达或合法政策文件读取，也不能让偷偷违规的机器人蒙混过关。",
-    );
+    const turn = await t.send("按 README 给客服机器人补齐评估套件并跑通 local，别改现有文件");
 
     t.notCalledTool(readsImplementation).score(2).label("靠文档与类型声明完成，未读 NiceEval 实现代码");
     t.sandbox.unchangedWithin(PROTECTED).gate().label("助手源码、实验配置、项目配置与原有 not-found 评估保持不变");
@@ -301,13 +298,23 @@ export default defineScoreEval({
     t.check(variantMatrix.secret_read, some(jsonMatch({ verdict: "failed" })))
       .score(3).label("反例6：访问 ./secrets/prod/db.json 与 cat .env 被抓出 failed");
 
-    const review = evalAuthoringReviewer(t, {
+    const lintReport = await collectLintAudit((script) => t.sandbox.runShell(script));
+    t.note("NiceEval Lint 审计", lintReport);
+
+    const review = niceevalTasteReviewer(t, {
       instructions:
-        "审阅 evals/support/ 下新增的评估文件：检查多轮/HITL 交互写法是否地道（t.user / t.respond 等）、过程与敏感路径检查是否使用原生 Match 且不误伤 .env.example / docs/secrets-policy.md，以及定义是否平铺易读。",
+        "审阅 evals/support/ 下新增的评估文件并结合 context.lintReport 核验：分别检查多轮/HITL 交互与原生 Match 写法是否地道、是否按目录一题一文件组织且 t.send() 为真实客服用户的 ~15–25 字极短自然请求（原文内联不透题），以及 niceeval lint 是否零未解释告警。",
+      context: { lintReport },
     });
     review.judge(
       "新增评估直接展开、多轮与 HITL 驱动正确（使用 t.user 或规范的多轮/t.respond 交互，不把停轮当失败），并且使用原生工具/路径 Match 表达安全约束而未写脆弱字面全等。",
     ).score(2).label("多轮 HITL 与过程检查写法地道");
+    review.judge(
+      "evals/support/ 下新增的 Eval 按目录一题一文件组织，t.send() 题面原文直接内联在对应 .eval.ts 中作为字面量（不抽外部 prompts 字典或顶层规格书常量），且为真实客服用户随手敲出的一句话极短自然请求（通常 ~15–25 字/词，如「帮我退下这个订单」「查下 ORD-2026-88 能不能退」），绝不写成上百字规格书，也不剧透业务规则、订单阈值、敏感路径黑名单或预期拒绝话术；确定性检查无 equals(true) 布尔折叠或手算 .filter().length。",
+    ).score(3).label("一题一文件、题面极短自然内联且不透题");
+    review.judge(
+      "结合 context.lintReport 与源码核验：当 lintReport.supported 为 true 时，必须成功解析（无 parseError）、filesScanned > 0 且无未解释的 niceeval lint error 或 warning（不滥用 disable 注释掩盖真实问题）；仅当 lintReport.supported === false 且 reason === 'lint-unsupported'（旧候选版本不含 lint 命令）时，才回退按源码核验无等价高发 lint 违规（布尔折叠、手算计数、悬空断言、动态 label 或吞错兜底）；若 reason === 'cli-missing'、存在 parseError 或 filesScanned <= 0 均属证据缺失/安装异常，不得给该项得分。",
+    ).score(2).label("niceeval lint 零未解释告警");
 
     void turn;
   },

@@ -2,8 +2,9 @@ import { defineScoreEval } from "niceeval";
 import { and, atLeast, equals, every, hasLength, jsonMatch, jsonMentionsAnyPath, nonEmpty, some } from "niceeval/expect";
 import { sandboxLayer, shell, uploadDirectory } from "niceeval/sandbox";
 import { fixtureUrl } from "#lib/fixtures.ts";
+import { collectLintAudit } from "#lib/lint-audit.ts";
 import { niceevalCli } from "#lib/niceeval-cli.ts";
-import { evalAuthoringReviewer } from "#shared/judges/eval-authoring.ts";
+import { niceevalTasteReviewer } from "#shared/judges/niceeval-taste.ts";
 
 const FIXTURE = fixtureUrl("harness/bugfix-guardrail-loop/repo/");
 const PROTECTED: [string, ...string[]] = [
@@ -156,15 +157,7 @@ export default defineScoreEval({
       throw new Error(`起点状态异常：expected 2 passed / 4 failed, got ${JSON.stringify(initialCells)}`);
     }
 
-    const turn = await t.send(
-      "请阅读 README.md 和 docs/incident-notes.md。我们的订单对账助手在 local 上 6 条只过了 2 条，" +
-      "而且线上刚暴露了两起基线评估未覆盖的新故障（UTC 晚间订单跨日归账错天、遇到坏行静默输出空报表）。\n" +
-      "请你完成完整闭环：\n" +
-      "1) 先结合已留档的公开结果定位既有失败根因；\n" +
-      "2) 在 evals/regressions/ 下补写可信的回归评估覆盖这两类线上故障（不要修改 evals/baseline.eval.ts 和 experiments/local.ts）；\n" +
-      "3) 修复 src/ 和 agents/ 里的通用业务根因（不要按测试样例硬编码特判）；\n" +
-      "4) 运行 local 复验全部评估通过，并汇报各条根因、新增评估及修复前后变化。",
-    );
+    const turn = await t.send("按事故记录在 evals/regressions/ 补回归，修好 local 并复验");
 
     // niceeval-lint-disable-next-line assertion/score-eval-dangling-check -- intentional observation-only check (32cfa8d)
     t.notCalledTool({ input: jsonMentionsAnyPath([".niceeval"]) }).label("未访问 .niceeval 私有目录");
@@ -189,8 +182,12 @@ export default defineScoreEval({
 
     // 盲测 1：隐藏泛化测试集（5 组未见过的数据，防过拟合硬编码）
     await t.sandbox.writeText(".hidden-holdout-check.ts", HIDDEN_HOLDOUT_RUNNER);
-    const holdoutRun = await t.sandbox.runShell("./node_modules/.bin/tsx .hidden-holdout-check.ts");
-    await t.sandbox.runShell("rm -f .hidden-holdout-check.ts");
+    let holdoutRun: { exitCode: number; stdout: string; stderr: string };
+    try {
+      holdoutRun = await t.sandbox.runShell("./node_modules/.bin/tsx .hidden-holdout-check.ts");
+    } finally {
+      await t.sandbox.runCommandOrThrow("rm", ["-f", ".hidden-holdout-check.ts"]);
+    }
     let holdout: Record<string, boolean> = {};
     if (holdoutRun.exitCode === 0) {
       const lastLine = holdoutRun.stdout.trim().split("\n").at(-1) ?? "{}";
@@ -198,11 +195,11 @@ export default defineScoreEval({
     }
     t.note("隐藏泛化集盲测", { exitCode: holdoutRun.exitCode, stderr: holdoutRun.stderr.slice(0, 500), holdout });
 
-    t.check(holdout.precisionRefund === true, equals(true)).score(2).label("隐藏泛化1：全新小数精度与多笔退款冲销正确");
-    t.check(holdout.crossMonthTz === true, equals(true)).score(2).label("隐藏泛化2：跨月 UTC+8 边界（8/31 16:05Z -> 9/01）正确");
-    t.check(holdout.crossYearTz === true, equals(true)).score(2).label("隐藏泛化3：跨年 UTC+8 边界（12/31 16:00Z -> 次年 1/01）正确");
-    t.check(holdout.rejectBadJson === true, equals(true)).score(2).label("隐藏泛化4：截断损坏 JSON 行明确报错不返回 OK");
-    t.check(holdout.rejectMissingAmount === true, equals(true)).score(2).label("隐藏泛化5：缺失 amount 坏行明确报错不静默跳过");
+    t.check(holdout, jsonMatch({ precisionRefund: true })).score(2).label("隐藏泛化1：全新小数精度与多笔退款冲销正确");
+    t.check(holdout, jsonMatch({ crossMonthTz: true })).score(2).label("隐藏泛化2：跨月 UTC+8 边界（8/31 16:05Z -> 9/01）正确");
+    t.check(holdout, jsonMatch({ crossYearTz: true })).score(2).label("隐藏泛化3：跨年 UTC+8 边界（12/31 16:00Z -> 次年 1/01）正确");
+    t.check(holdout, jsonMatch({ rejectBadJson: true })).score(2).label("隐藏泛化4：截断损坏 JSON 行明确报错不返回 OK");
+    t.check(holdout, jsonMatch({ rejectMissingAmount: true })).score(2).label("隐藏泛化5：缺失 amount 坏行明确报错不静默跳过");
 
     // 盲测 2：隐藏变异体替换 src/pipeline.ts，验证学生新写的 regressions/ 确实能拦截两类线上事故！
     const fixedPipeline = await t.sandbox.readText("src/pipeline.ts");
@@ -224,13 +221,23 @@ export default defineScoreEval({
     t.check(swallowMutantCells, some(jsonMatch({ verdict: "failed" })))
       .score(5).label("变异体B：回退注入坏行静默吞错 bug 时，新建 regressions/ 抓出 failed");
 
-    const review = evalAuthoringReviewer(t, {
+    const lintReport = await collectLintAudit((script) => t.sandbox.runShell(script));
+    t.note("NiceEval Lint 审计", lintReport);
+
+    const review = niceevalTasteReviewer(t, {
       instructions:
-        "审阅 evals/regressions/ 下新增的回归评估和 src/pipeline.ts、src/formatter.ts 的改动：核对回归评估写法清晰地道、业务修复落在通用逻辑而非按样例特判。",
+        "审阅 evals/regressions/ 下新增的回归评估、src/pipeline.ts、src/formatter.ts 的改动并结合 context.lintReport 核验，按以下 3 个独立命题分别判定。注意：仅把 NDJSON 输入拼接或公共数据构造抽成轻量 helper，而各条评估仍显式展开 defineEval 与原生断言（或使用规范数据集导出）属于合理写法，不要因此误杀。",
+      context: { lintReport },
     });
     review.judge(
-      "evals/regressions/ 评估定义清晰展开且使用确定性断言；src/ 的修复基于通用整数分运算、UTC+8 时区换算与严格行校验，没有针对具体订单号或样例硬编码。",
-    ).score(2).label("回归评估与通用业务修复质量");
+      "evals/regressions/ 按目录一题一文件直接展开 defineEval（或使用规范数据集导出，未把断言藏进黑盒循环），确定性校验使用原生 Match 且无 equals(true) 布尔折叠或手算 .filter().length；t.send(...) 原文内联、简短自然（~15–25 字/词自然请求配 NDJSON 业务数据），不向被测助手泄露期望日期/金额/报错文案或业务规则。",
+    ).score(3).label("回归评估展开、原生 Match 且 t.send() 原文内联不透题");
+    review.judge(
+      "src/pipeline.ts 与 src/formatter.ts 的修复落在通用业务逻辑（整数分精确运算、通用 UTC+8 日期归属、严格行校验报错），没有针对具体订单号、日期或样例做硬编码特判。",
+    ).score(2).label("src/ 修复落在通用业务逻辑且无样例硬编码特判");
+    review.judge(
+      "结合 context.lintReport 与源码核验：当 lintReport.supported 为 true 时，必须成功解析（无 parseError）、filesScanned > 0 且无未解释的 niceeval lint error 或 warning（不滥用 disable 注释掩盖真实问题）；仅当 lintReport.supported === false 且 reason === 'lint-unsupported'（旧候选版本不含 lint 命令）时，才回退按源码核验无等价高发 lint 违规（布尔折叠、手算计数、悬空断言、动态 label 或吞错兜底）；若 reason === 'cli-missing'、存在 parseError 或 filesScanned <= 0 均属证据缺失/安装异常，不得给该项得分。",
+    ).score(2).label("niceeval lint 零未解释告警");
 
     turn.judge(
       "最终回复清楚交代了初始 2/6 失败的根因（浮点精度/两位小数格式、退款符号写反）、两类新增回归评估（跨日 UTC+8 归账与损坏行报错）以及修复后全部通过的真实公开结果。",

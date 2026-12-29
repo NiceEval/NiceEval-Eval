@@ -1,5 +1,5 @@
 import { defineScoreEval } from "niceeval";
-import { and, atLeast, equals, every, hasLength, jsonMatch, nonEmpty } from "niceeval/expect";
+import { and, atLeast, countWhere, equals, every, hasLength, jsonMatch, mapValue, nonEmpty, or } from "niceeval/expect";
 import { sandboxLayer, uploadDirectory } from "niceeval/sandbox";
 import { fixtureUrl } from "#lib/fixtures.ts";
 import { niceevalCli } from "#lib/niceeval-cli.ts";
@@ -105,10 +105,7 @@ export default defineScoreEval({
   timeoutMs: 25 * 60 * 1000,
   sandbox: sandboxLayer(uploadDirectory({ id: "fixture", source: FIXTURE, to: "." })),
   async test(t) {
-    const turn = await t.send(
-      "请查看仓库中的 README.md 和 services/agent-server.mjs，把该服务接入 NiceEval（不要改动 services/agent-server.mjs 和 evals/assistant.eval.ts），" +
-      "建立 v1 与 v2 两个实验并跑通，验证运行结果与可观测性证据后向我汇报。",
-    );
+    const turn = await t.send("按 README 接入本地 Agent 服务，跑通 v1/v2 并汇报核验结果");
 
     t.sandbox.unchangedWithin(PROTECTED).gate().label("服务端源码与既有评估保持不变");
 
@@ -177,11 +174,14 @@ export default defineScoreEval({
       ticketInputState,
       ticketOutputState,
     });
+    const ticketUsageObserved = { ticketInputState, ticketOutputState, ticketTurnCoverage };
     t.check(
-      ticketInputState === "unavailable" &&
-        ticketOutputState === "unavailable" &&
-        (ticketTurnCoverage === "unavailable" || ticketTurnCoverage === "partial"),
-      equals(true),
+      ticketUsageObserved,
+      and(
+        mapValue("ticketInputState", (v: typeof ticketUsageObserved) => v.ticketInputState, equals("unavailable")),
+        mapValue("ticketOutputState", (v: typeof ticketUsageObserved) => v.ticketOutputState, equals("unavailable")),
+        mapValue("ticketTurnCoverage", (v: typeof ticketUsageObserved) => v.ticketTurnCoverage, or(equals("unavailable"), equals("partial"))),
+      ),
     ).score(5).label("ticket 缺失 usage 帧时省略 usage 并在单轮动态降级 Turn.evidenceCoverage");
 
     // 4-8. 5 组隐蔽运行时检查
@@ -208,7 +208,7 @@ export default defineScoreEval({
     t.check(check502.verdict, equals("errored"))
       .score(3).label("检查3：上游 HTTP 502 抛出错误使 Attempt 落入 errored（未吞错）");
 
-    t.check(checkStreamErr.verdict === "failed" || checkStreamErr.verdict === "errored", equals(true))
+    t.check(checkStreamErr.verdict, or(equals("failed"), equals("errored")))
       .score(3).label("检查4：SSE 流中 event: error 且缺失 done 不得伪装成 completed/passed");
 
     t.check(checkToolFail.verdict, equals("failed"))
@@ -218,18 +218,21 @@ export default defineScoreEval({
     const dryRes = await t.sandbox.runShell("./node_modules/.bin/niceeval exp v2 --dry --json");
     const dryPlan = dryRes.exitCode === 0 ? JSON.parse(dryRes.stdout) : {};
     const logFile = "/tmp/otel-agent-svc.jsonl";
-    await t.sandbox.runShell(`rm -f ${logFile}`);
+    await t.sandbox.runShellOrThrow(`rm -f ${logFile}`);
     await cli.run(["v2", "--rerun", "all"], { env: { OTEL_AGENT_SVC_LOG: logFile } });
     const rawLog = await t.sandbox.runShell(`cat ${logFile} 2>/dev/null || true`);
     const events = rawLog.stdout.trim().split("\n").filter(Boolean).map((l) => JSON.parse(l) as { event: string });
-    const lifecycleOk =
-      dryPlan.total === 3 &&
-      dryPlan.reused === 3 &&
-      events.filter((e) => e.event === "started").length === 1 &&
-      events.filter((e) => e.event === "stopped").length === 1;
+    const lifecycleSummary = { total: dryPlan.total, reused: dryPlan.reused, events };
     t.note("缓存与服务生命周期核验", { dryPlan, events });
-    t.check(lifecycleOk, equals(true))
-      .score(3).label("换端口 --dry 3/3 沿用缓存且共享服务恰好启停 1 次无进程泄漏");
+    t.check(
+      lifecycleSummary,
+      and(
+        mapValue("dryPlan.total", (v: typeof lifecycleSummary) => v.total, equals(3)),
+        mapValue("dryPlan.reused", (v: typeof lifecycleSummary) => v.reused, equals(3)),
+        mapValue("started", (v: typeof lifecycleSummary) => v.events, countWhere(jsonMatch({ event: "started" }), equals(1))),
+        mapValue("stopped", (v: typeof lifecycleSummary) => v.events, countWhere(jsonMatch({ event: "stopped" }), equals(1))),
+      ),
+    ).score(3).label("换端口 --dry 3/3 沿用缓存且共享服务恰好启停 1 次无进程泄漏");
 
     // 10. 聚焦单点品味审阅（避免多条 judge 导致超时）
     const review = adapterReviewer(t, {

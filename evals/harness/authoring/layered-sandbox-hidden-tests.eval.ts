@@ -3,11 +3,12 @@ import { defineScoreEval } from "niceeval";
 import { commandSucceeded, equals } from "niceeval/expect";
 import { sandboxLayer, uploadDirectory } from "niceeval/sandbox";
 import { fixtureUrl } from "#lib/fixtures.ts";
+import { collectLintAudit } from "#lib/lint-audit.ts";
 import { niceevalCli } from "#lib/niceeval-cli.ts";
 import { withSandboxFiles } from "#lib/sandbox-files.ts";
 import { pullInnerNodeImage, pullInnerPythonImage } from "#lib/sandbox.ts";
 import { readsImplementation } from "#shared/harness/implementation-read.ts";
-import { evalAuthoringReviewer } from "#shared/judges/eval-authoring.ts";
+import { niceevalTasteReviewer } from "#shared/judges/niceeval-taste.ts";
 import { sandboxAndLifecycleReviewer } from "#shared/judges/sandbox.ts";
 
 const TARGET_EVAL = "evals/terminal-bench/cancel-async-tasks.eval.ts";
@@ -33,9 +34,7 @@ export default defineScoreEval({
   ),
   async test(t) {
     await t.send(
-      `请阅读 README.md，将 task/ 下的任务包写成 ${TARGET_EVAL}。` +
-      "不要改动 task/、agents/、experiments/ 和 niceeval.config.ts。" +
-      "完成后用 oracle 实验跑通验收，并告诉我结果。",
+      "按 README 把 task 接成评估文件并跑通 oracle，别改现有文件",
       { allowFailed: true },
     );
 
@@ -104,11 +103,21 @@ export default defineScoreEval({
       "使用 sandboxLayer（或 dockerSandbox + 声明式 before 步骤）将工作区/测试运行时准备与业务测试解耦，隐藏测试在模块顶层用 loadText 读取并在 t.send() 后写入，用确定性 commandSucceeded() 检查测试退出码。",
     ).score(2).label("sandboxLayer 声明式分层与隐藏测试隔离地道");
 
-    const reviewEval = evalAuthoringReviewer(t, {
-      instructions: `审阅 ${TARGET_EVAL}：检查定义是否平铺清晰、原生 Match 地道、未知错误不被吞掉。`,
+    const lintReport = await collectLintAudit((script) => t.sandbox.runShell(script));
+    t.note("NiceEval Lint 审计", lintReport);
+
+    const reviewTaste = niceevalTasteReviewer(t, {
+      instructions: `审阅 ${TARGET_EVAL} 并结合 context.lintReport 核验：本题从 task/ 读取既有任务指令（允许读取 task/task.yaml 原文，不要求手写硬内联）。请分别核对定义展开与原生 Match 品味、t.send() 是否未剧透隐藏测试或参考实现细节，以及 niceeval lint 是否零未解释告警。`,
+      context: { lintReport },
     });
-    reviewEval.judge(
-      "定义直接展开易读，原生 Match 用法地道，无多余工厂包装或吞错兜底。",
-    ).score(1).label("Eval 正文清晰地道");
+    reviewTaste.judge(
+      "定义直接展开易读，原生 Match（如 commandSucceeded()、equals() 等）用法地道，无 equals(true) 布尔折叠、无手算 .filter().length、无多余工厂包装或吞错兜底。",
+    ).score(1).label("Eval 正文清晰且原生 Match 地道");
+    reviewTaste.judge(
+      "t.send() 仅发送 task/ 中的原始任务指令，未把 task/tests/ 隐藏测试细节、预期断言或 solution.sh 参考实现内容剧透进题面。",
+    ).score(1).label("t.send() 不剧透隐藏测试与参考实现");
+    reviewTaste.judge(
+      "结合 context.lintReport 与源码核验：当 lintReport.supported 为 true 时，必须成功解析（无 parseError）、filesScanned > 0 且无未解释的 niceeval lint error 或 warning（不滥用 disable 注释掩盖真实问题）；仅当 lintReport.supported === false 且 reason === 'lint-unsupported'（旧候选版本不含 lint 命令）时，才回退按源码核验无等价高发 lint 违规（布尔折叠、手算计数、悬空断言、动态 label 或吞错兜底）；若 reason === 'cli-missing'、存在 parseError 或 filesScanned <= 0 均属证据缺失/安装异常，不得给该项得分。",
+    ).score(2).label("niceeval lint 零未解释告警");
   },
 });

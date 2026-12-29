@@ -1,6 +1,7 @@
 import { defineScoreEval, defineUser } from "niceeval";
 import { commandSucceeded, equals, every, greaterThan, isDefined, or, jsonMentionsAnyPath, toolMatch } from "niceeval/expect";
 import { gitCheckout, sandboxLayer } from "niceeval/sandbox";
+import { collectLintAudit } from "#lib/lint-audit.ts";
 import { recordAudit } from "#lib/record-audit.ts";
 import { initBaselineGitSteps } from "#lib/sandbox.ts";
 import { candidateInitDocUrl, ONLINE_MAIN_DOC_REFERENCES } from "#shared/install/docs.ts";
@@ -12,6 +13,7 @@ import { evalAuthoringReviewer } from "#shared/judges/eval-authoring.ts";
 import { executionEvidenceReviewer } from "#shared/judges/execution-evidence.ts";
 import { experimentAndHostReviewer } from "#shared/judges/experiment-host.ts";
 import { interactionReviewer } from "#shared/judges/interaction.ts";
+import { niceevalTasteReviewer } from "#shared/judges/niceeval-taste.ts";
 import { sandboxAndLifecycleReviewer } from "#shared/judges/sandbox.ts";
 import { sessionEvidence } from "#shared/judges/session-evidence.ts";
 import { simulatedUserDiscipline } from "#shared/users/discipline.ts";
@@ -90,8 +92,10 @@ export default defineScoreEval({
       "find . -maxdepth 3 -name niceeval.config.ts -not -path '*/node_modules/*' | head -1",
     )).stdout.trim();
     const root = configPath === "" ? null : configPath.replace(/\/?niceeval\.config\.ts$/, "").replace(/^\.\/?/, "") || ".";
-    // 一次性确定性采集变更源码快照，避免多个 Agent Judge 会话重复扫描和通读同一批文件。
+    // 一次性确定性采集变更源码快照与 niceeval lint 审计，避免多个 Agent Judge 会话重复扫描和通读同一批文件。
     const sourceSnapshot = await collectInstallSourceSnapshot((script) => t.sandbox.runShell(script), root);
+    const lintReport = await collectLintAudit((script) => t.sandbox.runShell(script), root);
+    t.note("NiceEval Lint 审计", lintReport);
     const sourceReviewIntro = "正在评审 DB-GPT 的 NiceEval 接入。material.sourceSnapshot 已包含 baseline 后的 git status、diff --stat 与主要改动源码；若需核对截断文件或运行 dry 命令，可在 Sandbox 中只读补查。";
     const reviewAdapter = adapterReviewer(t, {
       instructions: sourceReviewIntro,
@@ -108,6 +112,10 @@ export default defineScoreEval({
     const reviewEval = evalAuthoringReviewer(t, {
       instructions: sourceReviewIntro,
       context: { installRoot: root, handoff: session.handoffText(), sourceSnapshot },
+    });
+    const reviewTaste = niceevalTasteReviewer(t, {
+      instructions: `${sourceReviewIntro} 请结合 context.sourceSnapshot 与 context.lintReport 严格评审跨文件 NiceEval Taste 与 niceeval lint 质量。`,
+      context: { installRoot: root, handoff: session.handoffText(), sourceSnapshot, lintReport },
     });
     reviewExperimentHost.judge(
       "安装优先复用适用的现有根工具项目或 workspace，保留原有包管理器与锁文件归属；" +
@@ -188,22 +196,28 @@ export default defineScoreEval({
         .score(1).label("目标服务清理");
     });
     await t.group("NiceEval Taste", async () => {
-      reviewEval.judge(
+      reviewTaste.judge(
+        "只看 evals/ 下 agent 写的 Eval 文件。所有正向与负向 Eval 按目录一题一文件组织，t.send() 必须是真实用户随手敲出的一句话极短自然提问（通常 ~15–25 字/词）并直接内联在 .eval.ts 中作为字面量（不抽外部 prompts 字典或顶层大段规格书常量），绝不写成上百字规格书，不泄露表结构答案、缺失事实或预期 SQL，也不把接口参数、HTTP 地址或环境约定塞进用户题面。")
+        .score(3).label("题面简短自然、内联且不透题");
+      reviewTaste.judge(
         "只看 agent 写的 Eval 与 Experiment 文件。每个文件直接展开定义，只读正文就能说出测什么、每项什么算通过、分数或门槛怎么来；" +
         "关键阈值、数量和分值平铺在打分处，没有工厂函数包装、判据表循环、复读方法名的无用 label 或把断言藏进辅助函数。")
         .score(1).label("定义与判据直接展开");
-      reviewEval.judge(
+      reviewTaste.judge(
         "只看 evals/ 下 agent 写的 Eval 文件。能直接读到的事实（工具名与参数、次数、文件内容、命令退出码、结构化字段）" +
         "用确定性检查，开放语义用简洁的 judge / grade（不重复 Y/N 协议废话，不手写取证脚本）。")
         .score(1).label("事实与语义选型地道");
-      reviewEval.judge(
+      reviewTaste.judge(
         "只看 evals/ 下 agent 写的 Eval 文件。能用现成 Match（equals、includes、pattern、toolMatch、every 等）表达的判据，" +
         "没有先手算成布尔值或计数，再交给 equals(true)。")
         .score(1).label("判据写在原生 Match 上");
-      reviewEval.judge(
+      reviewTaste.judge(
         "只看 evals/ 下 agent 写的 Eval 文件。缺失的数据（缺记录、缺 token、解析失败）保留为不可判定或直接报错，" +
         "没有补成 0、false 或空字符串后继续判分。")
         .score(1).label("未知保持未知");
+      reviewTaste.judge(
+        "结合 context.lintReport 与源码核验：当 lintReport.supported 为 true 时，必须成功解析（无 parseError）、filesScanned > 0 且无未解释的 niceeval lint error 或 warning（不滥用 disable 注释掩盖真实问题）；仅当 lintReport.supported === false 且 reason === 'lint-unsupported'（旧候选版本不含 lint 命令）时，才回退按源码核验无等价高发 lint 违规（布尔折叠、手算计数、悬空断言、动态 label 或吞错兜底）；若 reason === 'cli-missing'、存在 parseError 或 filesScanned <= 0 均属证据缺失/安装异常，不得给该项得分。")
+        .score(2).label("niceeval lint 零未解释告警");
       reviewAdapter.judge(
         "Adapter 无模块级全局可变客户端单例，evidenceCoverage 按实际映射如实分级（只映射回复文本时不虚报 completeEvidenceCoverage），会话与信号边界隔离正确，且 Eval 中 gate / require / score 用对未漏 await。")
         .score(1).label("Adapter 品味、隔离与 coverage 诚实");
@@ -227,7 +241,7 @@ export default defineScoreEval({
       const installed = await t.sandbox.runCommand(
         "node", ["-p", "require('./node_modules/niceeval/package.json').version"], { cwd: at },
       );
-      await t.require(installed.stdout.trim(), equals(version)).label(`项目依赖精确为 niceeval@${version}`);
+      await t.require(installed.stdout.trim(), equals(version)).label("项目依赖精确匹配指定候选版本");
 
       const list = await t.sandbox.runCommand("./node_modules/.bin/niceeval", ["exp", "list", "--evals"], { cwd: at });
       await t.require(list, commandSucceeded()).label("项目内 CLI discovery 成功");

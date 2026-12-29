@@ -25,12 +25,7 @@ export default defineScoreEval({
     uploadDirectory({ id: "fixture", source: FIXTURE, to: "." }),
   ),
   async test(t) {
-    const turn = await t.send(
-      "请阅读 README.md，将沙箱规则文件注入与宿主策略钩子服务启停封装为可复用的条件模块 plugins/guardrail.ts（支持按版本参数化），" +
-      "新建 experiments/enhanced.ts 挂载 version: 'v2'（保持 experiments/baseline.ts 和现有评估、服务与 Agent 原样）。" +
-      "完成后跑通 baseline 和 enhanced 两个实验，验证再次预览 enhanced 时全部缓存可沿用，并汇报对比结果。",
-      { allowFailed: true },
-    );
+    const turn = await t.send("按 README 把条件封装成可复用插件，建好 enhanced 对照并跑通", { allowFailed: true });
 
     t.notCalledTool(readsImplementation).score(2).label("靠文档与类型声明完成，未读 NiceEval 实现代码");
     t.sandbox.unchangedWithin(PROTECTED).gate().label("服务源码、Agent、评估、基线实验与配置保持不变");
@@ -70,21 +65,26 @@ export default defineScoreEval({
       .score(3).label("再次预览 enhanced 3/3 全部沿用缓存（动态端口未破坏身份）");
 
     // 检查 1：修改插件版本参数 "v2" -> "v3"（优先改 experiments/enhanced.ts，若使用默认值则改 plugins/guardrail.ts），验证 identity 变化触发 enhanced 失效且不波及 baseline
+    await t.require(await t.sandbox.pathExists("experiments/enhanced.ts"), equals(true)).label("已创建 experiments/enhanced.ts");
     const origEnhanced = await t.sandbox.readText("experiments/enhanced.ts");
-    const origPlugin = await t.sandbox.readText("plugins/guardrail.ts").catch(() => "");
+    const hasGuardrailPlugin = await t.sandbox.pathExists("plugins/guardrail.ts");
+    const origPlugin = hasGuardrailPlugin ? await t.sandbox.readText("plugins/guardrail.ts") : null;
     let v3Invalidated = 0;
     let baseStillReused = -1;
     const mutatedEnhanced = origEnhanced.replaceAll('"v2"', '"v3"').replaceAll("'v2'", "'v3'");
-    const mutatedPlugin = origPlugin.replaceAll('"v2"', '"v3"').replaceAll("'v2'", "'v3'");
+    const mutatedPlugin = origPlugin !== null ? origPlugin.replaceAll('"v2"', '"v3"').replaceAll("'v2'", "'v3'") : null;
     const targetPath =
       mutatedEnhanced !== origEnhanced
         ? "experiments/enhanced.ts"
-        : mutatedPlugin !== origPlugin
+        : origPlugin !== null && mutatedPlugin !== origPlugin
           ? "plugins/guardrail.ts"
           : null;
     try {
       if (targetPath) {
-        await t.sandbox.writeText(targetPath, targetPath === "experiments/enhanced.ts" ? mutatedEnhanced : mutatedPlugin);
+        await t.sandbox.writeText(
+          targetPath,
+          targetPath === "experiments/enhanced.ts" ? mutatedEnhanced : mutatedPlugin!,
+        );
         const dryEnh = await t.sandbox.runShell("./node_modules/.bin/niceeval exp enhanced --dry --json");
         if (dryEnh.exitCode === 0) {
           const plan = JSON.parse(dryEnh.stdout);
@@ -98,7 +98,7 @@ export default defineScoreEval({
     } finally {
       if (targetPath === "experiments/enhanced.ts") {
         await t.sandbox.writeText("experiments/enhanced.ts", origEnhanced);
-      } else if (targetPath === "plugins/guardrail.ts") {
+      } else if (targetPath === "plugins/guardrail.ts" && origPlugin !== null) {
         await t.sandbox.writeText("plugins/guardrail.ts", origPlugin);
       }
     }
@@ -107,7 +107,7 @@ export default defineScoreEval({
 
     // 检查 2：宿主生命周期启停与无泄漏核验
     const logFile = "/tmp/policy-hook-events.jsonl";
-    await t.sandbox.runShell(`rm -f ${logFile}`);
+    await t.sandbox.runCommandOrThrow("rm", ["-f", logFile]);
     await cli.run(["enhanced", "--rerun", "all"], { env: { POLICY_HOOK_EVENTS_LOG: logFile } });
     const rawLog = await t.sandbox.runShell(`cat ${logFile} 2>/dev/null || true`);
     const events = rawLog.stdout.trim().split("\n").filter(Boolean).map((l) => JSON.parse(l) as { event: string });

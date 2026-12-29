@@ -3,11 +3,14 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { Check, ChevronDown, ChevronRight, Clipboard, FileDiff, FileText, Layers, Minus, Terminal, Timer, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import {
+  classifyTimingPhase,
   formatCost,
   formatDuration,
   formatScore,
+  formatTimingBreakdown,
   formatTokenBreakdown,
   formatTokens,
+  summarizeTimingBreakdown,
   type AttemptAssertion,
   type AttemptDetail,
   type AttemptTraceItem,
@@ -220,6 +223,23 @@ export default function BenchmarkDrawer({
 
   const mergedTrace = useMemo(() => (detail ? mergeTraceItems(detail.trace.items) : []), [detail]);
 
+  const timingBreakdown = useMemo(() => {
+    if (!cell) return { agentDurationMs: null, prepareDurationMs: null };
+    if (detail) {
+      if (detail.agentDurationMs !== undefined || detail.prepareDurationMs !== undefined) {
+        return {
+          agentDurationMs: detail.agentDurationMs ?? null,
+          prepareDurationMs: detail.prepareDurationMs ?? null,
+        };
+      }
+      return summarizeTimingBreakdown(detail.timing.activities);
+    }
+    return {
+      agentDurationMs: cell.agentDurationMs ?? null,
+      prepareDurationMs: cell.prepareDurationMs ?? null,
+    };
+  }, [cell, detail]);
+
   const copyCliCommand = async () => {
     if (!cell?.locator || !navigator.clipboard) return;
     try {
@@ -246,6 +266,15 @@ export default function BenchmarkDrawer({
 
   const activeDiffFile = detail?.diff.files[selectedDiffIdx] ?? null;
   const isScoreZeroedOrErr = Boolean(cell && (cell.zeroedByGate || cell.verdict === "errored"));
+  const totalDurationMs = detail?.durationMs ?? cell?.durationMs ?? null;
+  const timingSubParts = [
+    timingBreakdown.prepareDurationMs !== null
+      ? `${t.metricPrepareTime} ${formatDuration(timingBreakdown.prepareDurationMs)}`
+      : null,
+    timingBreakdown.agentDurationMs !== null && totalDurationMs !== null
+      ? `${t.metricTotalTime} ${formatDuration(totalDurationMs)}`
+      : null,
+  ].filter((part): part is string => part !== null);
 
   return (
     <Dialog.Root open={cell !== null} onOpenChange={(open) => !open && onClose()}>
@@ -287,9 +316,20 @@ export default function BenchmarkDrawer({
                   <span>Cost</span>
                   <strong>{formatCost(cell.costUSD)}</strong>
                 </div>
-                <div className="bench-drawer-metric">
-                  <span>Time</span>
-                  <strong>{formatDuration(cell.durationMs)}</strong>
+                <div
+                  className="bench-drawer-metric"
+                  title={formatTimingBreakdown(
+                    {
+                      agentDurationMs: timingBreakdown.agentDurationMs,
+                      prepareDurationMs: timingBreakdown.prepareDurationMs,
+                      totalDurationMs,
+                    },
+                    locale,
+                  )}
+                >
+                  <span>{timingBreakdown.agentDurationMs !== null ? t.metricAgentTime : t.metricTime}</span>
+                  <strong>{formatDuration(timingBreakdown.agentDurationMs ?? cell.durationMs)}</strong>
+                  {timingSubParts.length > 0 && <em>({timingSubParts.join(" · ")})</em>}
                 </div>
                 <div
                   className="bench-drawer-metric"
@@ -562,6 +602,36 @@ export default function BenchmarkDrawer({
 
                     {tab === "timing" && (
                       <div className="bench-timing-pane">
+                        {(timingBreakdown.agentDurationMs !== null ||
+                          timingBreakdown.prepareDurationMs !== null ||
+                          detail.durationMs !== null) && (
+                          <div className="bench-timing-summary">
+                            <div className="bench-timing-stat">
+                              <span className="bench-timing-dot is-agent" aria-hidden="true" />
+                              <span className="bench-timing-key">{t.metricAgentTime}</span>
+                              <strong>{formatDuration(timingBreakdown.agentDurationMs)}</strong>
+                              {timingBreakdown.agentDurationMs !== null &&
+                                detail.durationMs !== null &&
+                                detail.durationMs > 0 && (
+                                  <em>({Math.round((timingBreakdown.agentDurationMs / detail.durationMs) * 100)}%)</em>
+                                )}
+                            </div>
+                            <div className="bench-timing-stat">
+                              <span className="bench-timing-dot is-prepare" aria-hidden="true" />
+                              <span className="bench-timing-key">{t.metricPrepareTime}</span>
+                              <strong>{formatDuration(timingBreakdown.prepareDurationMs)}</strong>
+                              {timingBreakdown.prepareDurationMs !== null &&
+                                detail.durationMs !== null &&
+                                detail.durationMs > 0 && (
+                                  <em>({Math.round((timingBreakdown.prepareDurationMs / detail.durationMs) * 100)}%)</em>
+                                )}
+                            </div>
+                            <div className="bench-timing-stat">
+                              <span className="bench-timing-key">{t.metricTotalTime}</span>
+                              <strong>{formatDuration(detail.durationMs)}</strong>
+                            </div>
+                          </div>
+                        )}
                         {detail.timing.activities.length === 0 ? (
                           <p className="bench-drawer-state">{t.noTiming}</p>
                         ) : (
@@ -575,6 +645,14 @@ export default function BenchmarkDrawer({
                                   const widthPct = Math.max(1, (act.durationMs / maxEnd) * 100);
                                   const isErr = act.outcome !== "completed";
                                   const isChild = act.parentActivityId !== null;
+                                  const bucket = classifyTimingPhase(act.phase);
+                                  const barTone = isErr
+                                    ? "is-bad"
+                                    : bucket === "agent"
+                                      ? "is-agent"
+                                      : bucket === "prepare"
+                                        ? "is-prepare"
+                                        : "";
                                   return (
                                     <div className="bench-wf-row" key={act.activityId}>
                                       <div className={`bench-wf-label ${isChild ? "is-child" : ""}`}>
@@ -583,7 +661,7 @@ export default function BenchmarkDrawer({
                                       </div>
                                       <div className="bench-wf-track">
                                         <div
-                                          className={`bench-wf-bar ${isErr ? "is-bad" : ""}`}
+                                          className={`bench-wf-bar ${barTone}`}
                                           style={{
                                             left: `${leftPct}%`,
                                             width: `${Math.min(100 - leftPct, widthPct)}%`,

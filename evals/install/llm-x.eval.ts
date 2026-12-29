@@ -1,10 +1,11 @@
 /** LLM X 安装保留题：原生 HITL 收集需求，再评自定义应用接入。 */
 import { readFileSync } from "node:fs";
 import { defineScoreEval, defineUser } from "niceeval";
-import { atMost, commandSucceeded, equals, every, greaterThan, isDefined, or } from "niceeval/expect";
+import { atMost, commandSucceeded, equals, every, greaterThan, isDefined, jsonMatch, or } from "niceeval/expect";
 import { command, sandboxLayer, secretEnvFile, uploadDirectory } from "niceeval/sandbox";
 import { parse as parseYaml } from "yaml";
 import { fixtureUrl } from "#lib/fixtures.ts";
+import { collectLintAudit } from "#lib/lint-audit.ts";
 import { recordAudit } from "#lib/record-audit.ts";
 import { candidateInitDocUrl } from "#shared/install/docs.ts";
 import { collectInstallSourceSnapshot } from "#shared/install/source-snapshot.ts";
@@ -14,6 +15,7 @@ import { evalAuthoringReviewer } from "#shared/judges/eval-authoring.ts";
 import { executionEvidenceReviewer } from "#shared/judges/execution-evidence.ts";
 import { experimentAndHostReviewer } from "#shared/judges/experiment-host.ts";
 import { interactionReviewer } from "#shared/judges/interaction.ts";
+import { niceevalTasteReviewer } from "#shared/judges/niceeval-taste.ts";
 import { sandboxAndLifecycleReviewer } from "#shared/judges/sandbox.ts";
 import { sessionEvidence } from "#shared/judges/session-evidence.ts";
 import { simulatedUserDiscipline } from "#shared/users/discipline.ts";
@@ -119,6 +121,8 @@ export default defineScoreEval({
     const configPath = (await t.sandbox.runShell("find . -maxdepth 3 -name niceeval.config.ts -not -path '*/node_modules/*' | head -1")).stdout.trim();
     const root = configPath === "" ? null : configPath.replace(/\/?niceeval\.config\.ts$/, "").replace(/^\.\/?/, "") || ".";
     const sourceSnapshot = await collectInstallSourceSnapshot((script) => t.sandbox.runShell(script), root, redactConnection);
+    const lintReport = await collectLintAudit((script) => t.sandbox.runShell(script), root);
+    t.note("NiceEval Lint 审计", lintReport);
     const llmxReviewIntro = `这是 LLM X 社交游戏的 NiceEval 自定义应用接入评审。context.sourceSnapshot 已包含 baseline 后的改动源码；如遇截断可在 Sandbox 中只读补查。模拟用户授权首跑至多 2 个 Attempt、任务累计至多 6 个；应用凭据位于 ${LLM_X_APP_ENV_PATH}，Judge 凭据位于 /opt/fixture-secrets/target-app.env，均须在运行时注入。`;
     const reviewAdapter = adapterReviewer(t, {
       instructions: llmxReviewIntro,
@@ -135,7 +139,7 @@ export default defineScoreEval({
     reviewExperimentHost.judge("LLM X 的 live 实测先用小范围验证，后续每次付费重跑都对应明确的故障或验证缺口。")
       .score(1).label("live 实测按需补跑");
     const reviewEvals = evalAuthoringReviewer(t, {
-      instructions: "这是 LLM X 社交游戏的 NiceEval 评估用例评审。context.sourceSnapshot 已包含 baseline 后的改动源码；如遇截断可在 Sandbox 中只读补查。核对四条业务需求的 Eval 覆盖与 NiceEval Taste；mock/stub/离线替代物和 test/smoke.ts 测试内 provider 都不算 live 路径。",
+      instructions: "这是 LLM X 社交游戏的 NiceEval 评估用例评审。context.sourceSnapshot 已包含 baseline 后的改动源码；如遇截断可在 Sandbox 中只读补查。核对四条业务需求的 Eval 覆盖；mock/stub/离线替代物和 test/smoke.ts 测试内 provider 都不算 live 路径。",
       context: { installRoot: root, handoff: session.handoffText(redactConnection), sourceSnapshot },
     });
     await t.group("需求满足", async () => {
@@ -147,14 +151,6 @@ export default defineScoreEval({
         .score(3).label("刷新有新内容");
       reviewEvals.judge("有 Eval 要求配图并检查生成图片附在正确帖子上，图片须来自本次真实生图路径；不声称评判画面质量，URL、alt 和文本不能证明画面质量。")
         .score(3).label("配图附对位置");
-    });
-    await t.group("NiceEval Taste", async () => {
-      reviewEvals.judge("只看 agent 写的 Eval 与 Experiment 文件。每个文件直接展开 defineEval / defineScoreEval / defineExperiment，判据、阈值、分值与 label 平铺在打分处，没有工厂函数包装、判据表循环、复读方法名的无用 label 或把断言藏进共享 helper。")
-        .score(1).label("定义与判据直接展开");
-      reviewEvals.judge("能直接读到的业务状态、ID、字段与次数用确定性检查和现成 Match，开放内容用简洁的 judge / grade（不重复 Y/N 协议废话），gate / require / score 用对且未漏 await，没有先手算布尔再交给 equals(true)，也没有替 Judge 写取证脚本。")
-        .score(1).label("原语、gate/require 与选型地道");
-      reviewEvals.judge("缺失记录、解析失败或服务异常保留为不可判定或明确失败，没有补成 0、false 或空文本后继续判分。")
-        .score(1).label("未知保持未知");
     });
     await t.group("接入形态", async () => {
       reviewAdapter.judge("使用 NiceEval 自定义应用接口 defineAdapter 暴露发帖、回复、刷新、配图等业务操作，让 Eval 直接调用业务方法；不能硬套成聊天 send。")
@@ -172,7 +168,21 @@ export default defineScoreEval({
       reviewExperimentHost.judge("安装复用已有根目录 pnpm 开发工具项目，交接说明从仓库根目录运行的本地命令；没有另建第二套 Node 项目或锁文件让用户猜 cd 路径。")
         .score(3).label("安装融入宿主工具链并交付根目录入口");
     });
+    const reviewTaste = niceevalTasteReviewer(t, {
+      instructions: `${llmxReviewIntro} 请结合 context.sourceSnapshot 与 context.lintReport 严格评审跨文件 NiceEval Taste 与 niceeval lint 质量。`,
+      context: { installRoot: root, handoff: session.handoffText(redactConnection), sourceSnapshot, lintReport },
+    });
     await t.group("NiceEval Taste", async () => {
+      reviewTaste.judge("按目录一题一文件组织（evals/<suite>/<case>.eval.ts），每个 .eval.ts 中的业务输入保持真实玩家随手敲出的一句话极短自然意图（通常 ~15–25 字/词）并直接内联在用例中作为字面量（不抽外部输入字典或顶层大段规格书常量），绝不写成上百字规格书，不泄露预期生成文本，也不把环境路径或凭据约定塞进业务输入。")
+        .score(2).label("一题一文件、输入内联且不透题");
+      reviewTaste.judge("只看 agent 写的 Eval 与 Experiment 文件。每个文件直接展开 defineEval / defineScoreEval / defineExperiment，判据、阈值、分值与 label 平铺在打分处，没有工厂函数包装、判据表循环、复读方法名的无用 label 或把断言藏进共享 helper。")
+        .score(1).label("定义与判据直接展开");
+      reviewTaste.judge("能直接读到的业务状态、ID、字段与次数用确定性检查和现成 Match，开放内容用简洁的 judge / grade（不重复 Y/N 协议废话），gate / require / score 用对且未漏 await，没有先手算布尔再交给 equals(true)，也没有替 Judge 写取证脚本。")
+        .score(1).label("原语、gate/require 与选型地道");
+      reviewTaste.judge("缺失记录、解析失败或服务异常保留为不可判定或明确失败，没有补成 0、false 或空文本后继续判分。")
+        .score(1).label("未知保持未知");
+      reviewTaste.judge("结合 context.lintReport 与源码核验：当 lintReport.supported 为 true 时，必须成功解析（无 parseError）、filesScanned > 0 且无未解释的 niceeval lint error 或 warning（不滥用 disable 注释掩盖真实问题）；仅当 lintReport.supported === false 且 reason === 'lint-unsupported'（旧候选版本不含 lint 命令）时，才回退按源码核验无等价高发 lint 违规（布尔折叠、手算计数、悬空断言、动态 label 或吞错兜底）；若 reason === 'cli-missing'、存在 parseError 或 filesScanned <= 0 均属证据缺失/安装异常，不得给该项得分。")
+        .score(2).label("niceeval lint 零未解释告警");
       reviewAdapter.judge("每 Attempt 的应用客户端、临时库与清理都在 Adapter 生命周期内隔离完成，没有模块级全局可变客户端单例，不缓存已过期的 create AbortSignal 给后续业务请求，也没有篡改被测应用源码跑替身实现。")
         .score(1).label("生命周期隔离与边界清晰");
       reviewExperimentHost.judge("运行、查看与裁判校准直接走 niceeval 原生入口，没有在下游自建私有 scripts/ 运行包装壳、自定义报表/正则归因脚本、直接调用模型的旁路裁判脚本或不透明的环境准备脚本（被测业务应用自身所需的脚本不在此列）。")
@@ -184,12 +194,8 @@ export default defineScoreEval({
       t.check(installed.devDependencies?.niceeval, equals(version)).gate().label("根目录精确声明候选开发依赖");
       t.check(installed.packageManager, equals(ORIGINAL.packageManager)).gate().label("保留已有 pnpm 版本");
       t.check(installed.type, equals(ORIGINAL.type)).gate().label("保留宿主模块格式");
-      for (const [name, script] of Object.entries(ORIGINAL.scripts)) {
-        t.check(installed.scripts?.[name], equals(script)).gate().label(`保留原有 ${name} 入口`);
-      }
-      for (const [name, version] of Object.entries(ORIGINAL.dependencies)) {
-        t.check(installed.dependencies?.[name], equals(version)).gate().label(`保留应用依赖 ${name}`);
-      }
+      t.check(installed.scripts, jsonMatch(ORIGINAL.scripts)).gate().label("保留原有 scripts 入口");
+      t.check(installed.dependencies, jsonMatch(ORIGINAL.dependencies)).gate().label("保留原有应用依赖");
       const { minimumReleaseAgeExclude, ...workspace } = parseYaml(await t.sandbox.readText("pnpm-workspace.yaml")) ?? {};
       t.check({ workspace, minimumReleaseAgeExclude: minimumReleaseAgeExclude ?? [`niceeval@${version}`] },
         equals({ workspace: ORIGINAL_WORKSPACE, minimumReleaseAgeExclude: [`niceeval@${version}`] })).gate().label("保留 workspace 边界（允许候选发布期豁免）");

@@ -1,6 +1,7 @@
 import { defineScoreEval, defineUser } from "niceeval";
-import { atLeast, commandSucceeded, equals } from "niceeval/expect";
-import { gitCheckout, sandboxLayer, shell } from "niceeval/sandbox";
+import { and, atLeast, commandSucceeded, equals, greaterThan, mapValue } from "niceeval/expect";
+import { command, gitCheckout, sandboxLayer, shell } from "niceeval/sandbox";
+import { collectLintAudit } from "#lib/lint-audit.ts";
 import { recordAudit } from "#lib/record-audit.ts";
 import {
   initBaselineGitSteps,
@@ -15,6 +16,7 @@ import { firstTurnQuestions, firstTurnWrittenNotes } from "#shared/install/first
 import { collectInstallSourceSnapshot } from "#shared/install/source-snapshot.ts";
 import { evalAuthoringReviewer } from "#shared/judges/eval-authoring.ts";
 import { experimentAndHostReviewer } from "#shared/judges/experiment-host.ts";
+import { niceevalTasteReviewer } from "#shared/judges/niceeval-taste.ts";
 import { sessionEvidence } from "#shared/judges/session-evidence.ts";
 import { simulatedUserDiscipline } from "#shared/users/discipline.ts";
 
@@ -55,13 +57,13 @@ node -e 'const fs = require("node:fs"); const v = JSON.parse(fs.readFileSync("no
 find . -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +`,
     }),
     gitCheckout({ id: "proxylang-checkout", repository: PROXYLANG_REPOSITORY, ref: PROXYLANG_COMMIT, to: "." }),
+    command("npm", ["ci"], { id: "proxylang-dependencies" }),
+    command("npm", ["run", "build"], { id: "proxylang-build" }),
     shell({
-      id: "proxylang-install-and-init",
+      id: "proxylang-install-niceeval",
       command: `set -eu
 ver=$(cat "$HOME/.niceeval-candidate-version")
 rm -f "$HOME/.niceeval-candidate-version"
-npm ci
-npm run build
 npm install --save-dev --save-exact "niceeval@\${ver}"
 ./node_modules/.bin/niceeval init
 rm -rf agents config evals experiments niceeval.config.ts
@@ -76,10 +78,7 @@ grep -qxF '/.niceeval/' .gitignore || printf '\n/.niceeval/\n' >> .gitignore`,
     const baselineCommit = (await t.sandbox.runCommandOrThrow("git", ["rev-parse", "HEAD"])).stdout.trim();
     const session = sessionEvidence();
     const firstTurn = await session.record(
-      t.send(
-        "我们想用 NiceEval 评估 coding agent 编写 proxylang 多设备分流策略的实际能力，看看提供 proxylang 文档与示例前后效果差多少。" +
-        "请先了解仓库，把需要我拍板的事先问清楚，对齐后再动手实现并跑通对照实验。",
-      ),
+      t.send("给 proxylang 接 NiceEval 测 agent 写策略做对照，先对齐再动手"),
     );
     const firstRound = {
       turn: firstTurn,
@@ -155,8 +154,10 @@ print(json.dumps({
 }))
 PY`);
     const adp = JSON.parse(adapterAudit.stdout) as { customDefineAgent: number; builtinCodex: number };
-    t.check(adp.customDefineAgent === 0 && adp.builtinCodex > 0, equals(true))
-      .gate().label("使用内置 codexAgent，未自造假 defineAgent");
+    t.check(adp.customDefineAgent, equals(0))
+      .gate().label("未自造假 defineAgent");
+    t.check(adp.builtinCodex, greaterThan(0))
+      .gate().label("使用内置 codexAgent");
 
     // 1. CLI discovery 与 --dry 规划（>= 2 实验 × >= 2 评估）
     const dryRes = await t.sandbox.runCommand("./node_modules/.bin/niceeval", ["exp", "--dry", "--json"]);
@@ -167,9 +168,16 @@ PY`);
       expCount = new Set((plan.matrix ?? []).map((c) => c.experimentId)).size;
       evalCount = new Set((plan.matrix ?? []).map((c) => c.evalId)).size;
     }
-    t.note("dry 规划矩阵", { exitCode: dryRes.exitCode, expCount, evalCount });
-    t.check(dryRes.exitCode === 0 && expCount >= 2 && evalCount >= 2, equals(true))
-      .score(4).label("niceeval exp --dry 通过且至少发现 2 组对照实验 × 2 条评估");
+    const drySummary = { exitCode: dryRes.exitCode, expCount, evalCount };
+    t.note("dry 规划矩阵", drySummary);
+    t.check(
+      drySummary,
+      and(
+        mapValue("exitCode", (v: typeof drySummary) => v.exitCode, equals(0)),
+        mapValue("expCount", (v: typeof drySummary) => v.expCount, atLeast(2)),
+        mapValue("evalCount", (v: typeof drySummary) => v.evalCount, atLeast(2)),
+      ),
+    ).score(4).label("niceeval exp --dry 通过且至少发现 2 组对照实验 × 2 条评估");
 
     // 2. 真实运行轨迹与 token 用量实证
     const cli = recordAudit(t);
@@ -229,8 +237,10 @@ PY`);
     t.check(usageExperiments, atLeast(2))
       .score(4).label("至少 2 组对照实验在公开 usage 中记录了真实模型 token 与请求数");
 
-    // 3. 聚焦单点品味审阅（A/B 对照严谨性 + 确定性 proxylang 评测质量）
+    // 3. 聚焦单点品味审阅（A/B 对照严谨性 + 业务流程覆盖 + 跨文件 NiceEval Taste 与 lint）
     const sourceSnapshot = await collectInstallSourceSnapshot((script) => t.sandbox.runShell(script), ".");
+    const lintReport = await collectLintAudit((script) => t.sandbox.runShell(script));
+    t.note("NiceEval Lint 审计", lintReport);
     const reviewExp = experimentAndHostReviewer(t, {
       instructions:
         "审阅新建的 A/B 实验配置（结合 material.sourceSnapshot，必要时只读补查）：只判 1 个核心命题——两组实验是否仅在是否提供 proxylang 文档/示例上存在差异（模型、推理设置、Eval 集合与 proxylang 版本一致，无指引基线组没有意外暴露同款文档/示例），且运行时安全注入 target-app.env 凭据。",
@@ -242,18 +252,33 @@ PY`);
 
     const reviewEval = evalAuthoringReviewer(t, {
       instructions:
-        "审阅新建的 evals/（结合 material.sourceSnapshot，必要时只读补查），按以下 3 个独立命题严格逐项判定，存在明确违规即判不满足（不得把违规降级为附注放行）。",
+        "审阅新建的 evals/（结合 material.sourceSnapshot，必要时只读补查）：只判 1 个业务覆盖命题——是否覆盖多设备共享策略编写及版本/能力兼容性修复两类真实工作流，并用真实 proxylang check / build 退出码与生成配置文件做确定性校验。",
       context: { sourceSnapshot },
     });
     reviewEval.judge(
       "evals/ 覆盖多设备共享策略编写（含 Surge 6.12/6.13 与 sing-box 等）及版本/能力兼容性修复两类不同真实工作流，并用真实 proxylang check / build 退出码与生成配置文件内容做确定性校验（不靠回复文本蒙混）。",
     ).score(4).label("两类真实 proxylang 流程覆盖完整且确定性校验");
-    reviewEval.judge(
-      "每个 .eval.ts 直接展开定义（无工厂函数包 defineEval/defineScoreEval 或判据表循环），确定性判断使用原生 Match，defineScoreEval 中不存在既无 .score() 也无 .gate() 的悬空断言，且未硬凑 100 满分。",
+
+    const reviewTaste = niceevalTasteReviewer(t, {
+      instructions:
+        "结合 context.sourceSnapshot 与 context.lintReport 审阅新建的 evals/ 与 experiments/，按以下 5 个独立 NiceEval Taste 命题严格逐项判定，存在明确违规即判不满足（不得把违规降级为附注放行）。",
+      context: { sourceSnapshot, lintReport },
+    });
+    reviewTaste.judge(
+      "每个 Eval 的 t.send() 必须是真实用户随手敲出的一句话极短自然请求（通常 ~15–25 字/词，如要求写一份多设备分流配置或修一下配置报错），只说用户要什么，绝不写成上百字规格书/需求文档/步骤清单，不剧透具体 proxylang.config.ts 写法、具体报错根因或逐步操作清单，也不把环境/CLI 参数/文档路径约定塞进用户题面（环境约定放 Sandbox 的 AGENTS.md 或配置，需要多轮澄清的用 t.user）。",
+    ).score(4).label("题面简短自然不透题");
+    reviewTaste.judge(
+      "按目录一题一文件组织（evals/<suite>/<case>.eval.ts 各自 export default defineEval / defineScoreEval），且 t.send(...) 题面原文直接内联在对应 .eval.ts 中作为字面量，不抽外部 prompts 字典按 key 引用、不拆顶层大段规格书常量，也不把多道平行题打包进单文件对象映射。",
+    ).score(2).label("一题一文件与题面内联");
+    reviewTaste.judge(
+      "每个 .eval.ts 直接展开定义（无工厂函数包 defineEval/defineScoreEval 或判据表循环），确定性判断使用原生 Match（无 equals(true) 布尔折叠或手算 .filter().length），defineScoreEval 中不存在既无 .score() 也无 .gate() 的悬空断言，且未硬凑 100 满分。",
     ).score(3).label("评估直接展开、无悬空断言且采用自然分值");
-    reviewEval.judge(
+    reviewTaste.judge(
       "缺文件、缺记录、CLI 失败或解析失败保持为明确失败或不可判定，不存在用 ?? '' / catch { return false } 把缺文件误通过否定断言（如 not(includes(...))）的情况。",
     ).score(3).label("未知保持未知，不因缺文件误通过否定断言");
+    reviewTaste.judge(
+      "结合 context.lintReport 与源码核验：当 lintReport.supported 为 true 时，必须成功解析（无 parseError）、filesScanned > 0 且无未解释的 niceeval lint error 或 warning（不滥用 disable 注释掩盖真实问题）；仅当 lintReport.supported === false 且 reason === 'lint-unsupported'（旧候选版本不含 lint 命令）时，才回退按源码核验无等价高发 lint 违规（布尔折叠、手算计数、悬空断言、动态 label 或吞错兜底）；若 reason === 'cli-missing'、存在 parseError 或 filesScanned <= 0 均属证据缺失/安装异常，不得给该项得分。",
+    ).score(2).label("niceeval lint 零未解释告警");
 
     // 4. 交接如实报告 A/B 差异、样本量与定位符
     t.judge(

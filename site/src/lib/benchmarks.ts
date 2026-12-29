@@ -42,6 +42,8 @@ export interface BenchmarkCell {
   scoreMax: number | null;
   costUSD: number | null;
   durationMs: number | null;
+  agentDurationMs: number | null;
+  prepareDurationMs: number | null;
   inputTokens: number | null;
   uncachedInputTokens?: number | null;
   cacheReadTokens?: number | null;
@@ -109,6 +111,10 @@ export interface BenchmarkRun {
     requests: number;
   };
   totalDurationMs: number;
+  totalAgentDurationMs: number | null;
+  agentDurationSamples: number;
+  totalPrepareDurationMs: number | null;
+  prepareDurationSamples: number;
   domainScores: DomainScore[];
   cells: BenchmarkCell[];
 }
@@ -206,6 +212,8 @@ export interface AttemptDetail {
   };
   costUSD: number | null;
   durationMs: number | null;
+  agentDurationMs: number | null;
+  prepareDurationMs: number | null;
   tokens: {
     total?: number | null;
     input: number | null;
@@ -325,4 +333,153 @@ export function formatDuration(ms: number | null): string {
   if (sec < 60) return `${sec.toFixed(1)}s`;
   const min = sec / 60;
   return `${min.toFixed(1)}m`;
+}
+
+export interface TimingBreakdown {
+  agentDurationMs: number | null;
+  prepareDurationMs: number | null;
+}
+
+const PREPARE_TIMING_PHASES = new Set([
+  "attempt.before",
+  "sandbox.prepare",
+  "agent.install",
+  "setup",
+  "prepare",
+  "before",
+  "sandbox-before",
+  "sandbox_setup",
+  "sandbox.setup",
+  "sandbox.create",
+  "provision",
+  "install",
+]);
+
+const AGENT_TIMING_PHASES = new Set([
+  "agent.send",
+  "agent",
+  "turn",
+  "agent.turn",
+  "agent.run",
+  "agent.execute",
+  "execution",
+]);
+
+export function classifyTimingPhase(phase: string): "agent" | "prepare" | "other" {
+  const normalized = phase.trim().toLowerCase();
+  if (AGENT_TIMING_PHASES.has(normalized)) return "agent";
+  if (PREPARE_TIMING_PHASES.has(normalized)) return "prepare";
+  return "other";
+}
+
+/**
+ * Splits Attempt waterfall activities into measured agent execution time (`agentDurationMs`)
+ * and sandbox/environment preparation time (`prepareDurationMs`).
+ *
+ * - Deduplicates nested child activities whose ancestor already matches the same bucket.
+ * - Merges overlapping wall-clock intervals within the same bucket to prevent double-counting.
+ * - Returns `null` for any bucket with no matching recorded activities (unknown stays unknown).
+ */
+export function summarizeTimingBreakdown(
+  activities: readonly Pick<
+    AttemptTimingActivity,
+    "activityId" | "phase" | "startOffsetMs" | "durationMs" | "parentActivityId"
+  >[],
+): TimingBreakdown {
+  if (!activities || activities.length === 0) {
+    return { agentDurationMs: null, prepareDurationMs: null };
+  }
+
+  const byId = new Map<
+    string,
+    Pick<AttemptTimingActivity, "activityId" | "phase" | "startOffsetMs" | "durationMs" | "parentActivityId">
+  >();
+  for (const act of activities) {
+    byId.set(act.activityId, act);
+  }
+
+  const hasMatchedAncestor = (
+    act: Pick<AttemptTimingActivity, "activityId" | "parentActivityId">,
+    matchedIds: ReadonlySet<string>,
+  ): boolean => {
+    const visited = new Set<string>([act.activityId]);
+    let current = act.parentActivityId;
+    while (current !== null) {
+      if (matchedIds.has(current)) return true;
+      if (visited.has(current)) break;
+      visited.add(current);
+      current = byId.get(current)?.parentActivityId ?? null;
+    }
+    return false;
+  };
+
+  const sumBucket = (bucket: "agent" | "prepare"): number | null => {
+    const matched = activities.filter(
+      (act) =>
+        classifyTimingPhase(act.phase) === bucket &&
+        Number.isFinite(act.durationMs) &&
+        act.durationMs >= 0,
+    );
+    if (matched.length === 0) return null;
+
+    const matchedIds = new Set(matched.map((act) => act.activityId));
+    const roots = matched.filter((act) => !hasMatchedAncestor(act, matchedIds));
+    if (roots.length === 0) return null;
+
+    const allHaveOffsets = roots.every((act) => Number.isFinite(act.startOffsetMs));
+    if (!allHaveOffsets) {
+      return Math.round(roots.reduce((sum, act) => sum + act.durationMs, 0));
+    }
+
+    const intervals = roots
+      .map((act) => [act.startOffsetMs, act.startOffsetMs + act.durationMs] as [number, number])
+      .sort((a, b) => a[0] - b[0]);
+
+    let total = 0;
+    let [curStart, curEnd] = intervals[0]!;
+    for (let i = 1; i < intervals.length; i += 1) {
+      const [start, end] = intervals[i]!;
+      if (start <= curEnd) {
+        if (end > curEnd) curEnd = end;
+      } else {
+        total += curEnd - curStart;
+        curStart = start;
+        curEnd = end;
+      }
+    }
+    total += curEnd - curStart;
+    return Math.round(total);
+  };
+
+  return {
+    agentDurationMs: sumBucket("agent"),
+    prepareDurationMs: sumBucket("prepare"),
+  };
+}
+
+export function formatTimingBreakdown(
+  timing: {
+    agentDurationMs?: number | null;
+    prepareDurationMs?: number | null;
+    totalDurationMs?: number | null;
+  },
+  locale: Locale,
+  options?: { mean?: boolean },
+): string | undefined {
+  const isZh = locale === "zh";
+  const agentLabel = options?.mean ? (isZh ? "均 Agent 耗时" : "Mean agent") : isZh ? "Agent 耗时" : "Agent";
+  const prepLabel = options?.mean ? (isZh ? "均准备耗时" : "Mean prepare") : isZh ? "准备耗时" : "Prepare";
+  const totalLabel = options?.mean ? (isZh ? "均总耗时" : "Mean total") : isZh ? "总耗时" : "Total";
+
+  const segments: string[] = [];
+  if (typeof timing.agentDurationMs === "number" && Number.isFinite(timing.agentDurationMs)) {
+    segments.push(`${agentLabel} ${formatDuration(timing.agentDurationMs)}`);
+  }
+  if (typeof timing.prepareDurationMs === "number" && Number.isFinite(timing.prepareDurationMs)) {
+    segments.push(`${prepLabel} ${formatDuration(timing.prepareDurationMs)}`);
+  }
+  if (typeof timing.totalDurationMs === "number" && Number.isFinite(timing.totalDurationMs)) {
+    segments.push(`${totalLabel} ${formatDuration(timing.totalDurationMs)}`);
+  }
+  return segments.length > 0 ? segments.join(" · ") : undefined;
 }

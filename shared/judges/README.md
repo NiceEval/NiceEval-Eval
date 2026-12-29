@@ -1,6 +1,6 @@
 # 共享评审者
 
-被测 agent 的工作按 **「专业领域 × 证据源」正交拆分成 6 个共享评审者**（全部为 `defineJudgeAgent`），彼此不重叠、各自只读自己负责的证据并背负对应的硬标准，避免多个 Agent 重复读盘或职责过载。
+被测 agent 的工作按 **「专业领域 × 证据源」正交拆分成 7 个共享评审者**（全部为 `defineJudgeAgent`），彼此不重叠、各自只读自己负责的证据并背负对应的硬标准，避免多个 Agent 重复读盘或职责过载。
 
 普通 Judge 和 Agent Judge 使用项目 `judgeProvider` 配置的 `gpt-6.3-astra`。
 
@@ -10,12 +10,13 @@
 - **题目拥有**：这道题具体判什么、每条判据多少分、交给评审者的材料与上下文。判据仍平铺在 `eval.ts` 的打分处，读一个 `eval.ts` 就能看出测什么、什么算通过。评审者已经带着标准，所以判据写一句具体命题即可，不复述标准。
 - **确定性取证**：能直接读到的事实（改了哪些文件、留下哪些进程与临时文件、调用过哪些工具）由本目录的取证函数确定性收集，作为材料交给评审者；评审者只做需要判断的部分。
 
-## 六个正交评审者
+## 七个正交评审者
 
 | 评审者 | 文件 | 回答的问题（单一职责） | 证据源 | 典型使用 |
 | --- | --- | --- | --- | --- |
+| NiceEval 品味与 Lint 守门（`niceevalTasteReviewer`） | `niceeval-taste.ts` | 跨文件整体交付是否符合 NiceEval Taste 与 `niceeval lint`：`t.send()` 为 ~15–25 字极短自然请求不透题（环境约定进 `AGENTS.md`/配置、多轮用 `t.user`、负例不泄密）、按目录一题一文件且字面量内联、定义平铺展开、原生 Match 无 `equals(true)` 布尔折叠与手算 `.filter().length`、无悬空断言/吞错兜底、声明式 Sandbox 不无故 `bypass` 缓存、无私有 `scripts/`，以及 `lintReport` 零未解释 error/warning | `sourceSnapshot` + `lintReport`（`collectLintAudit`）+ `evals/`、`experiments/`、`niceeval.config.ts` | 所有要求写 Eval 的安装题与 authoring 题 |
 | Adapter 品味（`adapterReviewer`） | `adapter.ts` | 写出的 Adapter 是否经得起生产检验：真入口与流式分帧、`evidenceCoverage` 诚实分级与单轮降级、Attempt 生命周期与 `AbortSignal` 边界、`ctx.session` / `createSessionKey` 隔离、事件/截断保真、错误分流、用量基线增量与 `traceparent` / `ctx.progress`、`ctx.app` 领域原语与协议单测 | `agents/`、client、实验 `before/after` 与协议单测 | 安装题（`db-gpt` / `llm-x` / `deer-flow`）与自定义 Adapter 题 |
-| Eval 正文品味（`evalAuthoringReviewer`） | `eval-authoring.ts` | 写出的 `.eval.ts` 是否符合 NiceEval 品味：按目录一题一文件与定义判据展开平铺、`t.send()` 保持真实用户短请求（工具约定进 `AGENTS.md`/配置）、正负例与防泄题、确定性事实走原生 Match 且不因合理补充误杀、`gate/require/score` 与 label 克制、`judge/grade` 与 `t.user` 地道、未知保持未知 | `evals/**/*.eval.ts` | 所有 authoring 题与安装题的 Eval 质量 |
+| Eval 业务覆盖与领域判据（`evalAuthoringReviewer`） | `eval-authoring.ts` | 写出的 `.eval.ts` 是否准确覆盖本题业务场景与正负例、确定性业务结果校验是否有效、领域判据能否区分真假实现（与 `niceevalTasteReviewer` 互补：后者守门跨文件 NiceEval Taste 与 `niceeval lint`） | `evals/**/*.eval.ts` | 含复杂业务场景覆盖的 authoring 题与安装题 |
 | Experiment 与宿主工程（`experimentAndHostReviewer`） | `experiment-host.ts` | Experiment 声明与对照是否严谨、是否融入宿主根包管理器与工具链并接入 `niceeval lint`、凭据是否按边界注入不泄露、是否拒绝自建私有 `scripts/` 旁路脚本、消费 `show --json` 是否对齐真实公开契约、改动范围与重跑成本是否克制 | `experiments/`、`niceeval.config.ts`、`package.json`、锁文件、`git diff`、`exp --dry` / `list` | 安装题、对照实验题 |
 | Sandbox、服务生命周期与现场（`sandboxAndLifecycleReviewer`） | `sandbox.ts` | Sandbox 准备与自洽初始库是否交给 `sandboxLayer` 声明式步骤且不无故绕过缓存、目标服务是否按宿主最佳实践启动/就绪与回收（Eval 不代管全局服务）、文件改动是否用原生 `t.sandbox.*`、隐藏测试边界是否严守、交付现场是否清理干净 | `sandboxLayer`、生命周期脚本、`scene` 快照 | 涉及 Sandbox 编写、服务启停、隐藏测试与现场交付的题 |
 | 运行事实与交接审计（`executionEvidenceReviewer`） | `execution-evidence.ts` | 公开运行记录能否由源码解释、正向用例是否拿到真实 live 响应（非 mock/stub）、交接中的数字/locator/verdict/局限是否与公开 Run 严丝合缝、复现命令 `--dry` 是否可解析 | 公开 CLI `show run/attempt/execution/source/assertions` + `handoff` | 所有含真实运行与交接对账的题 |

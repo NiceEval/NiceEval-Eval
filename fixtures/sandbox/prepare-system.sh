@@ -5,9 +5,11 @@ set -eu
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
 apt-get install -y --no-install-recommends \
-  ca-certificates curl git xz-utils unzip build-essential \
+  ca-certificates curl git xz-utils unzip build-essential ripgrep jq \
   python3 python3-pip python3-venv python-is-python3 docker.io docker-cli docker-compose
 rm -rf /var/lib/apt/lists/*
+rg --version
+jq --version
 
 # root 盘只有 8 GiB；inner Docker 的镜像与构建缓存放进可快照的 /data 盘。
 systemctl stop docker.service docker.socket

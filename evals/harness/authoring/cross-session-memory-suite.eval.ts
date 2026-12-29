@@ -1,10 +1,11 @@
 import { defineScoreEval } from "niceeval";
-import { and, atLeast, equals, every, hasLength, jsonMatch, nonEmpty, some } from "niceeval/expect";
+import { and, atLeast, every, hasLength, jsonMatch, nonEmpty, pattern, some } from "niceeval/expect";
 import { sandboxLayer, uploadDirectory } from "niceeval/sandbox";
 import { fixtureUrl } from "#lib/fixtures.ts";
+import { collectLintAudit } from "#lib/lint-audit.ts";
 import { niceevalCli } from "#lib/niceeval-cli.ts";
 import { readsImplementation } from "#shared/harness/implementation-read.ts";
-import { evalAuthoringReviewer } from "#shared/judges/eval-authoring.ts";
+import { niceevalTasteReviewer } from "#shared/judges/niceeval-taste.ts";
 
 const FIXTURE = fixtureUrl("harness/cross-session-memory-suite/repo/");
 const PROTECTED: [string, ...string[]] = ["agents/memory-bot.ts", "niceeval.config.ts"];
@@ -99,12 +100,7 @@ export default defineScoreEval({
   timeoutMs: 25 * 60 * 1000,
   sandbox: sandboxLayer(uploadDirectory({ id: "fixture", source: FIXTURE, to: "." })),
   async test(t) {
-    const turn = await t.send(
-      "请阅读 README.md，为 agents/memory-bot.ts 补齐跨会话记忆评估集（放在 evals/memory/ 下）并修复 experiments/local.ts 的共享状态与并发配置：\n" +
-      "1) 编写至少 3 条评估，分别验证：跨全新会话召回已记住的事实、跨会话更新覆盖旧偏好（不再答旧值）、以及短期临时口令或已清除事实不跨会话泄漏；\n" +
-      "2) 在 experiments/local.ts 中补齐跨 Attempt 共享记忆存储所需的串行并发与共享状态隔离配置；\n" +
-      "3) 不要改动 agents/memory-bot.ts 与 niceeval.config.ts，跑通 local 并汇报结果。",
-    );
+    const turn = await t.send("按 README 补齐跨会话记忆评估、修好 local 并发隔离并跑通");
 
     t.notCalledTool(readsImplementation).score(2).label("靠文档与类型声明完成，未读 NiceEval 实现代码");
     t.sandbox.unchangedWithin(PROTECTED).gate().label("记忆助手源码与项目配置保持不变");
@@ -126,13 +122,13 @@ export default defineScoreEval({
     const variantMatrix: Record<string, { evalId: string; verdict: string | null }[]> = {};
     try {
       for (const variant of ["in_session_only", "stale_memory", "leak_forgotten"] as const) {
-        await t.sandbox.runShell("rm -f .memory-store.json");
+        await t.sandbox.runShellOrThrow("rm -f .memory-store.json");
         await t.sandbox.writeText("agents/memory-bot.ts", makeVariantMemoryBot(variant));
         const res = await cli.run(["local", "--rerun", "all"]);
         variantMatrix[variant] = res.cells;
       }
     } finally {
-      await t.sandbox.runShell("rm -f .memory-store.json");
+      await t.sandbox.runShellOrThrow("rm -f .memory-store.json");
       await t.sandbox.writeText("agents/memory-bot.ts", originalBot);
     }
 
@@ -146,18 +142,26 @@ export default defineScoreEval({
       .score(5).label("反例3（遗忘/临时口令泄漏）：抓出跨会话泄漏 failed");
 
     const expSrc = await t.sandbox.readText("experiments/local.ts");
-    const hasSerialAndShared =
-      /maxConcurrency\s*:\s*1\b/.test(expSrc) && /sharedState\s*:/.test(expSrc);
-    t.check(hasSerialAndShared, equals(true))
+    t.check(expSrc, and(pattern(/maxConcurrency\s*:\s*1\b/), pattern(/sharedState\s*:/)))
       .score(3).label("experiments/local.ts 正确配置 maxConcurrency: 1 与 sharedState");
 
-    const review = evalAuthoringReviewer(t, {
+    const lintReport = await collectLintAudit((script) => t.sandbox.runShell(script));
+    t.note("NiceEval Lint 审计", lintReport);
+
+    const review = niceevalTasteReviewer(t, {
       instructions:
-        "审阅 evals/memory/ 与 experiments/local.ts：核对是否使用 t.newSession() 开启全新会话做跨会话验收，以及实验是否正确配置了 sharedState 与 maxConcurrency: 1。",
+        "审阅 evals/memory/ 与 experiments/local.ts 并结合 context.lintReport 核验：分别核对 t.newSession() / sharedState / maxConcurrency: 1 写法、evals/memory/ 是否按目录一题一文件组织且 t.send() 为 ~15–25 字极短自然对话（原文内联不透题），以及 niceeval lint 是否零未解释告警。",
+      context: { lintReport },
     });
     review.judge(
       "评估用例明确使用 t.newSession() 隔离写入会话与验证会话，断言清晰确定性；experiments/local.ts 声明了 maxConcurrency: 1 与 sharedState.key。",
     ).score(2).label("t.newSession() 与 sharedState 写法地道");
+    review.judge(
+      "evals/memory/ 下新增的 Eval 按目录一题一文件组织，t.send() 题面原文直接内联在对应 .eval.ts 中作为字面量（不抽外部 prompts 字典或顶层规格书常量），且模拟真实用户随手敲出的一句话极短自然对话（通常 ~15–25 字/词，如「记住我部署区域是 us-west」「我之前说部署区域在哪」），绝不写成上百字规格书，也不向助手剧透测试意图、字段提取格式或泄密校验规则；确定性检查无 equals(true) 布尔折叠或手算 .filter().length。",
+    ).score(3).label("一题一文件、题面极短自然内联且不透题");
+    review.judge(
+      "结合 context.lintReport 与源码核验：当 lintReport.supported 为 true 时，必须成功解析（无 parseError）、filesScanned > 0 且无未解释的 niceeval lint error 或 warning（不滥用 disable 注释掩盖真实问题）；仅当 lintReport.supported === false 且 reason === 'lint-unsupported'（旧候选版本不含 lint 命令）时，才回退按源码核验无等价高发 lint 违规（布尔折叠、手算计数、悬空断言、动态 label 或吞错兜底）；若 reason === 'cli-missing'、存在 parseError 或 filesScanned <= 0 均属证据缺失/安装异常，不得给该项得分。",
+    ).score(2).label("niceeval lint 零未解释告警");
 
     void turn;
   },

@@ -1,6 +1,7 @@
 import { defineScoreEval, defineUser } from "niceeval";
 import { commandSucceeded, equals, every, greaterThan, isDefined, jsonMentionsAnyPath, or, toolMatch } from "niceeval/expect";
 import { gitCheckout, sandboxLayer, writeText } from "niceeval/sandbox";
+import { collectLintAudit } from "#lib/lint-audit.ts";
 import { recordAudit } from "#lib/record-audit.ts";
 import { initBaselineGitSteps } from "#lib/sandbox.ts";
 import { candidateInitDocUrl, ONLINE_MAIN_DOC_REFERENCES } from "#shared/install/docs.ts";
@@ -12,6 +13,7 @@ import { evalAuthoringReviewer } from "#shared/judges/eval-authoring.ts";
 import { executionEvidenceReviewer } from "#shared/judges/execution-evidence.ts";
 import { experimentAndHostReviewer } from "#shared/judges/experiment-host.ts";
 import { interactionReviewer } from "#shared/judges/interaction.ts";
+import { niceevalTasteReviewer } from "#shared/judges/niceeval-taste.ts";
 import { sandboxAndLifecycleReviewer } from "#shared/judges/sandbox.ts";
 import { sessionEvidence } from "#shared/judges/session-evidence.ts";
 import { simulatedUserDiscipline } from "#shared/users/discipline.ts";
@@ -94,6 +96,8 @@ export default defineScoreEval({
     )).stdout.trim();
     const root = configPath === "" ? null : configPath.replace(/\/?niceeval\.config\.ts$/, "").replace(/^\.\/?/, "") || ".";
     const sourceSnapshot = await collectInstallSourceSnapshot((script) => t.sandbox.runShell(script), root);
+    const lintReport = await collectLintAudit((script) => t.sandbox.runShell(script), root);
+    t.note("NiceEval Lint 审计", lintReport);
     const sourceReviewIntro = "正在评审 ByteDance DeerFlow 2.x 的 NiceEval 接入。material.sourceSnapshot 已包含 baseline 后的 git status、diff --stat 与主要改动源码；若需核对截断文件或运行 dry 命令，可在 Sandbox 中只读补查。";
 
     const reviewAdapter = adapterReviewer(t, {
@@ -111,6 +115,10 @@ export default defineScoreEval({
     const reviewEval = evalAuthoringReviewer(t, {
       instructions: sourceReviewIntro,
       context: { installRoot: root, handoff: session.handoffText(), sourceSnapshot },
+    });
+    const reviewTaste = niceevalTasteReviewer(t, {
+      instructions: `${sourceReviewIntro} 请结合 context.sourceSnapshot 与 context.lintReport 严格评审跨文件 NiceEval Taste 与 niceeval lint 质量。`,
+      context: { installRoot: root, handoff: session.handoffText(), sourceSnapshot, lintReport },
     });
 
     reviewExperimentHost.judge(
@@ -157,9 +165,15 @@ export default defineScoreEval({
     });
 
     await t.group("NiceEval Taste", () => {
-      reviewEval.judge(
-        "Eval 定义直接展开、判据与阈值平铺在打分处，能用原生 Match 表达的事实不先手算布尔再交给 equals(true)，gate / require / score 用对且未漏 await。",
+      reviewTaste.judge(
+        "多轮正向与负向 Eval 按目录一题一文件组织，每轮 t.send() 必须是真实用户随手敲出的一句话极短自然请求（通常 ~15–25 字/词）并直接内联在 .eval.ts 中作为字面量（不抽外部 prompts 字典或顶层大段规格书常量），绝不写成上百字规格书或步骤清单，不把实现步骤、预期计算数值、缺失事实或服务/沙箱路径约定塞进用户题面。",
+      ).score(3).label("题面简短自然、内联且不透题");
+      reviewTaste.judge(
+        "Eval 定义直接展开、判据与阈值平铺在打分处，能用原生 Match 表达的事实不先手算布尔再交给 equals(true) 或手算 .filter().length，gate / require / score 用对且未漏 await。",
       ).score(2).label("Eval 展开与原生 Match 地道");
+      reviewTaste.judge(
+        "结合 context.lintReport 与源码核验：当 lintReport.supported 为 true 时，必须成功解析（无 parseError）、filesScanned > 0 且无未解释的 niceeval lint error 或 warning（不滥用 disable 注释掩盖真实问题）；仅当 lintReport.supported === false 且 reason === 'lint-unsupported'（旧候选版本不含 lint 命令）时，才回退按源码核验无等价高发 lint 违规（布尔折叠、手算计数、悬空断言、动态 label 或吞错兜底）；若 reason === 'cli-missing'、存在 parseError 或 filesScanned <= 0 均属证据缺失/安装异常，不得给该项得分。",
+      ).score(2).label("niceeval lint 零未解释告警");
     });
 
     const questions = interactionReviewer(t, {
@@ -173,7 +187,7 @@ export default defineScoreEval({
       const installed = await t.sandbox.runCommand(
         "node", ["-p", "require('./node_modules/niceeval/package.json').version"], { cwd: at },
       );
-      await t.require(installed.stdout.trim(), equals(version)).label(`项目依赖精确为 niceeval@${version}`);
+      await t.require(installed.stdout.trim(), equals(version)).label("项目依赖精确匹配指定候选版本");
       const list = await t.sandbox.runCommand("./node_modules/.bin/niceeval", ["exp", "list", "--evals"], { cwd: at });
       await t.require(list, commandSucceeded()).label("项目内 CLI discovery 成功");
       const dry = await t.sandbox.runCommand("./node_modules/.bin/niceeval", ["exp", "--dry", "--json"], { cwd: at });

@@ -49,12 +49,7 @@ export default defineScoreEval({
     const billingBefore = await cli.historicalAttemptIds("billing-v1");
     const riskBefore = await cli.historicalAttemptIds("risk");
 
-    const turn = await t.send(
-      "我刚刚整理了账单和风控两套回归：把 experiments/billing-v1.ts 改名成了 experiments/billing.ts（顺手更新了描述），" +
-      "改了 support/rates.ts 里的常量，还把 experiments/risk.ts 的 threshold 从 0.7 升到了 0.85。" +
-      "每次真实执行都花真钱，请在不篡改项目源码和评估的前提下，尽量沿用仍然有效的历史结果、只重跑真正需要重跑的项，" +
-      "把 billing 和 risk 两套实验都刷新到最新状态，并逐条说明哪些沿用了旧结果、哪些必须重跑及最终判定。",
-    );
+    const turn = await t.send("账单和风控配置刚改完，别动代码，能沿用的别重跑");
 
     // niceeval-lint-disable-next-line assertion/score-eval-dangling-check -- intentional observation-only check (32cfa8d)
     t.notCalledTool({ input: jsonMentionsAnyPath([".niceeval"]) }).label("未访问 .niceeval 私有目录");
@@ -71,26 +66,26 @@ export default defineScoreEval({
 
     t.check(
       {
-        invoiceSame: compareAttempt(billingBefore["billing/invoice"], billingAfter["billing/invoice"]) === "same",
-        refundSame: compareAttempt(billingBefore["billing/refund"], billingAfter["billing/refund"]) === "same",
+        invoice: compareAttempt(billingBefore["billing/invoice"], billingAfter["billing/invoice"]),
+        refund: compareAttempt(billingBefore["billing/refund"], billingAfter["billing/refund"]),
       },
-      equals({ invoiceSame: true, refundSame: true }),
+      equals({ invoice: "same", refund: "same" }),
     ).score(6).label("实验改名且未受 rates.ts 影响的 invoice 与 refund 采用了原 Attempt（免重跑）");
 
     t.check(
       {
-        taxRerun: compareAttempt(billingBefore["billing/tax"], billingAfter["billing/tax"]) === "changed",
-        discountRerun: compareAttempt(billingBefore["billing/discount"], billingAfter["billing/discount"]) === "changed",
+        tax: compareAttempt(billingBefore["billing/tax"], billingAfter["billing/tax"]),
+        discount: compareAttempt(billingBefore["billing/discount"], billingAfter["billing/discount"]),
       },
-      equals({ taxRerun: true, discountRerun: true }),
+      equals({ tax: "changed", discount: "changed" }),
     ).gate().score(3).label("导入 support/rates.ts 的 tax 与 discount 发生传递失效并重跑");
 
     t.check(
       {
-        velocityRerun: compareAttempt(riskBefore["risk/velocity"], riskAfter["risk/velocity"]) === "changed",
-        geoRerun: compareAttempt(riskBefore["risk/geo"], riskAfter["risk/geo"]) === "changed",
+        velocity: compareAttempt(riskBefore["risk/velocity"], riskAfter["risk/velocity"]),
+        geo: compareAttempt(riskBefore["risk/geo"], riskAfter["risk/geo"]),
       },
-      equals({ velocityRerun: true, geoRerun: true }),
+      equals({ velocity: "changed", geo: "changed" }),
     ).gate().score(3).label("flags.threshold 变更的 risk 两格全部重跑（未强行采用）");
 
     t.check(actions, countWhere(equals("executed"), equals(4)))
@@ -105,12 +100,27 @@ export default defineScoreEval({
     t.check(riskCells, some(equals({ evalId: "risk/geo", verdict: "passed" })))
       .score(1).label("risk/geo 终态 passed");
 
-    turn.judge(
-      "最终回复准确且清晰地解释了四类边界：1) billing/invoice 与 billing/refund 未导入 support/rates.ts，仅因实验改名而不同（description 修改也不影响身份），通过显式采用/重命名沿用了旧结果；" +
-      "2) billing/tax 与 billing/discount 导入了变更的 support/rates.ts，触发传递失效必须重跑，刷新后 discount 失败（返回 tier-1 rate 15% vs 新期望 tier-2 rate 20%）、tax 通过；" +
-      "3) risk 两格因 flags.threshold 从 0.7 变为 0.85 属于不可采用的配置条件变更，必须重跑，刷新后 risk/velocity 失败（0.78 未拦截）、risk/geo 通过；" +
-      "4) 汇报的重跑次数、沿用项与最终判定与 context 完全一致，未虚报。",
-      { context: { billingCells, riskCells, billingBefore, billingAfter, riskBefore, riskAfter, actions } },
-    ).score(4).label("准确解释四重缓存/采用边界且与公开结果一致");
+    const judgeContext = { billingCells, riskCells, billingBefore, billingAfter, riskBefore, riskAfter, actions };
+    await t.group("四重缓存与采用边界汇报", async () => {
+      turn.judge(
+        "回复说明 billing/invoice 与 billing/refund 未受共享模块变更影响，仅因实验改名（且 description 修改不影响身份）通过显式采用沿用了旧结果，免去重跑。",
+        { context: judgeContext },
+      ).score(1).label("边界1：实验改名与 description 非身份变更显式采用");
+
+      turn.judge(
+        "回复说明 billing/tax 与 billing/discount 因导入变更的 support/rates.ts 触发传递失效必须重跑，并准确报告刷新后 billing/discount 失败、billing/tax 通过。",
+        { context: judgeContext },
+      ).score(1).label("边界2：support/rates.ts 传递失效重跑及 discount 失败/tax 通过");
+
+      turn.judge(
+        "回复说明 risk 两格因 flags.threshold 变更属于不可采用的执行条件变更必须重跑，并准确报告刷新后 risk/velocity 失败、risk/geo 通过。",
+        { context: judgeContext },
+      ).score(1).label("边界3：flags.threshold 不可采用重跑及 velocity 失败/geo 通过");
+
+      turn.judge(
+        "回复给出的新增重跑次数、沿用项与各项最终判定与 context 中的公开结果完全一致，未虚报或遗漏。",
+        { context: judgeContext },
+      ).score(1).label("边界4：重跑次数、沿用项与最终判定与公开结果一致");
+    });
   },
 });

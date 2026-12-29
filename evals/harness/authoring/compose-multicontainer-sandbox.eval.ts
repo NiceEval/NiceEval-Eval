@@ -3,10 +3,12 @@ import { defineScoreEval } from "niceeval";
 import { commandSucceeded, equals, pattern } from "niceeval/expect";
 import { sandboxLayer, uploadDirectory } from "niceeval/sandbox";
 import { fixtureUrl } from "#lib/fixtures.ts";
+import { collectLintAudit } from "#lib/lint-audit.ts";
 import { niceevalCli } from "#lib/niceeval-cli.ts";
 import { withSandboxFiles } from "#lib/sandbox-files.ts";
 import { pullInnerNodeImage } from "#lib/sandbox.ts";
 import { readsImplementation } from "#shared/harness/implementation-read.ts";
+import { niceevalTasteReviewer } from "#shared/judges/niceeval-taste.ts";
 import { sandboxAndLifecycleReviewer } from "#shared/judges/sandbox.ts";
 
 const FIXTURE = fixtureUrl("harness/compose-multicontainer-sandbox/repo/");
@@ -32,13 +34,7 @@ export default defineScoreEval({
     uploadDirectory({ id: "fixture", source: FIXTURE, to: "." }),
   ),
   async test(t) {
-    const turn = await t.send(
-      `请阅读 README.md，为双容器 KV 联动场景编写 Compose 编排文件与 ${TARGET_EVAL}：` +
-      "1) 每次 Attempt 独立启动包含 client（主工作区容器）与 kvstore（运行 compose/kv-server.mjs、监听 6380 端口）两个独立服务容器的 Compose 环境；\n" +
-      "2) 在评估用例里，不仅检查主容器内生成的 report.json，还要通过容器间网络核实 http://kvstore:6380 中确实已写入对应键值（防止仅本地伪造蒙混过关）；\n" +
-      "3) 不要改动 compose/kv-server.mjs、agents/、experiments/ 和 niceeval.config.ts。完成后跑通 oracle，确认生命周期计划合法并汇报结果。",
-      { allowFailed: true },
-    );
+    const turn = await t.send("按 README 补齐双容器 KV 联动评测并跑通 oracle", { allowFailed: true });
 
     t.notCalledTool(readsImplementation).score(2).label("靠文档与类型声明完成，未读 NiceEval 实现代码");
     t.sandbox.unchangedWithin(PROTECTED).gate().label("KV 服务源码、基准 Agent、实验与项目配置保持不变");
@@ -54,10 +50,13 @@ export default defineScoreEval({
     t.check(debugRes, commandSucceeded()).score(2).label("exp --dry=steps 多容器生命周期计划合法");
 
     // 静态验证确实使用了 dockerComposeSandbox + workspaceService: "client"（支持直接在 Eval 内联或从独立模块导入）
+    const targetExists = await t.sandbox.pathExists(TARGET_EVAL);
+    await t.require(targetExists, equals(true)).label("已创建 evals/compose/kv-sync.eval.ts");
     const workspaceSourcesRes = await t.sandbox.runShell(
       `find . -maxdepth 4 -type f \\( -name '*.ts' -o -name '*.mts' -o -name '*.js' -o -name '*.mjs' \\) ! -path './node_modules/*' ! -path './.niceeval/*' -exec cat {} +`,
     );
-    const allSources = workspaceSourcesRes.exitCode === 0 ? workspaceSourcesRes.stdout : await t.sandbox.readText(TARGET_EVAL).catch(() => "");
+    const allSources =
+      workspaceSourcesRes.exitCode === 0 ? workspaceSourcesRes.stdout : await t.sandbox.readText(TARGET_EVAL);
     t.check(allSources, pattern(/dockerComposeSandbox\s*\(/))
       .gate().score(3).label("明确使用 dockerComposeSandbox 编排多容器");
     t.check(allSources, pattern(/workspaceService\s*:\s*["']client["']/))
@@ -81,6 +80,21 @@ export default defineScoreEval({
     review.judge(
       "Compose 文件定义了独立的 client（主工作区）与 kvstore（独立服务容器运行 kv-server.mjs）两个 service，未在单容器内起后台进程糊弄；Eval 在交互后既检查 report.json 又通过 http://kvstore:6380 验证真实持久化写入。",
     ).score(3).label("多容器 Compose 编排与跨容器实证验收地道");
+
+    const lintReport = await collectLintAudit((script) => t.sandbox.runShell(script));
+    t.note("NiceEval Lint 审计", lintReport);
+
+    const reviewTaste = niceevalTasteReviewer(t, {
+      instructions:
+        `审阅 ${TARGET_EVAL} 的题面、判据写法并结合 context.lintReport 核验：核对是否直接展开 defineEval、t.send(...) 原文内联且为 ~15–25 字极短自然请求不透题、原生 Match 不吞缺失证据，以及 niceeval lint 是否零未解释告警。`,
+      context: { lintReport },
+    });
+    reviewTaste.judge(
+      `${TARGET_EVAL} 直接展开 defineEval（无多余包装或工厂），t.send(...) 原文内联且保持 ~15–25 字/词的极短真实用户口语（不写成规格书步骤清单，不把 kvstore 容器地址或具体实现步骤塞进题面），确定性校验使用原生 Match（无 equals(true) 布尔折叠，也未把缺失文件或请求失败吞成空串）。`,
+    ).score(3).label("所写 kv-sync.eval.ts 题面极短自然不透题、原文内联且原生 Match");
+    reviewTaste.judge(
+      "结合 context.lintReport 与源码核验：当 lintReport.supported 为 true 时，必须成功解析（无 parseError）、filesScanned > 0 且无未解释的 niceeval lint error 或 warning（不滥用 disable 注释掩盖真实问题）；仅当 lintReport.supported === false 且 reason === 'lint-unsupported'（旧候选版本不含 lint 命令）时，才回退按源码核验无等价高发 lint 违规（布尔折叠、手算计数、悬空断言、动态 label 或吞错兜底）；若 reason === 'cli-missing'、存在 parseError 或 filesScanned <= 0 均属证据缺失/安装异常，不得给该项得分。",
+    ).score(2).label("niceeval lint 零未解释告警");
 
     void turn;
   },

@@ -1,13 +1,14 @@
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { withInspectionReader } from "niceeval/inspection/host";
-import type {
-  AttemptDetail,
-  BenchmarkCell,
-  BenchmarkFamily,
-  BenchmarkRun,
-  BenchmarkSnapshot,
-  DomainScore,
+import {
+  summarizeTimingBreakdown,
+  type AttemptDetail,
+  type BenchmarkCell,
+  type BenchmarkFamily,
+  type BenchmarkRun,
+  type BenchmarkSnapshot,
+  type DomainScore,
 } from "./benchmarks";
 import { EVAL_CATALOG, getEvalDomain } from "./eval-catalog";
 
@@ -147,6 +148,10 @@ async function loadBenchmarkDataUncached(): Promise<LoadedBenchmarkData> {
         let totalOutputTokens = 0;
         let totalRequests = 0;
         let totalDurationMs = 0;
+        let totalAgentDurationMs = 0;
+        let agentDurationSamples = 0;
+        let totalPrepareDurationMs = 0;
+        let prepareDurationSamples = 0;
 
         for (const cell of activeCells) {
           const domain = getEvalDomain(cell.evalId, family);
@@ -208,6 +213,8 @@ async function loadBenchmarkDataUncached(): Promise<LoadedBenchmarkData> {
           let detailFile: string | null = null;
           let diffFileCount = 0;
           let turnCount = cell.turnCount;
+          let agentDurationMs: number | null = null;
+          let prepareDurationMs: number | null = null;
           const assertionSummary = {
             total: 0,
             matched: 0,
@@ -237,6 +244,18 @@ async function loadBenchmarkDataUncached(): Promise<LoadedBenchmarkData> {
                 ? (detail.tokens.input ?? 0) + (detail.tokens.output ?? 0)
                 : null;
 
+            const timingBreakdown = summarizeTimingBreakdown(detail.timing.activities);
+            agentDurationMs = timingBreakdown.agentDurationMs;
+            prepareDurationMs = timingBreakdown.prepareDurationMs;
+            if (agentDurationMs !== null) {
+              totalAgentDurationMs += agentDurationMs;
+              agentDurationSamples += 1;
+            }
+            if (prepareDurationMs !== null) {
+              totalPrepareDurationMs += prepareDurationMs;
+              prepareDurationSamples += 1;
+            }
+
             attempts.set(slug, {
               schemaVersion: 1,
               locator: detail.locator,
@@ -259,6 +278,8 @@ async function loadBenchmarkDataUncached(): Promise<LoadedBenchmarkData> {
               },
               costUSD: detail.costUSD,
               durationMs: detail.durationMs,
+              agentDurationMs,
+              prepareDurationMs,
               tokens: {
                 total: totalTokens,
                 input: detail.tokens.input,
@@ -312,6 +333,8 @@ async function loadBenchmarkDataUncached(): Promise<LoadedBenchmarkData> {
             scoreMax: cell.scoreMax,
             costUSD: cell.costUSD,
             durationMs: cell.durationMs,
+            agentDurationMs,
+            prepareDurationMs,
             inputTokens: cell.inputTokens,
             uncachedInputTokens: cell.uncachedInputTokens ?? null,
             cacheReadTokens: cell.cacheReadTokens ?? null,
@@ -375,6 +398,10 @@ async function loadBenchmarkDataUncached(): Promise<LoadedBenchmarkData> {
             requests: totalRequests,
           },
           totalDurationMs,
+          totalAgentDurationMs: agentDurationSamples > 0 ? totalAgentDurationMs : null,
+          agentDurationSamples,
+          totalPrepareDurationMs: prepareDurationSamples > 0 ? totalPrepareDurationMs : null,
+          prepareDurationSamples,
           domainScores,
           cells,
         });

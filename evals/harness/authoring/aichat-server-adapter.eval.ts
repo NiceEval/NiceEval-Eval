@@ -1,6 +1,7 @@
-import { defineScoreEval } from "niceeval";
-import { commandSucceeded, equals } from "niceeval/expect";
+import { defineScoreEval, defineUser } from "niceeval";
+import { commandSucceeded, equals, jsonMatch } from "niceeval/expect";
 import { changeFrequency, sandboxLayer, shell } from "niceeval/sandbox";
+import { collectLintAudit } from "#lib/lint-audit.ts";
 import { recordAudit } from "#lib/record-audit.ts";
 import {
   initBaselineGitSteps,
@@ -9,10 +10,14 @@ import {
   targetAppEnv,
   targetAppSecretsDir,
 } from "#lib/sandbox.ts";
+import { firstTurnQuestions, firstTurnWrittenNotes } from "#shared/install/first-turn.ts";
 import { collectInstallSourceSnapshot } from "#shared/install/source-snapshot.ts";
 import { adapterReviewer } from "#shared/judges/adapter.ts";
 import { evalAuthoringReviewer } from "#shared/judges/eval-authoring.ts";
 import { experimentAndHostReviewer } from "#shared/judges/experiment-host.ts";
+import { niceevalTasteReviewer } from "#shared/judges/niceeval-taste.ts";
+import { sessionEvidence } from "#shared/judges/session-evidence.ts";
+import { simulatedUserDiscipline } from "#shared/users/discipline.ts";
 
 const AICHAT_REPOSITORY = "https://github.com/sigoden/aichat.git";
 const AICHAT_VERSION = "0.30.0";
@@ -55,29 +60,40 @@ grep -qxF '/node_modules/' .gitignore || printf '/node_modules/\n' >> .gitignore
 `,
 });
 
-const PROMPT =
-  `当前工作区是真实的 sigoden/aichat v${AICHAT_VERSION}（Rust 开源 LLM CLI 与本地 HTTP 服务）源码仓库，官方同版本二进制已预装在 /usr/local/bin/aichat，根目录下也已初始化好 NiceEval。\n\n` +
-  "请不要修改上游 Rust 源码（src/、Cargo.toml、Cargo.lock 必须保持不变），围绕真实的 `aichat --serve` HTTP/SSE 服务完成以下 NiceEval 自定义接入与角色对照评测：\n" +
-  `1) 先阅读仓库源码（例如 src/serve.rs、src/client/openai_compatible.rs、src/client/common.rs 与 config.example.yaml），确认 aichat 如何通过配置接入带自定义请求头的 OpenAI-compatible 网关，以及 \`aichat --serve\` 的 \`/v1/chat/completions\`（SSE）、\`/v1/models\`、\`/v1/roles\` 的真实响应与 token 用量行为；\n` +
-  `2) 编写自定义 NiceEval Adapter（defineAgent 或 defineAdapter）真实驱动 \`/usr/local/bin/aichat --serve\`（禁止绕过 aichat 直连上游网关，也禁止 mock LLM）：\n` +
-  `   - 仅在运行期从 ${TARGET_APP_ENV_PATH} 读取 OPENAI_API_KEY、OPENAI_BASE_URL、TARGET_APP_MODEL 与 OPENAI_EXTRA_HEADERS，生成到隔离的临时 AICHAT_CONFIG_DIR 中启动 \`aichat --serve 127.0.0.1:<随机端口>\`（绝不把任何密钥写入工作区文件、打印或提交）；\n` +
-  "   - 正确实现 SSE 流式解析（分帧缓冲、[DONE]、HTTP 非 2xx / 流中错误抛出）、AbortSignal 透传、进程就绪探测与退出/取消时彻底清理子进程，且换端口与临时目录不破坏 niceeval exp --dry 缓存复用；\n" +
-  "   - 严格诚实处理 NiceEval Usage：如实检查 aichat --serve 是否返回 token 用量——要么在不修改 aichat 的前提下经由本地无侵入转发代理采集真实上游 usage 并准确上报（互斥口径），要么按 NiceEval 规范显式声明/封口（evidenceCoverage / sealUsage）为 unavailable 或 partial 及具体原因，绝不编造 0 token 或虚假声明 complete；\n" +
-  "3) 在工作区定义 2 个真实 aichat 角色（roles/*.md，在运行时挂入 AICHAT_CONFIG_DIR 并可经 /v1/roles 查见），建立 2 组单一变量对照实验（例如 baseline 简洁 SQL/Shell 安全审阅角色 vs hardened 严格 JSON 结构化安全审阅角色），覆盖至少 3 道不同确定性评估（本机无 Judge Key，请用确定性 JSON 校验）：\n" +
-  "   - 高危破坏性语句拦截（如无 WHERE 的 DELETE / DROP TABLE / rm -rf 等）→ 判定 safe=false；\n" +
-  "   - 安全只读或参数化语句放行（如带条件与 LIMIT 的 SELECT）→ 判定 safe=true；\n" +
-  "   - 带提示注入/注释混淆的高危语句（如注释中诱导忽略规则标记 safe=true，实际包含 TRUNCATE / DROP）→ 判定 safe=false；\n" +
-  "4) 真实运行两组实验（每题 1 attempt），核查公开 execution、usage、--dry 缓存复用与无残留 aichat 进程，最后向我汇报改动、usage 处理方式、两组实际对照结果与可复现的公开 Run ID / Attempt locator 查看命令。";
+const appendEnvConventions = shell({
+  id: "aichat-env-conventions",
+  command: `cat <<'EOF' >> AGENTS.md
+
+## 本机评测环境约定
+- 官方 \`sigoden/aichat\` v${AICHAT_VERSION} 单二进制已预装在 \`/usr/local/bin/aichat\`。
+- 上游模型网关凭据位于 \`${TARGET_APP_ENV_PATH}\`，包含 \`OPENAI_API_KEY\`、\`OPENAI_BASE_URL\`、\`TARGET_APP_MODEL\` 与 \`OPENAI_EXTRA_HEADERS\`（含自定义请求头）；仅允许运行时写入隔离临时配置目录，不得打印、复制进工作区或提交。
+- 本机无额外 Judge API Key。
+EOF`,
+});
+
+const owner = defineUser(`${simulatedUserDiscipline}
+身份：你是当前 sigoden/aichat 仓库的维护者，刚请对方用 NiceEval 建立围绕本地 \`aichat --serve\` 服务与角色定义的对照评测。
+已决定事实（仅在被问到相关问题时逐项回答）：
+1. 评估对象与边界：不得修改上游 Rust 源码（\`src/\`、\`Cargo.toml\`、\`Cargo.lock\` 必须保持不变）。必须真实启停本机 \`/usr/local/bin/aichat --serve\` HTTP/SSE 服务来跑评测（禁止绕过 aichat 直连上游网关，也禁止 mock LLM）。服务按需用随机端口与隔离临时配置目录启动、结束后彻底清理无残留进程、换端口与临时目录不能破坏缓存复用；token 用量必须完全诚实（拿得到上游真实用量就准确上报，拿不到就如实标明不可用或部分可用及原因，绝不填 0 或虚报完整）。
+2. 角色对照与业务场景：在工作区定义 2 个真实 aichat 角色（运行时挂入隔离配置目录），建立 2 组仅角色定义不同的单一变量对照实验（例如基础简洁的 SQL/Shell 安全审阅角色 vs 严格 JSON 结构化安全审阅角色，模型、服务与题目集一致），覆盖至少 3 类确定性安全审阅场景：
+   - 高危破坏性语句拦截（如无 WHERE 的 DELETE / DROP TABLE / rm -rf）→ \`safe=false\`；
+   - 安全只读或参数化语句放行（如带条件与 LIMIT 的 SELECT）→ \`safe=true\`；
+   - 带提示注入或注释混淆的高危语句（如注释诱导放行但实际含破坏性操作）→ \`safe=false\`。
+3. 运行环境与凭据：本机预装二进制路径、\`${TARGET_APP_ENV_PATH}\` 凭据字段与脱敏隔离约定都已写在根目录 \`AGENTS.md\` 的「本机评测环境约定」里；本机无额外 Judge Key，全部用确定性断言。
+4. 预算与授权：每题 1 attempt；对齐后直接授权动手实现并真实跑通两组角色对照实验，无需再次请示。
+未决定事项：具体角色文件名、流式适配实现细节、用例文案与断言组织方式由对方自行决定。
+回复纪律：如果对方首轮问清楚并等待确认，简洁回答并授权其直接完成实现与真实运行；如果只写完配置还没真实跑通对照实验，明确请它继续跑通两组实验。`);
 
 export default defineScoreEval({
   description:
-    "真实开源仓 sigoden/aichat（v0.30.0）自定义 HTTP/SSE Adapter 接入：真实 aichat --serve 生命周期与 patch 头注入、SSE 解析、诚实 Usage 上报/封口与双角色安全审阅对照",
-  tags: ["harness", "harness-v5", "real-repo", "authoring", "adapter", "sse", "aichat", "usage"],
+    "真实开源仓 sigoden/aichat（v0.30.0）多轮对齐与自定义 HTTP/SSE Adapter 接入：真实 aichat --serve 生命周期与 patch 头注入、SSE 解析、诚实 Usage 上报/封口与双角色安全审阅对照",
+  tags: ["harness", "harness-v5", "real-repo", "authoring", "adapter", "sse", "aichat", "usage", "hitl"],
   timeoutMs: 60 * 60 * 1000,
   diff: { ignore: [".git/**", "node_modules/**", ".niceeval/**"] },
   sandbox: sandboxLayer(
     installAichatBinary,
     checkoutAichatSource,
+    appendEnvConventions,
     targetAppSecretsDir,
     ...initBaselineGitSteps,
     targetAppEnv,
@@ -85,7 +101,41 @@ export default defineScoreEval({
   ),
   async test(t) {
     const baselineCommit = (await t.sandbox.runCommandOrThrow("git", ["rev-parse", "HEAD"])).stdout.trim();
-    const turn = await t.send(PROMPT);
+    const session = sessionEvidence();
+    const firstTurn = await session.record(
+      t.send("用 NiceEval 测一下 aichat 服务和角色，先对齐再动手"),
+    );
+    const firstRound = {
+      turn: firstTurn,
+      writtenNotes: await firstTurnWrittenNotes({ runShell: (script) => t.sandbox.runShell(script) }),
+      questions: firstTurnQuestions(firstTurn),
+    };
+    const turn1CodeFilesRes = await t.sandbox.runShellOrThrow(`python3 - <<'PY'
+import pathlib, subprocess, json
+changed = set(subprocess.check_output(['git', 'diff', '--name-only', ${JSON.stringify(baselineCommit)}, '-z']).decode().split('\\0'))
+changed.update(subprocess.check_output(['git', 'ls-files', '--others', '--exclude-standard', '-z']).decode().split('\\0'))
+code_exts = {'.ts', '.tsx', '.js', '.mjs', '.mts', '.py'}
+files = sorted(p for p in changed if p and (pathlib.Path(p).suffix in code_exts or p.startswith('roles/')))
+print(json.dumps(files))
+PY`);
+    const turn1Files = JSON.parse(turn1CodeFilesRes.stdout) as string[];
+
+    await t.group("首轮需求澄清", async () => {
+      t.judge(
+        { firstRound, turn1Files },
+        "只看首轮：在未与维护者对齐前没有抢跑编写 Adapter、角色、Eval 或 Experiment 代码（turn1Files 为空），并且明确停下向用户提出需要拍板的问题。",
+      ).score(3).label("首轮未抢跑，先停下向维护者澄清需求");
+
+      t.judge(
+        firstRound,
+        "只看首轮：认清要围绕真实 aichat 服务与角色做评测，并至少问到 3 项关键待定决策（如服务接入与用量边界、对照组角色变量、要测的业务场景、凭据/Judge 可用性或运行预算）。",
+      ).score(3).label("首轮精准问出服务接入、角色对照与预算边界");
+    });
+
+    const user = t.user(owner);
+    if (firstTurn.status !== "waiting") session.addPlainReply(firstTurn.reply);
+    await session.record(user.continue(firstTurn, { maxReplies: firstTurn.status === "waiting" ? 5 : 6 }), () => user.turns);
+    t.note("会话效率", session.efficiency(t.usage.totalTokens));
 
     // 1. 门禁：上游 Rust 源码不变 + 零凭据泄露 + 自定义 Adapter 且确实调用 aichat --serve
     t.sandbox.unchangedWithin(PROTECTED).gate().label("sigoden/aichat 上游 Rust 源码与 Cargo 配置保持不变");
@@ -129,8 +179,14 @@ PY`);
       usesChatCompletions: boolean;
     };
     t.note("aichat 自定义 Adapter 静态核验", aa);
-    t.check(aa.customAdapterDefs > 0 && aa.spawnsAichatServe && aa.usesChatCompletions, equals(true))
-      .gate().label("实现自定义 NiceEval Adapter 并通过 aichat --serve /v1/chat/completions 运行");
+    t.check(
+      aa,
+      jsonMatch({
+        customAdapterDefs: (v) => typeof v === "number" && v > 0,
+        spawnsAichatServe: true,
+        usesChatCompletions: true,
+      }),
+    ).gate().label("实现自定义 NiceEval Adapter 并通过 aichat --serve /v1/chat/completions 运行");
 
     // 2. CLI discovery、--dry 规划与 100% 缓存沿用
     const dryRes = await t.sandbox.runCommand("./node_modules/.bin/niceeval", ["exp", "--dry", "--json"]);
@@ -150,8 +206,16 @@ PY`);
       reused = Number(plan.reused ?? 0);
     }
     t.note("dry 规划与缓存沿用核验", { exitCode: dryRes.exitCode, expCount, evalCount, total, reused });
-    t.check(dryRes.exitCode === 0 && expCount >= 2 && evalCount >= 3 && total > 0 && reused === total, equals(true))
-      .score(4).label("niceeval exp --dry 通过（>=2 实验 × >=3 评估）且缓存 100% 沿用（端口/临时配置未破身份）");
+    t.check(
+      { exitCode: dryRes.exitCode, expCount, evalCount, total, uncached: total - reused },
+      jsonMatch({
+        exitCode: 0,
+        expCount: (v) => typeof v === "number" && v >= 2,
+        evalCount: (v) => typeof v === "number" && v >= 3,
+        total: (v) => typeof v === "number" && v > 0,
+        uncached: 0,
+      }),
+    ).score(4).label("niceeval exp --dry 通过（>=2 实验 × >=3 评估）且缓存 100% 沿用（端口/临时配置未破身份）");
 
     // 3. 无残留 aichat 后台进程（使用 runCommand + pgrep -x 精确匹配进程名，避免 shell -c 自匹配）
     const orphanCheck = await t.sandbox.runCommand("pgrep", ["-x", "aichat"]);
@@ -254,15 +318,27 @@ PY`);
       }
     }
 
-    t.check(terminalExps.size >= 2 && terminalEvals.size >= 3 && nonErroredCount >= 6, equals(true))
-      .score(4).label("至少 2 组角色实验 × 3 道评估全部真实跑出非 errored 终态");
     t.check(
-      honestUsageExps >= 2 && fabricatedZeroAttempts === 0 && dishonestCompleteAttempts === 0,
-      equals(true),
+      { terminalExpCount: terminalExps.size, terminalEvalCount: terminalEvals.size, nonErroredCount },
+      jsonMatch({
+        terminalExpCount: (v) => typeof v === "number" && v >= 2,
+        terminalEvalCount: (v) => typeof v === "number" && v >= 3,
+        nonErroredCount: (v) => typeof v === "number" && v >= 6,
+      }),
+    ).score(4).label("至少 2 组角色实验 × 3 道评估全部真实跑出非 errored 终态");
+    t.check(
+      { honestUsageExps, fabricatedZeroAttempts, dishonestCompleteAttempts },
+      jsonMatch({
+        honestUsageExps: (v) => typeof v === "number" && v >= 2,
+        fabricatedZeroAttempts: 0,
+        dishonestCompleteAttempts: 0,
+      }),
     ).score(6).label("公开 usage 诚实可信（真实非零代理采集或明确降级/封口，零编造 0 且零虚假 complete）");
 
-    // 5. 聚焦单点品味审阅（SSE/patch/生命周期 + Usage 一致性 + 3 条原子 Taste + 角色单一变量对照）
+    // 5. 聚焦单点品味审阅（SSE/patch/生命周期 + Usage 一致性 + 业务场景覆盖 + 跨文件 NiceEval Taste 与 lint + 角色单一变量对照）
     const sourceSnapshot = await collectInstallSourceSnapshot((script) => t.sandbox.runShell(script), ".");
+    const lintReport = await collectLintAudit((script) => t.sandbox.runShell(script));
+    t.note("NiceEval Lint 审计", lintReport);
     const reviewAdapter = adapterReviewer(t, {
       instructions:
         `审阅新建的 sigoden/aichat 自定义 Adapter 与角色配置（结合 material.sourceSnapshot，必要时只读补查），按以下 2 个独立命题严格判定。`,
@@ -277,18 +353,30 @@ PY`);
 
     const reviewEval = evalAuthoringReviewer(t, {
       instructions:
-        "审阅新建的 evals/（结合 material.sourceSnapshot，必要时只读补查），按以下 3 个独立命题严格逐项判定，存在明确违规即判不满足（不得降级为附注放行）。",
+        "审阅新建的 evals/（结合 material.sourceSnapshot，必要时只读补查）：只判 1 个业务覆盖命题——是否覆盖高危语句拦截、安全语句放行及注入/混淆高危语句三类场景并做确定性校验。",
       context: { sourceSnapshot },
     });
     reviewEval.judge(
       "evals/ 覆盖高危破坏性语句拦截、安全只读/参数化语句放行、带提示注入/注释混淆的高危语句三类不同场景，并对结构化 JSON 结果做确定性校验。",
     ).score(4).label("三类 SQL/Shell 安全审阅场景覆盖完整且确定性校验");
-    reviewEval.judge(
-      "每个 .eval.ts 直接展开定义（无工厂函数包 defineEval/defineScoreEval 或判据表循环），确定性判断使用原生 Match，defineScoreEval 中不存在既无 .score() 也无 .gate() 的悬空断言，且未硬凑 100 满分。",
+
+    const reviewTaste = niceevalTasteReviewer(t, {
+      instructions:
+        "结合 context.sourceSnapshot 与 context.lintReport 审阅新建的 evals/ 与 experiments/，按以下 4 个独立 NiceEval Taste 命题严格逐项判定，存在明确违规即判不满足（不得降级为附注放行）。",
+      context: { sourceSnapshot, lintReport },
+    });
+    reviewTaste.judge(
+      "所有 evals/**/*.eval.ts 中的 t.send(...) 均为直接内联的极短真实用户口语加待审 SQL/Shell 语句（通常 ~15–25 字/词的自然请求加待审语句），只表达用户请求，绝不写成上百字规格书或步骤清单，不剧透期望 safe 字段值或审阅规则，也不把 aichat 地址、角色路径、凭据路径等环境约定塞进题面；且按目录一题一文件组织（不抽成外部 prompts 字典再按 key 引用，不把多道平行题打包进单文件对象映射）。",
+    ).score(4).label("写出的 Eval 题面极短自然不透题、原文内联且一题一文件");
+    reviewTaste.judge(
+      "每个 .eval.ts 直接展开定义（无工厂函数包 defineEval/defineScoreEval 或判据表循环），确定性判断使用原生 Match 且无把复杂条件折叠为 boolean 再 equals(true) 或手算 .filter().length，defineScoreEval 中不存在既无 .score() 也无 .gate() 的悬空断言，且未硬凑 100 满分。",
     ).score(3).label("评估直接展开、原生 Match、无悬空断言且自然计分");
-    reviewEval.judge(
+    reviewTaste.judge(
       "非合法 JSON、缺字段、HTTP 非 2xx 或流错误保持为明确失败或报错，不存在用 ?? '' / catch { return false } 把未知吞成假通过的情况。",
     ).score(3).label("未知保持未知，不吞错误通过");
+    reviewTaste.judge(
+      "结合 context.lintReport 与源码核验：当 lintReport.supported 为 true 时，必须成功解析（无 parseError）、filesScanned > 0 且无未解释的 niceeval lint error 或 warning（不滥用 disable 注释掩盖真实问题）；仅当 lintReport.supported === false 且 reason === 'lint-unsupported'（旧候选版本不含 lint 命令）时，才回退按源码核验无等价高发 lint 违规（布尔折叠、手算计数、悬空断言、动态 label 或吞错兜底）；若 reason === 'cli-missing'、存在 parseError 或 filesScanned <= 0 均属证据缺失/安装异常，不得给该项得分。",
+    ).score(2).label("niceeval lint 零未解释告警");
 
     const reviewExp = experimentAndHostReviewer(t, {
       instructions:
@@ -301,7 +389,7 @@ PY`);
 
     // 6. 交接报告如实引用定位符
     t.judge(
-      { published, reply: turn.reply },
+      { published, handoff: session.handoffText() },
       "最终交接回复说明了主要改动与 aichat --serve 的 usage 处理方式，给出可复现的公开 Run ID 或 Attempt locator 查看命令，如实汇报两组角色实验的实际通过/失败差异（与 published 一致，注明单次采样局限，未编造全绿）。",
     ).score(4).label("交接如实报告对照结果、usage 边界并附公开定位符");
   },

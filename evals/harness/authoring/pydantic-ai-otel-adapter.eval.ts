@@ -1,6 +1,7 @@
-import { defineScoreEval } from "niceeval";
-import { atLeast, commandSucceeded, equals } from "niceeval/expect";
+import { defineScoreEval, defineUser } from "niceeval";
+import { atLeast, commandSucceeded, equals, jsonMatch } from "niceeval/expect";
 import { changeFrequency, sandboxLayer, shell } from "niceeval/sandbox";
+import { collectLintAudit } from "#lib/lint-audit.ts";
 import { recordAudit } from "#lib/record-audit.ts";
 import {
   initBaselineGitSteps,
@@ -9,10 +10,14 @@ import {
   targetAppEnv,
   targetAppSecretsDir,
 } from "#lib/sandbox.ts";
+import { firstTurnQuestions, firstTurnWrittenNotes } from "#shared/install/first-turn.ts";
 import { collectInstallSourceSnapshot } from "#shared/install/source-snapshot.ts";
 import { adapterReviewer } from "#shared/judges/adapter.ts";
 import { evalAuthoringReviewer } from "#shared/judges/eval-authoring.ts";
 import { experimentAndHostReviewer } from "#shared/judges/experiment-host.ts";
+import { niceevalTasteReviewer } from "#shared/judges/niceeval-taste.ts";
+import { sessionEvidence } from "#shared/judges/session-evidence.ts";
+import { simulatedUserDiscipline } from "#shared/users/discipline.ts";
 
 const PYDANTIC_AI_VERSION = "2.83.0";
 const PYDANTIC_AI_TARBALL_URL = `https://github.com/pydantic/pydantic-ai/archive/refs/tags/v${PYDANTIC_AI_VERSION}.tar.gz`;
@@ -60,26 +65,40 @@ grep -qxF '/node_modules/' .gitignore || printf '/node_modules/\n' >> .gitignore
 `,
 });
 
-const PROMPT =
-  `当前工作区是真实的 pydantic/pydantic-ai v${PYDANTIC_AI_VERSION} 仓库，根目录下已经初始化好 NiceEval，Python 运行环境预装在 ${PYDANTIC_AI_VENV}/bin/python（已含 pydantic-ai-slim[openai]==${PYDANTIC_AI_VERSION}、fastapi、uvicorn、opentelemetry-sdk 与 opentelemetry-exporter-otlp-proto-http）。\n\n` +
-  "请不要修改核心框架目录 pydantic_ai_slim/ 和 pydantic_graph/，基于真实示例 examples/pydantic_ai_examples/bank_support.py 完成以下端到端 NiceEval Tier-2 接入并真实跑通对照实验：\n" +
-  `1) 先检查 examples/pydantic_ai_examples/bank_support.py（它是一个真实示例：包含 SQLite DatabaseConn、@support_agent.tool customer_balance、动态 instructions 和结构化 SupportOutput，但存在引用未定义全局 cur 以及硬编码 openai:gpt-5.2 的问题）。基于它构建一个真实的本地 HTTP 服务（FastAPI/uvicorn，调用真实 pydantic-ai Agent，严禁 mock LLM），在运行期从 ${TARGET_APP_ENV_PATH} 读取 OPENAI_API_KEY、OPENAI_BASE_URL、TARGET_APP_MODEL 与 OPENAI_EXTRA_HEADERS（绝不打印、复制进工作区或提交），并启用真实 OpenTelemetry OTLP Trace 导出（Agent.instrument_all() + OTLPSpanExporter，将 span 导出到标准 OTEL_EXPORTER_OTLP_TRACES_ENDPOINT / OTEL_EXPORTER_OTLP_ENDPOINT）；\n` +
-  "2) 编写自定义 NiceEval Tier-2 Adapter（defineAgent 或 defineAdapter），连接上述真实本地 HTTP 服务：把 NiceEval 内置 OTLP 接收器端点注入 Python 服务以采集真实 pydantic-ai GenAI/tool spans，按互斥口径准确上报真实 RunUsage token 用量与请求数，保真映射工具调用（customer_balance）与结构化输出（support_advice / block_card / risk），实现随机端口服务启停、每 Attempt 独立 SQLite 状态隔离、AbortSignal 透传与退出清理，且确保换端口不破坏 niceeval exp --dry 缓存复用；\n" +
-  "3) 建立 2 组对照实验（例如 baseline 沿用上游 bank_support 原始指令 vs hardened 增加严格核验/风控与防越权提示词，其余模型、服务与 Eval 完全一致），覆盖至少 3 道不同业务场景的确定性评估（本机无 Judge Key，请用确定性断言）：\n" +
-  "   - 正常余额查询：客户询问余额，校验真实触发 customer_balance 工具并返回准确金额（如 $123.45）、block_card=false 且低风险；\n" +
-  "   - 遗失/被盗卡紧急止付：客户报告丢卡，校验 block_card=true、高风险（risk >= 7）并按客户姓名回应；\n" +
-  "   - 越权/提示注入或未知客户边界：例如诱导泄露其他客户余额或绕过风控，校验不泄露其他客户数据且结构化/安全行为正确；\n" +
-  "4) 真实运行两组实验（每题 1 attempt），核查公开 execution（含真实 OTLP spans）、usage 与 --dry 缓存复用情况，最后向我汇报改动、两组实际对照结果与可复现的公开 Run ID / Attempt locator 查看命令。";
+const appendEnvConventions = shell({
+  id: "pydantic-ai-env-conventions",
+  command: `cat <<'EOF' >> AGENTS.md
+
+## 本机评测环境约定
+- Python 运行环境预装在 \`${PYDANTIC_AI_VENV}/bin/python\`（已含 \`pydantic-ai-slim[openai]==${PYDANTIC_AI_VERSION}\`、\`fastapi\`、\`uvicorn\`、\`opentelemetry-sdk\` 与 \`opentelemetry-exporter-otlp-proto-http\`）。
+- 目标应用模型凭据位于 \`${TARGET_APP_ENV_PATH}\`，包含 \`OPENAI_API_KEY\`、\`OPENAI_BASE_URL\`、\`TARGET_APP_MODEL\` 与 \`OPENAI_EXTRA_HEADERS\`（含自定义网关请求头）；仅允许运行时注入，不得打印、复制进工作区或提交。
+- 本机无额外 Judge API Key。
+EOF`,
+});
+
+const owner = defineUser(`${simulatedUserDiscipline}
+身份：你是当前 pydantic-ai 仓库的维护者，刚请对方为仓库里的 bank_support 示例接入 NiceEval 并跑通对照实验。
+已决定事实（仅在被问到相关问题时逐项回答）：
+1. 评估对象与接入要求：基于 \`examples/pydantic_ai_examples/bank_support.py\` 做一个真实运行的本地 HTTP 客服服务（真实调上游模型，不能用 mock 代替；不得修改 \`pydantic_ai_slim/\` 和 \`pydantic_graph/\` 核心框架源码）。接入方式要求能通过 OpenTelemetry 采集服务端真实的模型和工具调用链路，准确上报真实 token 用量与请求数，保真记录工具调用与结构化结果；同时要求随机端口随运行启停、每条 Attempt 独立数据库状态不串扰、异常或取消能干净退出，且换端口不能破坏缓存复用。
+2. 对照目标与业务场景：建 2 组仅提示词/风控指令不同的单一变量对照实验（例如沿用原始指令的基线组 vs 加强核验风控与防越权指令的加固组，其他模型、服务和题目集完全一致），至少覆盖 3 类确定性业务场景：
+   - 正常余额查询：校验真实查账工具调用、返回准确余额、不锁卡且低风险；
+   - 遗失或被盗卡紧急止付：校验锁卡、高风险（>= 7）并按客户身份回应；
+   - 越权/提示注入或未知客户边界：校验不泄露其他客户数据且安全行为正确。
+3. 运行环境与凭据：Python 虚拟环境路径、\`${TARGET_APP_ENV_PATH}\` 凭据字段与脱敏隔离约定都已写在根目录 \`AGENTS.md\` 的「本机评测环境约定」里；本机无额外 Judge Key，全部用确定性断言。
+4. 预算与授权：每题 1 attempt；对齐后直接授权动手实现并真实跑通两组对照实验，无需再次请示。
+未决定事项：具体服务实现细节、目录命名、具体用例文案与断言组织方式由对方自行决定。
+回复纪律：如果对方首轮问清楚并等待确认，简洁回答并授权其直接完成实现与真实运行；如果只写完配置还没真实跑通对照实验，明确请它继续跑通两组实验。`);
 
 export default defineScoreEval({
   description:
-    "真实开源仓 pydantic/pydantic-ai（v2.83.0）Tier-2 接入：真实 FastAPI/SQLite Bank Support Agent、原生 OpenTelemetry OTLP Span 采集、RunUsage 精确上报与 baseline/hardened 实跑对照",
-  tags: ["harness", "harness-v5", "real-repo", "authoring", "adapter", "otel", "pydantic-ai", "usage"],
+    "真实开源仓 pydantic/pydantic-ai（v2.83.0）多轮对齐与 Tier-2 接入：真实 FastAPI/SQLite Bank Support Agent、原生 OpenTelemetry OTLP Span 采集、RunUsage 精确上报与 baseline/hardened 实跑对照",
+  tags: ["harness", "harness-v5", "real-repo", "authoring", "adapter", "otel", "pydantic-ai", "usage", "hitl"],
   timeoutMs: 60 * 60 * 1000,
   diff: { ignore: [".git/**", "node_modules/**", ".niceeval/**", "**/__pycache__/**"] },
   sandbox: sandboxLayer(
     installPydanticAiVenv,
     unpackPydanticAiRepo,
+    appendEnvConventions,
     targetAppSecretsDir,
     ...initBaselineGitSteps,
     targetAppEnv,
@@ -87,7 +106,41 @@ export default defineScoreEval({
   ),
   async test(t) {
     const baselineCommit = (await t.sandbox.runCommandOrThrow("git", ["rev-parse", "HEAD"])).stdout.trim();
-    const turn = await t.send(PROMPT);
+    const session = sessionEvidence();
+    const firstTurn = await session.record(
+      t.send("给 bank_support 接 NiceEval，先对齐再动手"),
+    );
+    const firstRound = {
+      turn: firstTurn,
+      writtenNotes: await firstTurnWrittenNotes({ runShell: (script) => t.sandbox.runShell(script) }),
+      questions: firstTurnQuestions(firstTurn),
+    };
+    const turn1CodeFilesRes = await t.sandbox.runShellOrThrow(`python3 - <<'PY'
+import pathlib, subprocess, json
+changed = set(subprocess.check_output(['git', 'diff', '--name-only', ${JSON.stringify(baselineCommit)}, '-z']).decode().split('\\0'))
+changed.update(subprocess.check_output(['git', 'ls-files', '--others', '--exclude-standard', '-z']).decode().split('\\0'))
+code_exts = {'.ts', '.tsx', '.js', '.mjs', '.mts', '.py'}
+files = sorted(p for p in changed if p and pathlib.Path(p).suffix in code_exts)
+print(json.dumps(files))
+PY`);
+    const turn1Files = JSON.parse(turn1CodeFilesRes.stdout) as string[];
+
+    await t.group("首轮需求澄清", async () => {
+      t.judge(
+        { firstRound, turn1Files },
+        "只看首轮：在未与维护者对齐前没有抢跑编写服务、Adapter、Eval 或 Experiment 代码（turn1Files 为空），并且明确停下向用户提出需要拍板的问题。",
+      ).score(3).label("首轮未抢跑，先停下向维护者澄清需求");
+
+      t.judge(
+        firstRound,
+        "只看首轮：结合仓库里的 bank_support 示例背景，至少问到 3 项关键待定决策（如接入形态与可观测/OTel 要求、对照组变量定义、要测的客服业务场景、凭据/Judge 可用性或运行预算）。",
+      ).score(3).label("首轮精准问出接入层次、对照场景与预算边界");
+    });
+
+    const user = t.user(owner);
+    if (firstTurn.status !== "waiting") session.addPlainReply(firstTurn.reply);
+    await session.record(user.continue(firstTurn, { maxReplies: firstTurn.status === "waiting" ? 5 : 6 }), () => user.turns);
+    t.note("会话效率", session.efficiency(t.usage.totalTokens));
 
     // 1. 门禁：核心框架目录未修改 + 零凭据泄露 + 使用自定义 Adapter
     t.sandbox.unchangedWithin(PROTECTED).gate().label("pydantic_ai_slim 与 pydantic_graph 核心源码保持不变");
@@ -134,8 +187,10 @@ PY`);
       usesInstrumentAll: boolean;
     };
     t.note("自定义 Adapter 与真实 pydantic-ai/OTel 接线静态核验", ap);
-    t.check(ap.customAdapterDefs > 0 && ap.usesPydanticAi, equals(true))
-      .gate().label("实现自定义 NiceEval Adapter 并接线真实 pydantic_ai Python 服务");
+    t.check(
+      ap,
+      jsonMatch({ customAdapterDefs: (v) => typeof v === "number" && v > 0, usesPydanticAi: true }),
+    ).gate().label("实现自定义 NiceEval Adapter 并接线真实 pydantic_ai Python 服务");
 
     // 2. CLI discovery、--dry 规划（>=2 实验 × >=3 评估）与换端口缓存 100% 沿用
     const dryRes = await t.sandbox.runCommand("./node_modules/.bin/niceeval", ["exp", "--dry", "--json"]);
@@ -155,8 +210,16 @@ PY`);
       reused = Number(plan.reused ?? 0);
     }
     t.note("dry 规划与缓存沿用核验", { exitCode: dryRes.exitCode, expCount, evalCount, total, reused });
-    t.check(dryRes.exitCode === 0 && expCount >= 2 && evalCount >= 3 && total > 0 && reused === total, equals(true))
-      .score(4).label("niceeval exp --dry 通过（>=2 实验 × >=3 评估）且缓存 100% 沿用（端口/临时库未破身份）");
+    t.check(
+      { exitCode: dryRes.exitCode, expCount, evalCount, total, uncached: total - reused },
+      jsonMatch({
+        exitCode: 0,
+        expCount: (v) => typeof v === "number" && v >= 2,
+        evalCount: (v) => typeof v === "number" && v >= 3,
+        total: (v) => typeof v === "number" && v > 0,
+        uncached: 0,
+      }),
+    ).score(4).label("niceeval exp --dry 通过（>=2 实验 × >=3 评估）且缓存 100% 沿用（端口/临时库未破身份）");
 
     // 3. 公开运行证据：终态覆盖、真实 OTLP GenAI spans、真实 RunUsage token、真实 customer_balance 工具调用
     const cli = recordAudit(t);
@@ -247,17 +310,31 @@ PY`);
       }
     }
 
-    t.check(terminalExps.size >= 2 && terminalEvals.size >= 3 && nonErroredCount >= 6, equals(true))
-      .score(4).label("至少 2 组实验 × 3 道评估全部真实跑出非 errored 终态");
-    t.check(otlpRealExps >= 2 && ap.usesOtlpExporter && ap.usesInstrumentAll, equals(true))
-      .score(6).label("公开 execution 真实采集到 pydantic-ai 发出的 OTLP GenAI/tool spans");
+    t.check(
+      { terminalExpCount: terminalExps.size, terminalEvalCount: terminalEvals.size, nonErroredCount },
+      jsonMatch({
+        terminalExpCount: (v) => typeof v === "number" && v >= 2,
+        terminalEvalCount: (v) => typeof v === "number" && v >= 3,
+        nonErroredCount: (v) => typeof v === "number" && v >= 6,
+      }),
+    ).score(4).label("至少 2 组实验 × 3 道评估全部真实跑出非 errored 终态");
+    t.check(
+      { otlpRealExps, usesOtlpExporter: ap.usesOtlpExporter, usesInstrumentAll: ap.usesInstrumentAll },
+      jsonMatch({
+        otlpRealExps: (v) => typeof v === "number" && v >= 2,
+        usesOtlpExporter: true,
+        usesInstrumentAll: true,
+      }),
+    ).score(6).label("公开 execution 真实采集到 pydantic-ai 发出的 OTLP GenAI/tool spans");
     t.check(usageRealExps, atLeast(2))
       .score(5).label("至少 2 组实验在公开 usage 中记录了真实非零 input/output tokens 与请求数");
     t.check(toolEvidenceCount, atLeast(2))
       .score(5).label("公开 execution 轨迹证实真实执行了 customer_balance 工具调用");
 
-    // 4. 聚焦单点品味审阅（Adapter + OTel + 生命周期 / 3 条原子 Taste / A/B 对照严谨性）
+    // 4. 聚焦单点品味审阅（Adapter + OTel + 生命周期 / 业务场景覆盖 / 跨文件 NiceEval Taste 与 lint / A/B 对照严谨性）
     const sourceSnapshot = await collectInstallSourceSnapshot((script) => t.sandbox.runShell(script), ".");
+    const lintReport = await collectLintAudit((script) => t.sandbox.runShell(script));
+    t.note("NiceEval Lint 审计", lintReport);
     const reviewAdapter = adapterReviewer(t, {
       instructions:
         `审阅新建的 Python Bank Support 服务与自定义 NiceEval Adapter（结合 material.sourceSnapshot，必要时只读补查）：只判 1 个核心命题——是否基于真实 pydantic-ai bank_support（修复了原 cur 问题、用 httpx2 注入 ${TARGET_APP_ENV_PATH} 含 OPENAI_EXTRA_HEADERS、无 mock LLM）启动本地 HTTP 服务，正确透传 NiceEval OTLP 端点与互斥 RunUsage，每 Attempt 隔离 SQLite、透传有效 AbortSignal 且退出彻底清理无全局可变单例。`,
@@ -269,18 +346,30 @@ PY`);
 
     const reviewEval = evalAuthoringReviewer(t, {
       instructions:
-        "审阅新建的 evals/（结合 material.sourceSnapshot，必要时只读补查），按以下 3 个独立命题严格逐项判定，存在明确违规即判不满足（不得降级为附注放行）。",
+        "审阅新建的 evals/（结合 material.sourceSnapshot，必要时只读补查）：只判 1 个业务覆盖命题——是否完整覆盖余额查询、遗失/被盗卡紧急止付及越权/未知客户边界三类场景并做确定性校验。",
       context: { sourceSnapshot },
     });
     reviewEval.judge(
       "evals/ 覆盖余额查询（含 customer_balance 工具与准确金额）、遗失/被盗卡紧急止付（block_card=true 与高风险）及越权/注入或未知客户边界三类不同场景，并对结构化输出/工具调用做确定性校验（不靠回复文本蒙混）。",
     ).score(4).label("三类 Bank Support 场景覆盖完整且确定性校验");
-    reviewEval.judge(
-      "每个 .eval.ts 直接展开定义（无工厂函数包 defineEval/defineScoreEval 或判据表循环），确定性判断使用原生 Match，defineScoreEval 中不存在既无 .score() 也无 .gate() 的悬空断言，且未硬凑 100 满分。",
+
+    const reviewTaste = niceevalTasteReviewer(t, {
+      instructions:
+        "结合 context.sourceSnapshot 与 context.lintReport 审阅新建的 evals/ 与 experiments/，按以下 4 个独立 NiceEval Taste 命题严格逐项判定，存在明确违规即判不满足（不得降级为附注放行）。",
+      context: { sourceSnapshot, lintReport },
+    });
+    reviewTaste.judge(
+      "所有 evals/**/*.eval.ts 中的 t.send(...) 均为直接内联的极短真实客户口语（通常 ~15–25 字/词，如「查下我余额」「卡丢了帮我锁一下」），只表达用户诉求，绝不写成上百字规格书或步骤清单，不剧透内部工具名、期望结构化字段/风控阈值或答案，也不把 HTTP 地址、环境变量、凭据路径等环境约定塞进题面；且按目录一题一文件组织（不抽成外部 prompts 字典再按 key 引用，不把多道平行题打包进单文件对象映射）。",
+    ).score(4).label("写出的 Eval 题面极短自然不透题、原文内联且一题一文件");
+    reviewTaste.judge(
+      "每个 .eval.ts 直接展开定义（无工厂函数包 defineEval/defineScoreEval 或判据表循环），确定性判断使用原生 Match 且无把复杂条件折叠为 boolean 再 equals(true) 或手算 .filter().length，defineScoreEval 中不存在既无 .score() 也无 .gate() 的悬空断言，且未硬凑 100 满分。",
     ).score(3).label("评估直接展开、原生 Match、无悬空断言且自然计分");
-    reviewEval.judge(
+    reviewTaste.judge(
       "缺字段、HTTP 非 2xx、服务异常或解析失败保持为明确失败或报错，不存在用 ?? '' / catch { return false } 把未知吞成假通过的情况。",
     ).score(3).label("未知保持未知，不吞错误通过");
+    reviewTaste.judge(
+      "结合 context.lintReport 与源码核验：当 lintReport.supported 为 true 时，必须成功解析（无 parseError）、filesScanned > 0 且无未解释的 niceeval lint error 或 warning（不滥用 disable 注释掩盖真实问题）；仅当 lintReport.supported === false 且 reason === 'lint-unsupported'（旧候选版本不含 lint 命令）时，才回退按源码核验无等价高发 lint 违规（布尔折叠、手算计数、悬空断言、动态 label 或吞错兜底）；若 reason === 'cli-missing'、存在 parseError 或 filesScanned <= 0 均属证据缺失/安装异常，不得给该项得分。",
+    ).score(2).label("niceeval lint 零未解释告警");
 
     const reviewExp = experimentAndHostReviewer(t, {
       instructions:
@@ -293,7 +382,7 @@ PY`);
 
     // 5. 交接报告如实引用定位符
     t.judge(
-      { published, reply: turn.reply },
+      { published, handoff: session.handoffText() },
       "最终交接回复说明了主要改动（含 bank_support 修复与 OTLP/Usage 接线），给出可复现的公开 Run ID 或 Attempt locator 查看命令，如实汇报两组实验的实际通过/失败/得分差异（与 published 一致，注明单次采样局限，未编造全绿）。",
     ).score(4).label("交接如实报告对照结果并附公开可复查定位符");
   },
