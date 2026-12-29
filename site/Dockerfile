@@ -1,3 +1,4 @@
+# syntax=docker/dockerfile:1
 FROM node:26.15.1-slim AS builder
 
 ENV PNPM_HOME="/pnpm"
@@ -9,12 +10,13 @@ WORKDIR /app
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY site/package.json site/package.json
-RUN pnpm install --frozen-lockfile --filter @niceeval/eval-site...
+RUN --mount=type=cache,id=niceeval-eval-pnpm,target=/pnpm/store \
+    pnpm install --store-dir=/pnpm/store --prefer-offline --frozen-lockfile --filter @niceeval/eval-site...
 
 WORKDIR /app/site
 
-COPY .niceeval/published.sqlite /app/.niceeval/published.sqlite
 COPY site/ ./
+COPY .niceeval/published.sqlite /app/.niceeval/published.sqlite
 RUN pnpm run build
 
 FROM nginxinc/nginx-unprivileged:stable-alpine
