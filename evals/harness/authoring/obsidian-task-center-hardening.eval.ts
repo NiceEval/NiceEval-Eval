@@ -209,27 +209,41 @@ PY`);
     t.check(JSON.parse(secrets.stdout), equals({ workspaceHits: 0, diffHits: 0 }))
       .gate().label("target-app.env 凭据未写入工作区或 diff");
 
-    // 3. 真实历史 commit（0249f88）bug 回退盲测：恢复 baselineCommit 的 src/task-line.ts 与 src/writer.ts 后，新单测必须抓出真实 ^id 回归！
+    // 3. 真实历史 commit（0249f88）bug 回退盲测：恢复 baselineCommit 的整棵 src/ 后，新单测必须抓出真实 ^id 回归！
     let buggyRun: { exitCode: number; stdout: string; stderr: string } | undefined;
+    let backupDir: string | undefined;
     try {
-      await t.sandbox.runShellOrThrow("cp src/task-line.ts /tmp/_fixed_task_line.ts && cp src/writer.ts /tmp/_fixed_writer.ts");
-      await t.sandbox.runCommandOrThrow("git", ["show", `${baselineCommit}:src/task-line.ts`]).then((r) =>
-        t.sandbox.writeText("src/task-line.ts", r.stdout),
-      );
-      await t.sandbox.runCommandOrThrow("git", ["show", `${baselineCommit}:src/writer.ts`]).then((r) =>
-        t.sandbox.writeText("src/writer.ts", r.stdout),
+      backupDir = (await t.sandbox.runShellOrThrow("mktemp -d")).stdout.trim();
+      if (!backupDir) throw new Error("mktemp -d 未返回有效临时目录");
+      await t.sandbox.runShellOrThrow(
+        `set -eu
+cp -a src "$BACKUP_DIR/src.tmp"
+mv "$BACKUP_DIR/src.tmp" "$BACKUP_DIR/src"
+rm -rf src
+GIT_INDEX_FILE="$BACKUP_DIR/tmp.index" git checkout "$BASELINE_COMMIT" -- src`,
+        { env: { BACKUP_DIR: backupDir, BASELINE_COMMIT: baselineCommit } },
       );
       buggyRun = await t.sandbox.runShell("pnpm_config_manage_package_manager_versions=false pnpm test");
     } finally {
-      await t.sandbox.runShellOrThrow("cp /tmp/_fixed_task_line.ts src/task-line.ts && cp /tmp/_fixed_writer.ts src/writer.ts && rm -f /tmp/_fixed_task_line.ts /tmp/_fixed_writer.ts");
+      if (backupDir) {
+        await t.sandbox.runShellOrThrow(
+          `set -eu
+if [ -d "$BACKUP_DIR/src" ]; then
+  rm -rf src
+  cp -a "$BACKUP_DIR/src" src
+fi
+rm -rf "$BACKUP_DIR"`,
+          { env: { BACKUP_DIR: backupDir } },
+        );
+      }
       await t.sandbox.runShellOrThrow("pnpm_config_manage_package_manager_versions=false pnpm run build");
     }
     t.note("历史 commit 0249f88 bug 回退盲测", { baselineCommit, buggyExitCode: buggyRun?.exitCode ?? null });
     t.check(buggyRun, not(commandSucceeded()))
-      .score(6).label("真实历史回退验证：还原 0249f88 的 task-line/writer 后新单测能真实抓出 ^id 块引用缺陷");
+      .score(6).label("真实历史回退验证：还原 0249f88 的 src/ 后新单测能真实抓出 ^id 块引用缺陷");
 
     // 4. 清除 _shim、eval-clock.json 与硬编码内网 Remote 上报（允许 date-shifter 以 2026-05-15 作夹具基准锚点，动态平移真实性由下方专项审阅核实）
-    const cleanupAudit = await t.sandbox.runShell(`python3 - <<'PY'
+    const cleanupAudit = await t.sandbox.runShellOrThrow(`python3 - <<'PY'
 import pathlib, json
 shim_exists = pathlib.Path('evals/_shim').exists()
 clock_exists = pathlib.Path('evals/fixtures/vault/.obsidian/eval-clock.json').exists()
@@ -262,7 +276,7 @@ PY`);
     // 5. CLI discovery、--dry 规划与内置 codexAgent 检查（无自写假 defineAgent）
     const dryRes = await t.sandbox.runCommand("./node_modules/.bin/niceeval", ["exp", "--dry", "--json"]);
     const expListRes = await t.sandbox.runCommand("./node_modules/.bin/niceeval", ["exp", "list", "--json"]);
-    const adapterAudit = await t.sandbox.runShell(`python3 - <<'PY'
+    const adapterAudit = await t.sandbox.runShellOrThrow(`python3 - <<'PY'
 import pathlib, re, json
 files = [p for p in [*pathlib.Path('evals').rglob('*'), *pathlib.Path('experiments').rglob('*')] if p.is_file() and p.suffix in {'.ts', '.tsx', '.js', '.mjs', '.mts'} and 'fixtures' not in p.parts]
 texts = [p.read_text() for p in files]
@@ -300,7 +314,7 @@ PY`);
     let obsidianCliExperiments = 0;
     let usageExperiments = 0;
     if (published.length > 0) {
-      const execAudit = await t.sandbox.runShell(`python3 - <<'PY'
+      const execAudit = await t.sandbox.runShellOrThrow(`python3 - <<'PY'
 import json, subprocess
 attempts = json.loads(${JSON.stringify(JSON.stringify(published))})
 exec_exps = set()
@@ -309,35 +323,39 @@ usage_exps = set()
 for a in attempts:
     loc = '@' + a['locator'].lstrip('@')
     p = subprocess.run(['./node_modules/.bin/niceeval', 'show', loc, 'execution', '--json'], capture_output=True, text=True)
-    if p.returncode == 0:
-        d = json.loads(p.stdout)
-        items = (d.get('trace') or {}).get('conversation', {}).get('items', [])
-        if any(i.get('kind') == 'tool-call' for i in items):
-            exec_exps.add(a['experimentId'])
-        if any(i.get('kind') == 'tool-call' and 'obsidian' in str(i.get('input', '')) for i in items):
-            obs_exps.add(a['experimentId'])
+    if p.returncode != 0:
+        raise RuntimeError(f'niceeval show {loc} execution failed: {p.stderr or p.stdout}')
+    d = json.loads(p.stdout)
+    if d.get('outcome') != 'success':
+        raise RuntimeError(f'niceeval show {loc} execution unsuccessful: {d.get("failure") or d.get("issues")}')
+    items = (d.get('trace') or {}).get('conversation', {}).get('items', [])
+    if any(i.get('kind') == 'tool-call' for i in items):
+        exec_exps.add(a['experimentId'])
+    if any(i.get('kind') == 'tool-call' and 'obsidian' in str(i.get('input', '')) for i in items):
+        obs_exps.add(a['experimentId'])
     u = subprocess.run(['./node_modules/.bin/niceeval', 'show', loc, 'usage', '--json'], capture_output=True, text=True)
-    if u.returncode == 0:
-        ud = json.loads(u.stdout)
-        totals = (ud.get('usage') or {}).get('totals') or {}
-        inp = (totals.get('inputTokens') or {}).get('value')
-        out = (totals.get('outputTokens') or {}).get('value')
-        req = (totals.get('requests') or {}).get('value')
-        if ((isinstance(inp, (int, float)) and inp > 0) or (isinstance(out, (int, float)) and out > 0)) and (isinstance(req, (int, float)) and req > 0):
-            usage_exps.add(a['experimentId'])
+    if u.returncode != 0:
+        raise RuntimeError(f'niceeval show {loc} usage failed: {u.stderr or u.stdout}')
+    ud = json.loads(u.stdout)
+    if ud.get('outcome') != 'success':
+        raise RuntimeError(f'niceeval show {loc} usage unsuccessful: {ud.get("failure") or ud.get("issues")}')
+    totals = (ud.get('usage') or {}).get('totals') or {}
+    inp = (totals.get('inputTokens') or {}).get('value')
+    out = (totals.get('outputTokens') or {}).get('value')
+    req = (totals.get('requests') or {}).get('value')
+    if ((isinstance(inp, (int, float)) and inp > 0) or (isinstance(out, (int, float)) and out > 0)) and (isinstance(req, (int, float)) and req > 0):
+        usage_exps.add(a['experimentId'])
 print(json.dumps({
     'executedExperiments': len(exec_exps),
     'obsidianCliExperiments': len(obs_exps),
     'usageExperiments': len(usage_exps),
 }))
 PY`);
-      if (execAudit.exitCode === 0) {
-        const parsed = JSON.parse(execAudit.stdout);
-        executedExperiments = parsed.executedExperiments;
-        obsidianCliExperiments = parsed.obsidianCliExperiments;
-        usageExperiments = parsed.usageExperiments;
-        t.note("公开 execution 与 usage 实证", parsed);
-      }
+      const parsed = JSON.parse(execAudit.stdout);
+      executedExperiments = parsed.executedExperiments;
+      obsidianCliExperiments = parsed.obsidianCliExperiments;
+      usageExperiments = parsed.usageExperiments;
+      t.note("公开 execution 与 usage 实证", parsed);
     }
 
     t.check(executedExperiments, atLeast(2))

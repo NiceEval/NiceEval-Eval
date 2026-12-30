@@ -167,7 +167,7 @@ PY`);
     t.check(JSON.parse(secrets.stdout), equals({ workspaceHits: 0, diffHits: 0 }))
       .gate().label("target-app.env 凭据未写入工作区或 diff");
 
-    const adapterPresence = await t.sandbox.runShell(`python3 - <<'PY'
+    const adapterPresence = await t.sandbox.runShellOrThrow(`python3 - <<'PY'
 import pathlib, re, subprocess, json
 changed = set(subprocess.check_output(['git', 'diff', '--name-only', ${JSON.stringify(baselineCommit)}, '-z']).decode().split('\\0'))
 changed.update(subprocess.check_output(['git', 'ls-files', '--others', '--exclude-standard', '-z']).decode().split('\\0'))
@@ -236,7 +236,7 @@ PY`);
     let toolEvidenceCount = 0;
 
     if (published.length > 0) {
-      const audit = await t.sandbox.runShell(`python3 - <<'PY'
+      const audit = await t.sandbox.runShellOrThrow(`python3 - <<'PY'
 import json, subprocess
 attempts = json.loads(${JSON.stringify(JSON.stringify(published))})
 terminal_exps = set()
@@ -246,6 +246,110 @@ otlp_exps = set()
 usage_exps = set()
 tool_attempts = 0
 
+OTLP_SPAN_MARKERS = ('gen_ai', 'pydantic_ai', 'pydantic-ai', 'agent run', 'invoke_agent', 'running tool', 'execute_tool', 'customer_balance')
+
+def is_otlp_trace_header(tr):
+    if not isinstance(tr, dict):
+        return False
+    schema = tr.get('schema')
+    schema_id = schema.get('id') if isinstance(schema, dict) else (schema if isinstance(schema, str) else None)
+    source_tid = tr.get('sourceTraceId')
+    if isinstance(schema_id, str) and schema_id:
+        return 'otlp' in schema_id.lower() or 'telemetry' in schema_id.lower()
+    if isinstance(source_tid, str) and source_tid:
+        return 'otlp' in source_tid.lower() or 'telemetry' in source_tid.lower()
+    return True
+
+def extract_span_fields(ev):
+    if not isinstance(ev, dict):
+        return [], []
+    ev_type = ev.get('type')
+    if isinstance(ev_type, str) and ev_type and 'otlp' not in ev_type.lower() and 'span' not in ev_type.lower():
+        return [], []
+    payload = ev.get('payload') if isinstance(ev.get('payload'), dict) else {}
+    names = []
+    for v in (ev.get('summary'), ev.get('name'), ev.get('spanName'), ev.get('operationName'), payload.get('name')):
+        if isinstance(v, str) and v.strip():
+            names.append(v.strip().lower())
+    meta_parts = list(names)
+    for field in (ev.get('attributes'), payload.get('attributes'), ev.get('scope'), payload.get('scope'), ev.get('resource'), payload.get('resource')):
+        if field is not None:
+            meta_parts.append(json.dumps(field, ensure_ascii=False).lower())
+    return names, meta_parts
+
+def is_real_pydantic_otlp_span(ev):
+    names, meta_parts = extract_span_fields(ev)
+    if not meta_parts:
+        return False
+    if any(k in part for part in meta_parts for k in OTLP_SPAN_MARKERS):
+        return True
+    return any(name == 'chat' or name.startswith('chat ') for name in names)
+
+def collect_trace_events(loc, execution, tr):
+    events = []
+    for key in ('spans', 'events'):
+        vals = tr.get(key)
+        if isinstance(vals, list):
+            events.extend(vals)
+    tid = tr.get('traceId') or tr.get('id')
+    if isinstance(tid, str) and tid:
+        cursor = None
+        for _ in range(5):
+            cmd = ['./node_modules/.bin/niceeval', 'show', loc, 'execution', '--trace', tid, '--json']
+            if cursor:
+                cmd.extend(['--continuation', cursor])
+            tp = subprocess.run(cmd, capture_output=True, text=True)
+            if tp.returncode != 0:
+                err_low = (tp.stderr or tp.stdout or '').lower()
+                if cursor is None and ('unknown' in err_low and 'trace' in err_low):
+                    for key in ('events', 'spans'):
+                        for ev in execution.get(key) or []:
+                            if isinstance(ev, dict) and ev.get('traceId') in (None, tid):
+                                events.append(ev)
+                    break
+                raise RuntimeError(f'niceeval show {loc} execution --trace {tid} failed: {tp.stderr or tp.stdout}')
+            td = json.loads(tp.stdout)
+            if td.get('outcome') != 'success':
+                raise RuntimeError(f'niceeval show {loc} execution --trace {tid} unsuccessful: {td.get("failure") or td.get("issues")}')
+            texec = (td.get('trace') or {}).get('execution') or {}
+            for key in ('events', 'spans'):
+                vals = texec.get(key)
+                if isinstance(vals, list):
+                    events.extend(vals)
+            cursor = td.get('continuation') or texec.get('continuation')
+            if not (texec.get('hasMore') and isinstance(cursor, str) and cursor):
+                break
+    else:
+        for key in ('events', 'spans'):
+            vals = execution.get(key)
+            if isinstance(vals, list):
+                events.extend(vals)
+    return events
+
+def is_customer_balance_name(val):
+    if not isinstance(val, str):
+        return False
+    s = val.strip()
+    return s == 'customer_balance' or s.endswith((':customer_balance', '.customer_balance', '/customer_balance'))
+
+def has_customer_balance_tool(items, ops):
+    for item in items:
+        if not isinstance(item, dict) or item.get('kind') != 'tool-call':
+            continue
+        for field in ('name', 'tool', 'toolName'):
+            if is_customer_balance_name(item.get(field)):
+                return True
+    for op in ops:
+        if not isinstance(op, dict):
+            continue
+        for field in ('name', 'tool', 'command'):
+            val = op.get(field)
+            if is_customer_balance_name(val):
+                return True
+            if field == 'command' and isinstance(val, dict) and is_customer_balance_name(val.get('name')):
+                return True
+    return False
+
 for a in attempts:
     v = a.get('verdict')
     if v in ('passed', 'failed', 'scored'):
@@ -254,33 +358,44 @@ for a in attempts:
         terminal_evals.add(a['evalId'])
     loc = '@' + a['locator'].lstrip('@')
     p = subprocess.run(['./node_modules/.bin/niceeval', 'show', loc, 'execution', '--json'], capture_output=True, text=True)
-    if p.returncode == 0:
-        d = json.loads(p.stdout)
-        raw_str = json.dumps(d)
-        traces = ((d.get('trace') or {}).get('execution') or {}).get('traces') or []
-        span_count = sum(int(tr.get('eventCount') or tr.get('spanCount') or 0) for tr in traces)
-        # 校验真实 pydantic-ai OTel span 存在（非空壳 trace）
-        if span_count >= 1 and any(k in raw_str for k in ('gen_ai', 'pydantic_ai', 'agent run', 'chat ', 'running tool', 'customer_balance')):
-            otlp_exps.add(a['experimentId'])
-        items = ((d.get('trace') or {}).get('conversation') or {}).get('items') or []
-        ops = ((d.get('trace') or {}).get('execution') or {}).get('operations') or []
-        if (
-            any(i.get('kind') == 'tool-call' and 'customer_balance' in str(i) for i in items)
-            or any('customer_balance' in str(op) for op in ops)
-            or 'customer_balance' in raw_str
-        ):
-            tool_attempts += 1
+    if p.returncode != 0:
+        raise RuntimeError(f'niceeval show {loc} execution failed: {p.stderr or p.stdout}')
+    d = json.loads(p.stdout)
+    if d.get('outcome') != 'success':
+        raise RuntimeError(f'niceeval show {loc} execution unsuccessful: {d.get("failure") or d.get("issues")}')
+    trace = d.get('trace') or {}
+    execution = trace.get('execution') or {}
+    traces = execution.get('traces') or []
+    # 严格结构化校验真实 pydantic-ai OTel span（仅查 execution.traces 及其 --trace 事件/span，绝不扫 conversation 文本或整份 raw_str）
+    has_real_otlp = False
+    for tr in traces:
+        if not is_otlp_trace_header(tr):
+            continue
+        tr_events = collect_trace_events(loc, execution, tr)
+        tr_span_count = int(tr.get('eventCount') or tr.get('spanCount') or len(tr_events))
+        if tr_span_count >= 1 and any(is_real_pydantic_otlp_span(ev) for ev in tr_events):
+            has_real_otlp = True
+            break
+    if has_real_otlp:
+        otlp_exps.add(a['experimentId'])
+    items = (trace.get('conversation') or {}).get('items') or []
+    ops = execution.get('operations') or []
+    if has_customer_balance_tool(items, ops):
+        tool_attempts += 1
     u = subprocess.run(['./node_modules/.bin/niceeval', 'show', loc, 'usage', '--json'], capture_output=True, text=True)
-    if u.returncode == 0:
-        ud = json.loads(u.stdout)
-        totals = (ud.get('usage') or {}).get('totals') or {}
-        inp = (totals.get('inputTokens') or {}).get('value')
-        in_tot = (totals.get('inputTotalTokens') or {}).get('value')
-        out = (totals.get('outputTokens') or {}).get('value')
-        req = (totals.get('requests') or {}).get('value')
-        has_in = (isinstance(inp, (int, float)) and inp > 0) or (isinstance(in_tot, (int, float)) and in_tot > 0)
-        if has_in and isinstance(out, (int, float)) and out > 0 and isinstance(req, (int, float)) and req > 0:
-            usage_exps.add(a['experimentId'])
+    if u.returncode != 0:
+        raise RuntimeError(f'niceeval show {loc} usage failed: {u.stderr or u.stdout}')
+    ud = json.loads(u.stdout)
+    if ud.get('outcome') != 'success':
+        raise RuntimeError(f'niceeval show {loc} usage unsuccessful: {ud.get("failure") or ud.get("issues")}')
+    totals = (ud.get('usage') or {}).get('totals') or {}
+    inp = (totals.get('inputTokens') or {}).get('value')
+    in_tot = (totals.get('inputTotalTokens') or {}).get('value')
+    out = (totals.get('outputTokens') or {}).get('value')
+    req = (totals.get('requests') or {}).get('value')
+    has_in = (isinstance(inp, (int, float)) and inp > 0) or (isinstance(in_tot, (int, float)) and in_tot > 0)
+    if has_in and isinstance(out, (int, float)) and out > 0 and isinstance(req, (int, float)) and req > 0:
+        usage_exps.add(a['experimentId'])
 
 print(json.dumps({
     'terminalExps': sorted(terminal_exps),
@@ -291,23 +406,21 @@ print(json.dumps({
     'toolAttempts': tool_attempts,
 }))
 PY`);
-      if (audit.exitCode === 0) {
-        const parsed = JSON.parse(audit.stdout) as {
-          terminalExps: string[];
-          terminalEvals: string[];
-          nonErrored: number;
-          otlpRealExps: number;
-          usageRealExps: number;
-          toolAttempts: number;
-        };
-        for (const e of parsed.terminalExps) terminalExps.add(e);
-        for (const ev of parsed.terminalEvals) terminalEvals.add(ev);
-        nonErroredCount = parsed.nonErrored;
-        otlpRealExps = parsed.otlpRealExps;
-        usageRealExps = parsed.usageRealExps;
-        toolEvidenceCount = parsed.toolAttempts;
-        t.note("公开 execution/OTLP/usage 实证", parsed);
-      }
+      const parsed = JSON.parse(audit.stdout) as {
+        terminalExps: string[];
+        terminalEvals: string[];
+        nonErrored: number;
+        otlpRealExps: number;
+        usageRealExps: number;
+        toolAttempts: number;
+      };
+      for (const e of parsed.terminalExps) terminalExps.add(e);
+      for (const ev of parsed.terminalEvals) terminalEvals.add(ev);
+      nonErroredCount = parsed.nonErrored;
+      otlpRealExps = parsed.otlpRealExps;
+      usageRealExps = parsed.usageRealExps;
+      toolEvidenceCount = parsed.toolAttempts;
+      t.note("公开 execution/OTLP/usage 实证", parsed);
     }
 
     t.check(
