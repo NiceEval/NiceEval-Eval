@@ -97,7 +97,7 @@ export default defineScoreEval({
     );
 
     const reviewSandbox = sandboxAndLifecycleReviewer(t, {
-      instructions: `审阅 ${TARGET_EVAL}：检查是否使用 sandboxLayer 声明式准备（例如 Dockerfile 源 + 声明式步骤），测试是否在交互后才写入，且事实用确定性断言而非 Judge。`,
+      context: { targetEval: TARGET_EVAL },
     });
     reviewSandbox.judge(
       "使用 sandboxLayer（或 dockerSandbox + 声明式 before 步骤）将工作区/测试运行时准备与业务测试解耦，隐藏测试在模块顶层用 loadText 读取并在 t.send() 后写入，用确定性 commandSucceeded() 检查测试退出码。",
@@ -107,8 +107,11 @@ export default defineScoreEval({
     t.note("NiceEval Lint 审计", lintReport);
 
     const reviewTaste = niceevalTasteReviewer(t, {
-      instructions: `审阅 ${TARGET_EVAL} 并结合 context.lintReport 核验：本题从 task/ 读取既有任务指令（允许读取 task/task.yaml 原文，不要求手写硬内联）。请分别核对定义展开与原生 Match 品味、t.send() 是否未剧透隐藏测试或参考实现细节，以及 niceeval lint 是否零未解释告警。`,
-      context: { lintReport },
+      context: {
+        targetEval: TARGET_EVAL,
+        note: "本题从 task/ 读取既有任务指令（允许读取 task/task.yaml 原文，不要求手写硬内联）。",
+        lintReport,
+      },
     });
     reviewTaste.judge(
       "定义直接展开易读，原生 Match（如 commandSucceeded()、equals() 等）用法地道，无 equals(true) 布尔折叠、无手算 .filter().length、无多余工厂包装或吞错兜底。",

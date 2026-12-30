@@ -117,8 +117,10 @@ export default defineScoreEval({
       .score(3).label("插件 experiment before/after 恰好启停策略服务 1 次且无泄漏");
 
     const review = sandboxAndLifecycleReviewer(t, {
-      instructions:
-        "审阅 plugins/guardrail.ts 与 experiments/enhanced.ts：核对是否使用 definePlugin（来自 niceeval/plugin）声明 name、identity、sandbox.before 与 experiment.before/after，并通过 plugins 数组挂载到 enhanced。",
+      context: {
+        targetFiles: ["plugins/guardrail.ts", "experiments/enhanced.ts"],
+        note: "definePlugin 应来自 niceeval/plugin。",
+      },
     });
     review.judge(
       "plugins/guardrail.ts 使用 definePlugin 工厂声明 name 与 identity（含 version），在 sandbox.before 声明式写入 /opt/guardrail/rules.json、在 experiment.before/after 启停 policy-hook 并防御式释放，experiments/enhanced.ts 通过 plugins 数组挂载该插件。",

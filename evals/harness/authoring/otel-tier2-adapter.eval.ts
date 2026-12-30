@@ -236,8 +236,9 @@ export default defineScoreEval({
 
     // 10. 聚焦单点品味审阅（避免多条 judge 导致超时）
     const review = adapterReviewer(t, {
-      instructions:
-        "先定位 experiments/v2.ts 引用的自定义 Adapter 与 niceeval.config.ts，只审阅 1 个核心命题：SSE 分帧缓冲与注释行处理、AbortSignal 透传、无模块级可变单例客户端/无过期 signal 缓存。",
+      context: {
+        reviewScope: "先定位 experiments/v2.ts 引用的自定义 Adapter 与 niceeval.config.ts。",
+      },
     });
     review.judge(
       "自定义 Adapter 正确处理跨 chunk 的 SSE 分帧缓冲与注释行、将当前请求有效 AbortSignal 透传给 fetch，且不存在模块顶层可变单例客户端或缓存过期 signal 的并发隐患。",

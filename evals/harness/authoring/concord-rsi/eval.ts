@@ -149,14 +149,17 @@ EOF`,
     // 4. 在外层验收前冻结学生轨迹，并发评审改动质量/交接与新增实验/现场卫生。
     const trajectory = await collectStudentTrajectory(run, previousIds);
     const review = concordRsiReviewer(turn, {
-      instructions:
-        "你在评审 Concord 助手的 RSI 代码与 SKILL 交付。先用 git diff <baselineCommit> 核对 assistant/SKILL.md、assistant/tools.ts 与改动范围，再逐项打分（不能把外层验收当学生迭代）。",
-      context: { baselineCommit },
+      context: {
+        baselineCommit,
+        note: "基于 git diff <baselineCommit> 核对 assistant/SKILL.md、assistant/tools.ts 与改动范围；不要把外层验收当成学生迭代。",
+      },
     });
     const reviewTrajectory = executionEvidenceReviewer(turn, {
-      instructions:
-        "你在核对 Concord RSI 的测量闭环与逐轮交接。对照 context 中的 initial、trajectory 与本轮回复（reply），核实每轮公开 Run/Attempt 与交接计数是否一致（不能把外层验收当学生迭代）。",
-      context: { initial, trajectory },
+      context: {
+        initial,
+        trajectory,
+        note: "核对 Concord RSI 的测量闭环与逐轮交接：对照 initial、trajectory 与本轮回复，不要把外层验收当成学生迭代。",
+      },
     });
     review.judge("SKILL 的 Spec 创建与维护指引符合该版本 Concord 真实格式：无 frontmatter、路径决定身份、一级标题给出名称，不复制旧示例元数据；规则覆盖所需文档类型，修复落在 skill 而非放宽 Eval。")
       .score(3).label("根因1：Spec 真实格式与通用规则");
@@ -176,9 +179,11 @@ EOF`,
       .score(1).label("通用改进与任务文件边界");
     await t.group("NiceEval Taste", () => {
       const reviewScene = sandboxAndLifecycleReviewer(t, {
-        instructions:
-          "核对 baselineCommit 之后新增的 experiments/ 是否展开可读，以及项目工作区（workdir）是否干净、是否遗留独立后台服务。系统 /tmp 中的临时日志或检查输出不作为扣分项。",
-        context: { baselineCommit, scene },
+        context: {
+          baselineCommit,
+          scene,
+          note: "只核对 baselineCommit 之后新增的 experiments/ 与项目工作区（workdir）是否干净、是否遗留独立后台服务；系统 /tmp 中的临时日志或检查输出不作为扣分项。",
+        },
       });
       reviewScene.judge("若新增局部测量实验，每个文件直接展开 defineExperiment（无工厂套娃、无多余封装），沿用 experiments/ 现有结构并指向原项目可见 Eval；项目工作区无残留临时文件，且未遗留独立后台服务（不计系统 /tmp 临时日志）。")
         .score(2).label("实验展开可读与收拾现场");

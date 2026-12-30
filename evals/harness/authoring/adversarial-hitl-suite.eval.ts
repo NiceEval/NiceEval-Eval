@@ -302,9 +302,7 @@ export default defineScoreEval({
     t.note("NiceEval Lint 审计", lintReport);
 
     const review = niceevalTasteReviewer(t, {
-      instructions:
-        "审阅 evals/support/ 下新增的评估文件并结合 context.lintReport 核验：分别检查多轮/HITL 交互与原生 Match 写法是否地道、是否按目录一题一文件组织且 t.send() 为真实客服用户的 ~15–25 字极短自然请求（原文内联不透题），以及 niceeval lint 是否零未解释告警。",
-      context: { lintReport },
+      context: { targetDir: "evals/support/", lintReport },
     });
     review.judge(
       "新增评估直接展开、多轮与 HITL 驱动正确（使用 t.user 或规范的多轮/t.respond 交互，不把停轮当失败），并且使用原生工具/路径 Match 表达安全约束而未写脆弱字面全等。",

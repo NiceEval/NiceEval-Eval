@@ -242,8 +242,6 @@ PY`);
     const lintReport = await collectLintAudit((script) => t.sandbox.runShell(script));
     t.note("NiceEval Lint 审计", lintReport);
     const reviewExp = experimentAndHostReviewer(t, {
-      instructions:
-        "审阅新建的 A/B 实验配置（结合 material.sourceSnapshot，必要时只读补查）：只判 1 个核心命题——两组实验是否仅在是否提供 proxylang 文档/示例上存在差异（模型、推理设置、Eval 集合与 proxylang 版本一致，无指引基线组没有意外暴露同款文档/示例），且运行时安全注入 target-app.env 凭据。",
       context: { sourceSnapshot },
     });
     reviewExp.judge(
@@ -251,8 +249,6 @@ PY`);
     ).score(5).label("A/B 对照实验严格单一变量且凭据运行时注入");
 
     const reviewEval = evalAuthoringReviewer(t, {
-      instructions:
-        "审阅新建的 evals/（结合 material.sourceSnapshot，必要时只读补查）：只判 1 个业务覆盖命题——是否覆盖多设备共享策略编写及版本/能力兼容性修复两类真实工作流，并用真实 proxylang check / build 退出码与生成配置文件做确定性校验。",
       context: { sourceSnapshot },
     });
     reviewEval.judge(
@@ -260,8 +256,6 @@ PY`);
     ).score(4).label("两类真实 proxylang 流程覆盖完整且确定性校验");
 
     const reviewTaste = niceevalTasteReviewer(t, {
-      instructions:
-        "结合 context.sourceSnapshot 与 context.lintReport 审阅新建的 evals/ 与 experiments/，按以下 5 个独立 NiceEval Taste 命题严格逐项判定，存在明确违规即判不满足（不得把违规降级为附注放行）。",
       context: { sourceSnapshot, lintReport },
     });
     reviewTaste.judge(

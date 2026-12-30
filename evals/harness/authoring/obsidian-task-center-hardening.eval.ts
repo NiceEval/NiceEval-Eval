@@ -370,17 +370,16 @@ PY`);
     const lintReport = await collectLintAudit((script) => t.sandbox.runShell(script));
     t.note("NiceEval Lint 审计", lintReport);
     const reviewSandbox = sandboxAndLifecycleReviewer(t, {
-      instructions:
-        `审阅重构后的沙箱与实验配置（结合 material.sourceSnapshot，必要时只读补查）：只判 1 个核心命题——是否真正使用 ${OBSIDIAN_IMAGE} 启动 Xvfb + 真实 Linux Obsidian + 当前构建的 main.js 并按运行期当天日期动态平移 vault，且运行时注入 ${TARGET_APP_ENV_PATH} 凭据。注意：允许以 2026-05-15 作为夹具基准锚点通过 shiftText/day() 动态平移到容器当天日期，但不得在未平移的提示词或断言中把今天写死为 2026-05-15。`,
-      context: { sourceSnapshot },
+      context: {
+        sourceSnapshot,
+        note: "允许以 2026-05-15 作为夹具基准锚点通过 shiftText/day() 动态平移到容器当天日期，但不得在未平移的提示词或断言中把今天写死为 2026-05-15。",
+      },
     });
     reviewSandbox.judge(
       `实验沙箱使用 ${OBSIDIAN_IMAGE} 启动真实 Xvfb 与 Linux Obsidian ${OBSIDIAN_VERSION}（加载当前仓库构建的 main.js），在运行期按当天真实日期动态平移 vault 而非硬编码日期，并通过运行时注入（非硬编码）使用 ${TARGET_APP_ENV_PATH} 凭据。`,
     ).score(4).label("真实 Obsidian 沙箱、动态相对日期平移与凭据隔离实现地道");
 
     const reviewEval = evalAuthoringReviewer(t, {
-      instructions:
-        "审阅新增的块引用回归评估（结合 material.sourceSnapshot，必要时只读补查）：只判 1 个业务覆盖命题——是否针对真实 vault 文件或 obsidian CLI 确定性校验修改任务后 ^id 仍保留在行尾。",
       context: { sourceSnapshot },
     });
     reviewEval.judge(
@@ -388,8 +387,6 @@ PY`);
     ).score(4).label("真实覆盖 ^id 块引用行尾回归的确定性校验");
 
     const reviewTaste = niceevalTasteReviewer(t, {
-      instructions:
-        "结合 context.sourceSnapshot 与 context.lintReport 审阅重构后的 evals/ 与 experiments/，按以下 4 个独立 NiceEval Taste 命题严格逐项判定，存在明确违规即判不满足（不得把违规降级为附注放行）。",
       context: { sourceSnapshot, lintReport },
     });
     reviewTaste.judge(

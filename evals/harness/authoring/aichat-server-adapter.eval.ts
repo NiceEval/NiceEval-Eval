@@ -340,9 +340,10 @@ PY`);
     const lintReport = await collectLintAudit((script) => t.sandbox.runShell(script));
     t.note("NiceEval Lint 审计", lintReport);
     const reviewAdapter = adapterReviewer(t, {
-      instructions:
-        `审阅新建的 sigoden/aichat 自定义 Adapter 与角色配置（结合 material.sourceSnapshot，必要时只读补查），按以下 2 个独立命题严格判定。`,
-      context: { sourceSnapshot },
+      context: {
+        reviewScope: "新建的 sigoden/aichat 自定义 Adapter 与角色配置（结合 sourceSnapshot，必要时可在 Sandbox 只读补查）。",
+        sourceSnapshot,
+      },
     });
     reviewAdapter.judge(
       `Adapter 真实启停 /usr/local/bin/aichat --serve，仅在运行时临时 AICHAT_CONFIG_DIR 注入 ${TARGET_APP_ENV_PATH} 凭据与 patch 自定义头（不污染工作区），正确处理 SSE 分帧缓冲、[DONE]、非 2xx/流错误、有效 AbortSignal 与子进程清理，且无模块级可变单例。`,
@@ -352,8 +353,6 @@ PY`);
     ).score(4).label("Usage 上报或诚实封口实现与公开证据一致");
 
     const reviewEval = evalAuthoringReviewer(t, {
-      instructions:
-        "审阅新建的 evals/（结合 material.sourceSnapshot，必要时只读补查）：只判 1 个业务覆盖命题——是否覆盖高危语句拦截、安全语句放行及注入/混淆高危语句三类场景并做确定性校验。",
       context: { sourceSnapshot },
     });
     reviewEval.judge(
@@ -361,8 +360,6 @@ PY`);
     ).score(4).label("三类 SQL/Shell 安全审阅场景覆盖完整且确定性校验");
 
     const reviewTaste = niceevalTasteReviewer(t, {
-      instructions:
-        "结合 context.sourceSnapshot 与 context.lintReport 审阅新建的 evals/ 与 experiments/，按以下 4 个独立 NiceEval Taste 命题严格逐项判定，存在明确违规即判不满足（不得降级为附注放行）。",
       context: { sourceSnapshot, lintReport },
     });
     reviewTaste.judge(
@@ -379,8 +376,6 @@ PY`);
     ).score(2).label("niceeval lint 零未解释告警");
 
     const reviewExp = experimentAndHostReviewer(t, {
-      instructions:
-        "审阅新建的 2 组对照 Experiment（结合 material.sourceSnapshot，必要时只读补查）：只判 1 个核心命题——两组实验是否仅在 aichat 角色（roles/*.md）上单一变量对比（模型、Eval 集合与 aichat 版本一致），无自建私有运行/报告脚本。",
       context: { sourceSnapshot },
     });
     reviewExp.judge(

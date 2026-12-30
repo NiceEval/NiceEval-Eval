@@ -84,8 +84,9 @@ export default defineScoreEval({
       .score(4).label("整批实验共享服务恰好启动 1 次并干净停止 1 次（无泄漏）");
 
     const review = sandboxAndLifecycleReviewer(t, {
-      instructions:
-        "审阅 evals/ledger/eval-group.ts、evals/ledger/*/eval.ts 与 experiments/local.ts：检查评估组定义、公共沙箱准备是否上移到组级、是否删除了冲突的 sandboxReuse，以及 before/after 是否把临时地址留在模块变量（未写进 flags）并防御式释放资源。",
+      context: {
+        targetFiles: ["evals/ledger/eval-group.ts", "evals/ledger/*/eval.ts", "experiments/local.ts"],
+      },
     });
     review.judge(
       "evals/ledger/eval-group.ts 使用 defineEvalGroup 导入两个成员对象，配置了 onUnavailable: 'stop-group'，并把 /opt/ledger-tools 公共准备上移到组级 sandboxLayer（成员不再各自重复准备）。",

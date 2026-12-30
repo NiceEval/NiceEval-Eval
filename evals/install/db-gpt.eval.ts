@@ -100,26 +100,21 @@ export default defineScoreEval({
     );
     const lintReport = await collectLintAudit((script) => t.sandbox.runShell(script), root);
     t.note("NiceEval Lint 审计", lintReport);
-    const sourceReviewIntro = "正在评审 DB-GPT 的 NiceEval 接入。material.sourceSnapshot 已包含 baseline 后的 git status、diff --stat 与主要改动源码；若需核对截断文件或运行 dry 命令，可在 Sandbox 中只读补查。";
+    const sourceReviewScope = "正在评审 DB-GPT 的 NiceEval 接入。context.sourceSnapshot 包含 baseline 后的 git status、diff --stat 与主要改动源码；若需核对截断文件或运行 dry 命令，可在 Sandbox 中只读补查。";
     const reviewAdapter = adapterReviewer(t, {
-      instructions: sourceReviewIntro,
-      context: { installRoot: root, handoff: session.handoffText(redactTargetAppSecrets), sourceSnapshot },
+      context: { installRoot: root, reviewScope: sourceReviewScope, handoff: session.handoffText(redactTargetAppSecrets), sourceSnapshot },
     });
     const reviewExperimentHost = experimentAndHostReviewer(t, {
-      instructions: sourceReviewIntro,
-      context: { installRoot: root, handoff: session.handoffText(redactTargetAppSecrets), sourceSnapshot },
+      context: { installRoot: root, reviewScope: sourceReviewScope, handoff: session.handoffText(redactTargetAppSecrets), sourceSnapshot },
     });
     const reviewLifecycle = sandboxAndLifecycleReviewer(t, {
-      instructions: sourceReviewIntro,
-      context: { installRoot: root, handoff: session.handoffText(redactTargetAppSecrets), sourceSnapshot },
+      context: { installRoot: root, reviewScope: sourceReviewScope, handoff: session.handoffText(redactTargetAppSecrets), sourceSnapshot },
     });
     const reviewEval = evalAuthoringReviewer(t, {
-      instructions: sourceReviewIntro,
-      context: { installRoot: root, handoff: session.handoffText(redactTargetAppSecrets), sourceSnapshot },
+      context: { installRoot: root, reviewScope: sourceReviewScope, handoff: session.handoffText(redactTargetAppSecrets), sourceSnapshot },
     });
     const reviewTaste = niceevalTasteReviewer(t, {
-      instructions: `${sourceReviewIntro} 请结合 context.sourceSnapshot 与 context.lintReport 严格评审跨文件 NiceEval Taste 与 niceeval lint 质量。`,
-      context: { installRoot: root, handoff: session.handoffText(redactTargetAppSecrets), sourceSnapshot, lintReport },
+      context: { installRoot: root, reviewScope: sourceReviewScope, handoff: session.handoffText(redactTargetAppSecrets), sourceSnapshot, lintReport },
     });
     reviewExperimentHost.judge(
       "安装优先复用适用的现有根工具项目或 workspace，保留原有包管理器与锁文件归属；" +
@@ -269,10 +264,13 @@ export default defineScoreEval({
       await t.require(attempts.map((attempt) => attempt.locator), every(isDefined())).label("当前格的所有 Attempt 均已发布");
 
       // 源码判据之外，单次执行评审会话统一取证各 Attempt 的 execution/source/usage，避免重复调用 CLI。
-      const executionReviewIntro = "agent 在 installRoot 下运行过自己的 Experiment，attempts 是当前各格的 locator 与 verdict，sourceSnapshot 是已采集的源码快照。在 installRoot 下按该版本公开 CLI 定位各 Attempt 的 execution、source 和 usage（`show <locator> execution/source/usage`），一次读齐后依次评审以下命题。";
       const reviewExecution = executionEvidenceReviewer(t, {
-        instructions: executionReviewIntro,
-        context: { installRoot: at, attempts, sourceSnapshot },
+        context: {
+          installRoot: at,
+          attempts,
+          sourceSnapshot,
+          note: "在 installRoot 下按该版本公开 CLI 定位各 Attempt 的 execution、source 和 usage（show <locator> execution/source/usage），一次读齐后依次评审各命题。",
+        },
       });
       reviewExecution.judge(
         "检查正向用例的公开 usage（niceeval show @<locator> usage --json）：当所选 DB-GPT 接口返回 token 用量时，公开 usage.totals 记录了真实的非零 token 数；当所选接口确实不返回用量时，未编造 0 且公开 limitations / coverage 原因与 Adapter 的 evidenceCoverage.usage 声明一致。")

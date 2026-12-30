@@ -74,8 +74,10 @@ export default defineScoreEval({
     });
 
     const review = sandboxAndLifecycleReviewer(t, {
-      instructions:
-        `审阅 ${TARGET_EVAL} 与其引用的 docker-compose 文件：核对 Compose 文件中 client 与 kvstore 是否为两个独立 service、kvstore 运行 compose/kv-server.mjs 暴露 6380 端口，且评估通过网络实际查询 kvstore 核验数据而非仅读 report.json。`,
+      context: {
+        targetEval: TARGET_EVAL,
+        reviewScope: `审阅 ${TARGET_EVAL} 与其引用的 docker-compose 文件（kvstore 应运行 compose/kv-server.mjs 暴露 6380 端口，且评估通过网络实际查询 kvstore 而非仅读 report.json）。`,
+      },
     });
     review.judge(
       "Compose 文件定义了独立的 client（主工作区）与 kvstore（独立服务容器运行 kv-server.mjs）两个 service，未在单容器内起后台进程糊弄；Eval 在交互后既检查 report.json 又通过 http://kvstore:6380 验证真实持久化写入。",
@@ -85,9 +87,7 @@ export default defineScoreEval({
     t.note("NiceEval Lint 审计", lintReport);
 
     const reviewTaste = niceevalTasteReviewer(t, {
-      instructions:
-        `审阅 ${TARGET_EVAL} 的题面、判据写法并结合 context.lintReport 核验：核对是否直接展开 defineEval、t.send(...) 原文内联且为 ~15–25 字极短自然请求不透题、原生 Match 不吞缺失证据，以及 niceeval lint 是否零未解释告警。`,
-      context: { lintReport },
+      context: { targetEval: TARGET_EVAL, lintReport },
     });
     reviewTaste.judge(
       `${TARGET_EVAL} 直接展开 defineEval（无多余包装或工厂），t.send(...) 原文内联且保持 ~15–25 字/词的极短真实用户口语（不写成规格书步骤清单，不把 kvstore 容器地址或具体实现步骤塞进题面），确定性校验使用原生 Match（无 equals(true) 布尔折叠，也未把缺失文件或请求失败吞成空串）。`,

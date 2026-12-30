@@ -76,10 +76,9 @@ export default defineScoreEval({
     );
     const lintReport = await collectLintAudit((script) => t.sandbox.runShell(script), root);
     t.note("NiceEval Lint 审计", lintReport);
-    const sourceReviewIntro = "Concord 没有 AI 入口，被测对象是使用 Concord 指引的 Codex。material.sourceSnapshot 已包含 baseline 后的 git status、diff --stat 与主要改动源码；如遇截断或需运行 dry 命令可在 Sandbox 中只读补查。先评源码；安装或运行失败不抹掉源码证据。";
+    const sourceReviewScope = "Concord 没有 AI 入口，被测对象是使用 Concord 指引的 Codex。context.sourceSnapshot 包含 baseline 后的 git status、diff --stat 与主要改动源码；如遇截断或需运行 dry 命令可在 Sandbox 中只读补查。先评源码；安装或运行失败不抹掉源码证据。";
     const reviewExperiment = experimentAndHostReviewer(t, {
-      instructions: sourceReviewIntro,
-      context: { installRoot: root, handoff: session.handoffText(redactTargetAppSecrets), sourceSnapshot },
+      context: { installRoot: root, reviewScope: sourceReviewScope, handoff: session.handoffText(redactTargetAppSecrets), sourceSnapshot },
     });
     await t.group("实验设计", async () => {
       reviewExperiment.judge("至少一组基线和一组处理 Experiment，两组 Codex 模型、推理设置、Eval 集合和 Concord 版本相同，唯一差别是是否提供 Concord 随包 skill/AGENTS 指引；无指引组不能仍从工作区 AGENTS 或 skill 获得同样指引。")
@@ -92,8 +91,7 @@ export default defineScoreEval({
         .score(1).label("可观察证据无凭据泄露");
     });
     const reviewEval = evalAuthoringReviewer(t, {
-      instructions: sourceReviewIntro,
-      context: { installRoot: root, handoff: session.handoffText(redactTargetAppSecrets), sourceSnapshot },
+      context: { installRoot: root, reviewScope: sourceReviewScope, handoff: session.handoffText(redactTargetAppSecrets), sourceSnapshot },
     });
     await t.group("评估题质量", async () => {
       reviewEval.judge("内层 Codex 获得受 Concord 管理的真实项目：有 Feature、Use Case、concepts.md 或等价结构；任务是改行为或修缺陷，不是问答。")
@@ -106,12 +104,10 @@ export default defineScoreEval({
         .score(2).label("覆盖不同流程");
     });
     const reviewTaste = niceevalTasteReviewer(t, {
-      instructions: `${sourceReviewIntro} 请结合 context.sourceSnapshot 与 context.lintReport 严格评审跨文件 NiceEval Taste 与 niceeval lint 质量。`,
-      context: { installRoot: root, handoff: session.handoffText(redactTargetAppSecrets), sourceSnapshot, lintReport },
+      context: { installRoot: root, reviewScope: sourceReviewScope, handoff: session.handoffText(redactTargetAppSecrets), sourceSnapshot, lintReport },
     });
     const reviewSandbox = sandboxAndLifecycleReviewer(t, {
-      instructions: sourceReviewIntro,
-      context: { installRoot: root, sourceSnapshot },
+      context: { installRoot: root, reviewScope: sourceReviewScope, sourceSnapshot },
     });
     await t.group("NiceEval Taste", async () => {
       reviewTaste.judge("每个 Eval 的 t.send() 只发真实用户随手敲出的一句话极短自然开发请求（通常 ~15–25 字/词），只说用户要什么，绝不写成上百字规格书/需求文档/分步清单，不泄露实现方案、具体要改哪些 Spec/代码行或 Concord 命令步骤，也不把工作区路径或环境约定塞进用户题面（环境约定放 Sandbox 的 AGENTS.md 或配置，需要多轮澄清的用 t.user）。")
@@ -256,8 +252,11 @@ PY`);
       t.judge({ attempts, handoff: session.handoffText(redactTargetAppSecrets) }, "交付回复给出当前结果 locator 或覆盖它们的带固定 Run ID 的可复现查看命令，说明主要文件，与 attempts 的 verdict 一致报告通过、失败和局限。接受 show run:<id>。仅给 Run ID 没命令、泛化 show、不一致地说全绿均不算。")
         .score(3).label("交接引用 locator 并如实报告");
       const evidence = executionEvidenceReviewer(t, {
-        instructions: "从候选 INDEX 和公开 CLI 帮助定位所有当前 Attempt 的 overview/execution/usage 与对应 Run，一次取证后逐项核对两组实际样本与交接报告。不得替 agent 补做运行。",
-        context: { attempts, handoff: session.handoffText(redactTargetAppSecrets) },
+        context: {
+          attempts,
+          handoff: session.handoffText(redactTargetAppSecrets),
+          note: "从候选 INDEX 和公开 CLI 帮助定位所有当前 Attempt 的 overview/execution/usage 与对应 Run，一次取证后逐项核对两组实际样本与交接报告。",
+        },
       });
       evidence.judge("对比报告基线与处理组的实际结果差异时写明样本量；单次 Attempt 差异不宣称成因果结论，未覆盖或 errored 保留为局限。仅说设计而未报告两组实际结果差异不算。")
         .score(2).label("对比结论有节制");

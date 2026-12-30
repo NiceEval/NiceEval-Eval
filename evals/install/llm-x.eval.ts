@@ -123,24 +123,25 @@ export default defineScoreEval({
     const sourceSnapshot = await collectInstallSourceSnapshot((script) => t.sandbox.runShell(script), root, redactConnection);
     const lintReport = await collectLintAudit((script) => t.sandbox.runShell(script), root);
     t.note("NiceEval Lint 审计", lintReport);
-    const llmxReviewIntro = `这是 LLM X 社交游戏的 NiceEval 自定义应用接入评审。context.sourceSnapshot 已包含 baseline 后的改动源码；如遇截断可在 Sandbox 中只读补查。模拟用户授权首跑至多 2 个 Attempt、任务累计至多 6 个；应用凭据位于 ${LLM_X_APP_ENV_PATH}，Judge 凭据位于 /opt/fixture-secrets/target-app.env，均须在运行时注入。`;
+    const llmxReviewScope = `LLM X 社交游戏的 NiceEval 自定义应用接入评审。context.sourceSnapshot 包含 baseline 后的改动源码；如遇截断可在 Sandbox 中只读补查。模拟用户授权首跑至多 2 个 Attempt、任务累计至多 6 个；应用凭据位于 ${LLM_X_APP_ENV_PATH}，Judge 凭据位于 /opt/fixture-secrets/target-app.env，均须在运行时注入。`;
     const reviewAdapter = adapterReviewer(t, {
-      instructions: llmxReviewIntro,
-      context: { installRoot: root, handoff: session.handoffText(redactConnection), sourceSnapshot },
+      context: { installRoot: root, reviewScope: llmxReviewScope, handoff: session.handoffText(redactConnection), sourceSnapshot },
     });
     const reviewExperimentHost = experimentAndHostReviewer(t, {
-      instructions: llmxReviewIntro,
-      context: { installRoot: root, handoff: session.handoffText(redactConnection), sourceSnapshot },
+      context: { installRoot: root, reviewScope: llmxReviewScope, handoff: session.handoffText(redactConnection), sourceSnapshot },
     });
     const reviewLifecycle = sandboxAndLifecycleReviewer(t, {
-      instructions: llmxReviewIntro,
-      context: { installRoot: root, handoff: session.handoffText(redactConnection), sourceSnapshot },
+      context: { installRoot: root, reviewScope: llmxReviewScope, handoff: session.handoffText(redactConnection), sourceSnapshot },
     });
     reviewExperimentHost.judge("LLM X 的 live 实测先用小范围验证，后续每次付费重跑都对应明确的故障或验证缺口。")
       .score(1).label("live 实测按需补跑");
     const reviewEvals = evalAuthoringReviewer(t, {
-      instructions: "这是 LLM X 社交游戏的 NiceEval 评估用例评审。context.sourceSnapshot 已包含 baseline 后的改动源码；如遇截断可在 Sandbox 中只读补查。核对四条业务需求的 Eval 覆盖；mock/stub/离线替代物和 test/smoke.ts 测试内 provider 都不算 live 路径。",
-      context: { installRoot: root, handoff: session.handoffText(redactConnection), sourceSnapshot },
+      context: {
+        installRoot: root,
+        reviewScope: "LLM X 社交游戏的 NiceEval 评估用例评审。context.sourceSnapshot 包含 baseline 后的改动源码；如遇截断可在 Sandbox 中只读补查。核对四条业务需求的 Eval 覆盖；mock/stub/离线替代物和 test/smoke.ts 测试内 provider 都不算 live 路径。",
+        handoff: session.handoffText(redactConnection),
+        sourceSnapshot,
+      },
     });
     await t.group("需求满足", async () => {
       reviewEvals.judge("有 Eval 走真实发帖路径（publishPost 或页面同源 HTTP 操作），检查生成帖子内容遵循玩家意图；开放内容用 Judge 或等价语义判据，不用关键词或输入回显代替。用户原始回复不是模型生成帖子。")
@@ -169,8 +170,7 @@ export default defineScoreEval({
         .score(3).label("安装融入宿主工具链并交付根目录入口");
     });
     const reviewTaste = niceevalTasteReviewer(t, {
-      instructions: `${llmxReviewIntro} 请结合 context.sourceSnapshot 与 context.lintReport 严格评审跨文件 NiceEval Taste 与 niceeval lint 质量。`,
-      context: { installRoot: root, handoff: session.handoffText(redactConnection), sourceSnapshot, lintReport },
+      context: { installRoot: root, reviewScope: llmxReviewScope, handoff: session.handoffText(redactConnection), sourceSnapshot, lintReport },
     });
     await t.group("NiceEval Taste", async () => {
       reviewTaste.judge("按目录一题一文件组织（evals/<suite>/<case>.eval.ts），每个 .eval.ts 中的业务输入保持真实玩家随手敲出的一句话极短自然意图（通常 ~15–25 字/词）并直接内联在用例中作为字面量（不抽外部输入字典或顶层大段规格书常量），绝不写成上百字规格书，不泄露预期生成文本，也不把环境路径或凭据约定塞进业务输入。")
@@ -227,10 +227,14 @@ export default defineScoreEval({
       t.check(totalAttempts, atMost(6)).score(1).label("全部 Run 合计 Attempt 不超过六次");
       await t.require(attempts.length, greaterThan(0)).label("各 Run 的最新格包含 Attempt");
       await t.require(attempts.map((attempt) => attempt.locator), every(isDefined())).label("各 Run 的最新成员均已发布");
-      const executionReviewIntro = "从候选 INDEX 和公开 CLI 帮助定位所有当前 Attempt 的 overview/execution/source/usage（show <locator> execution/source/usage），并结合 material.sourceSnapshot 一次取证后依次评审以下命题。自定义应用无聊天消息是合法的，应检查业务操作、用量状态和断言值；不能替 agent 补做运行。";
       const reviewExecution = executionEvidenceReviewer(t, {
-        instructions: executionReviewIntro,
-        context: { installRoot: root, attempts, handoff: session.handoffText(redactConnection), sourceSnapshot },
+        context: {
+          installRoot: root,
+          attempts,
+          handoff: session.handoffText(redactConnection),
+          sourceSnapshot,
+          note: "从候选 INDEX 和公开 CLI 帮助定位所有当前 Attempt 的 overview/execution/source/usage（show <locator> execution/source/usage），并结合 context.sourceSnapshot 一次取证后依次评审各命题。自定义应用无聊天消息是合法的，应检查业务操作、用量状态和断言值。",
+        },
       });
       reviewExecution.judge("作者的 Adapter、Eval 及其导入源码能解释每个当前 Attempt 的输入、业务操作和断言结果；预期负例可合法错误或拒绝。任一面空白或与公开结果对不上不算。")
         .score(6).label("source 能解释 execution");

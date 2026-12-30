@@ -225,9 +225,11 @@ export default defineScoreEval({
     t.note("NiceEval Lint 审计", lintReport);
 
     const review = niceevalTasteReviewer(t, {
-      instructions:
-        "审阅 evals/regressions/ 下新增的回归评估、src/pipeline.ts、src/formatter.ts 的改动并结合 context.lintReport 核验，按以下 3 个独立命题分别判定。注意：仅把 NDJSON 输入拼接或公共数据构造抽成轻量 helper，而各条评估仍显式展开 defineEval 与原生断言（或使用规范数据集导出）属于合理写法，不要因此误杀。",
-      context: { lintReport },
+      context: {
+        targetPaths: ["evals/regressions/", "src/pipeline.ts", "src/formatter.ts"],
+        note: "仅把 NDJSON 输入拼接或公共数据构造抽成轻量 helper，而各条评估仍显式展开 defineEval 与原生断言（或使用规范数据集导出）属于合理写法，不要因此误杀。",
+        lintReport,
+      },
     });
     review.judge(
       "evals/regressions/ 按目录一题一文件直接展开 defineEval（或使用规范数据集导出，未把断言藏进黑盒循环），确定性校验使用原生 Match 且无 equals(true) 布尔折叠或手算 .filter().length；t.send(...) 原文内联、简短自然（~15–25 字/词自然请求配 NDJSON 业务数据），不向被测助手泄露期望日期/金额/报错文案或业务规则。",

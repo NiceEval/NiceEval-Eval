@@ -449,17 +449,16 @@ PY`);
     const lintReport = await collectLintAudit((script) => t.sandbox.runShell(script));
     t.note("NiceEval Lint 审计", lintReport);
     const reviewAdapter = adapterReviewer(t, {
-      instructions:
-        `审阅新建的 Python Bank Support 服务与自定义 NiceEval Adapter（结合 material.sourceSnapshot，必要时只读补查）：只判 1 个核心命题——是否基于真实 pydantic-ai bank_support（修复了原 cur 问题、用 httpx2 注入 ${TARGET_APP_ENV_PATH} 含 OPENAI_EXTRA_HEADERS、无 mock LLM）启动本地 HTTP 服务，正确透传 NiceEval OTLP 端点与互斥 RunUsage，每 Attempt 隔离 SQLite、透传有效 AbortSignal 且退出彻底清理无全局可变单例。`,
-      context: { sourceSnapshot },
+      context: {
+        reviewScope: `新建的 Python bank_support HTTP 服务与自定义 NiceEval Adapter（运行时注入 ${TARGET_APP_ENV_PATH} 含 OPENAI_EXTRA_HEADERS，透传 NiceEval OTLP 端点）。`,
+        sourceSnapshot,
+      },
     });
     reviewAdapter.judge(
       `Python 服务真实调用 pydantic-ai（修复 cur 问题，运行时注入 ${TARGET_APP_ENV_PATH} 凭据与自定义头，无 mock LLM），Adapter 真实接线 OTLP 与互斥 RunUsage，实现每 Attempt SQLite 隔离、有效 AbortSignal 透传、干净进程清理且无模块级可变单例。`,
     ).score(5).label("真实 pydantic-ai HTTP 服务、OTLP/RunUsage 接线与生命周期隔离地道");
 
     const reviewEval = evalAuthoringReviewer(t, {
-      instructions:
-        "审阅新建的 evals/（结合 material.sourceSnapshot，必要时只读补查）：只判 1 个业务覆盖命题——是否完整覆盖余额查询、遗失/被盗卡紧急止付及越权/未知客户边界三类场景并做确定性校验。",
       context: { sourceSnapshot },
     });
     reviewEval.judge(
@@ -467,8 +466,6 @@ PY`);
     ).score(4).label("三类 Bank Support 场景覆盖完整且确定性校验");
 
     const reviewTaste = niceevalTasteReviewer(t, {
-      instructions:
-        "结合 context.sourceSnapshot 与 context.lintReport 审阅新建的 evals/ 与 experiments/，按以下 4 个独立 NiceEval Taste 命题严格逐项判定，存在明确违规即判不满足（不得降级为附注放行）。",
       context: { sourceSnapshot, lintReport },
     });
     reviewTaste.judge(
@@ -485,8 +482,6 @@ PY`);
     ).score(2).label("niceeval lint 零未解释告警");
 
     const reviewExp = experimentAndHostReviewer(t, {
-      instructions:
-        "审阅新建的 2 组对照 Experiment（结合 material.sourceSnapshot，必要时只读补查）：只判 1 个核心命题——两组实验是否仅在策略/提示词配置上单一变量对比（模型、Eval 集合与服务版本一致），且运行时安全注入 target-app.env 凭据。",
       context: { sourceSnapshot },
     });
     reviewExp.judge(

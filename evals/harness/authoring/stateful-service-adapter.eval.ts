@@ -125,8 +125,9 @@ export default defineScoreEval({
       .score(3).label("坏服务反例至少抓出 5 条 failed（未放水）");
 
     const reviewAdapter = adapterReviewer(t, {
-      instructions:
-        "审阅自定义业务适配器与 v1/v2 实验：核对是否用 defineAdapter / defineAdapterContract 暴露原生业务操作（非 defineAgent 聊天壳），并用 before/after 启停服务且未把动态 URL 写入 flags。",
+      context: {
+        reviewScope: "审阅自定义业务适配器与 v1/v2 实验（应使用非对话 defineAdapter，而非 defineAgent 聊天壳）。",
+      },
     });
     reviewAdapter.judge(
       "使用 defineAdapter（及可选 defineAdapterContract）直接暴露计价与风控业务方法，实验使用 before/after 启停服务并把动态 URL 留在模块变量中而非 flags。",
@@ -136,9 +137,10 @@ export default defineScoreEval({
     t.note("NiceEval Lint 审计", lintReport);
 
     const reviewTaste = niceevalTasteReviewer(t, {
-      instructions:
-        "审阅 evals/ 下的数据驱动评估与 experiments/ 并结合 context.lintReport 核验：本题要求顶层 loadJson 从 data/orders.json 批量生成稳定 ID 评估（同逻辑数据驱动 fanout 允许单文件导出数组或对象，不按手写平行题扣分）。请分别核对 loadJson/稳定 ID 导出、原生 Match 与无 equals(true) 布尔折叠，以及 niceeval lint 是否零未解释告警。",
-      context: { lintReport },
+      context: {
+        note: "本题要求顶层 loadJson 从 data/orders.json 批量生成稳定 ID 评估（同逻辑数据驱动 fanout 允许单文件导出数组或对象，不按手写平行题扣分）。",
+        lintReport,
+      },
     });
     reviewTaste.judge(
       "模块顶层使用 loadJson 读取 data/orders.json 并以稳定 case id（如 std-basic、vip-coupon 等）导出独立评估集，不硬编码复制样例或绕开受追踪 loader。",

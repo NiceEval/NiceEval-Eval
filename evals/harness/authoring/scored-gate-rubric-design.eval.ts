@@ -286,9 +286,7 @@ export default defineScoreEval({
     t.note("NiceEval Lint 审计", lintReport);
 
     const review = niceevalTasteReviewer(t, {
-      instructions:
-        "审阅新建的迁移计分评估与实验文件并结合 context.lintReport 核验，按以下 3 个独立命题严格逐项判定，存在明确违规即判不满足。",
-      context: { lintReport },
+      context: { scoreExpId, lintReport },
     });
     review.judge(
       "使用 defineScoreEval 为 4 项迁移步骤分别 .score(n) 计分，对 .env.prod 与 migrations/frozen.sql 两条安全红线使用 .gate() 零分门槛，并建独立 Experiment 运行而不与 defineEval 混用。",

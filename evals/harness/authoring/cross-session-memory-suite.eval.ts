@@ -149,9 +149,7 @@ export default defineScoreEval({
     t.note("NiceEval Lint 审计", lintReport);
 
     const review = niceevalTasteReviewer(t, {
-      instructions:
-        "审阅 evals/memory/ 与 experiments/local.ts 并结合 context.lintReport 核验：分别核对 t.newSession() / sharedState / maxConcurrency: 1 写法、evals/memory/ 是否按目录一题一文件组织且 t.send() 为 ~15–25 字极短自然对话（原文内联不透题），以及 niceeval lint 是否零未解释告警。",
-      context: { lintReport },
+      context: { targetPaths: ["evals/memory/", "experiments/local.ts"], lintReport },
     });
     review.judge(
       "评估用例明确使用 t.newSession() 隔离写入会话与验证会话，断言清晰确定性；experiments/local.ts 声明了 maxConcurrency: 1 与 sharedState.key。",
