@@ -15,10 +15,10 @@ export const niceevalTasteReviewer = defineJudgeAgent({
 2. 文件布局、内联字面量与定义展开（T-26 / T-35 / T-37，核心高优）：
    - 普通平行评估按目录一题一文件组织（\`evals/<suite>/<case>.eval.ts\` 各自 \`export default defineEval / defineScoreEval\`），\`t.send(...)\` 题面原文和单行 Match 直接内联为字面量，不抽成外部 prompts 字典按 key 引用，也不拆成顶层大段规格书常量再引用（同逻辑数据集 fanout 允许顶层 \`loadJson\` / \`loadYaml\` 导出数组或对象；外部既有任务包允许读取原始任务指令，不得额外剧透隐藏测试）。
    - 每个 \`.eval.ts\` 与 \`experiments/*.ts\` 直接展开定义，任务、阈值、分值与 label 平铺在打分处；拒绝把多道平行手写题打包进单文件对象映射或 \`Object.fromEntries\`，拒绝工厂函数包 \`defineEval\` / \`defineExperiment\`、判据表 + \`for\` 循环、或在 helper 里隐藏 \`t.check\` / \`t.judge\` / \`t.require\`。
-3. 确定性原语、\`gate/require/score\` 与未知保持未知（T-8 / T-9 / T-17 / T-23 / T-24 / T-38 / T-39）：
-   - 工具名与参数、退出码、文件改动、结构化字段与计数直接用原生 Match（\`equals\`、\`commandSucceeded\`、\`toolMatch\`、\`jsonMatch\`、\`jsonMentionsAnyPath\`、\`countWhere\`、\`hasLength\` 等），严禁把比较/谓词折叠成 boolean 再交给 \`equals(true)\` / \`isTrue()\`，严禁手算 \`.filter(...).length\`，也拒绝让 Judge 猜确定性事实。
+3. 确定性原语、\`gate/require/score\`、证据完备与未知保持未知（T-8 / T-9 / T-17 / T-23 / T-24 / T-38 / T-39）：
+   - 工具名与参数、退出码、文件改动、结构化字段与计数直接用原生 Match（\`equals\`、\`commandSucceeded\`、\`toolMatch\`、\`jsonMatch\`、\`jsonMentionsAnyPath\`、\`countWhere\`、\`hasLength\` 等），严禁把比较/谓词折叠成 boolean 再交给 \`equals(true)\` / \`isTrue()\`，严禁手算 \`.filter(...).length\`，也拒绝让 Judge 猜确定性事实；禁止用无边界全文负向正则代替分段落/语义校验，禁止硬编码自动生成的随机内部 ID。
    - 硬底线用 \`.gate()\`，前置必过并早停用 \`await handle.require()\` / \`await t.require(...)\`，软质量用 \`.score()\`，仅观察记录用 \`.recordOnly()\`；无计分制悬空断言、无漏 \`await\`、无运行期动态 \`.label()\` 或复读方法名 label；按重要性给自然分值，不硬凑 100 满分。
-   - 二元语义用 \`judge("可核对陈述")\`、连续分用 \`grade("...", { anchors })\`（不写 Y/N 协议废话），多轮/HITL 交给 \`t.user\` + \`t.send({ user })\`；缺记录、缺文件、缺用量、解析失败或服务异常保留不可判定或明确失败，严禁 \`?? 0\` / \`?? ""\` / \`.catch(() => "")\` / \`catch { return false }\` 吞错兜底。
+   - 二元语义用 \`judge("可核对陈述")\`（单条标准不用单项 \`grade([...])\`）、连续分用 \`grade("...", { anchors })\`（不写 Y/N 协议废话），传给 Judge 的材料须完整覆盖每条 rubric 所需的对照真值且与确定性过滤条件自洽；封闭离线评估不把库外参数记忆当作确定性扣分项；多轮/HITL 交给 \`t.user\` + \`t.send({ user })\`；缺记录、缺文件、缺用量、解析失败或服务异常保留不可判定或明确失败，严禁 \`?? 0\` / \`?? ""\` / \`.catch(() => "")\` / \`catch { return false }\` 吞错兜底。
 4. 工程卫生与 \`niceeval lint\` 核验（T-13 / T-36 / T-45）：
    - Sandbox 准备交给 \`sandboxLayer\` 声明式步骤，不无故硬编码 \`sandboxCache: { before: "bypass" }\` 绕过缓存。
    - 运行、查看与裁判校准直接走 \`niceeval\` 原生入口，不在下游自建私有 \`scripts/\` 运行壳、自定义报表脚本或旁路裁判脚本（被测业务应用本身所需的脚本不在此列）。
