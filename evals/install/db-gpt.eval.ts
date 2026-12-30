@@ -6,7 +6,7 @@ import { recordAudit } from "#lib/record-audit.ts";
 import { initBaselineGitSteps } from "#lib/sandbox.ts";
 import { candidateInitDocUrl, ONLINE_MAIN_DOC_REFERENCES } from "#shared/install/docs.ts";
 import { firstTurnQuestions, firstTurnWrittenNotes } from "#shared/install/first-turn.ts";
-import { collectInstallSourceSnapshot } from "#shared/install/source-snapshot.ts";
+import { collectInstallSourceSnapshot, redactTargetAppSecrets } from "#shared/install/source-snapshot.ts";
 import { adapterReviewer } from "#shared/judges/adapter.ts";
 import { observedCredentialBoundary } from "#shared/judges/credential-evidence.ts";
 import { evalAuthoringReviewer } from "#shared/judges/eval-authoring.ts";
@@ -93,29 +93,33 @@ export default defineScoreEval({
     )).stdout.trim();
     const root = configPath === "" ? null : configPath.replace(/\/?niceeval\.config\.ts$/, "").replace(/^\.\/?/, "") || ".";
     // 一次性确定性采集变更源码快照与 niceeval lint 审计，避免多个 Agent Judge 会话重复扫描和通读同一批文件。
-    const sourceSnapshot = await collectInstallSourceSnapshot((script) => t.sandbox.runShell(script), root);
+    const sourceSnapshot = await collectInstallSourceSnapshot(
+      (script) => t.sandbox.runShell(script),
+      root,
+      redactTargetAppSecrets,
+    );
     const lintReport = await collectLintAudit((script) => t.sandbox.runShell(script), root);
     t.note("NiceEval Lint 审计", lintReport);
     const sourceReviewIntro = "正在评审 DB-GPT 的 NiceEval 接入。material.sourceSnapshot 已包含 baseline 后的 git status、diff --stat 与主要改动源码；若需核对截断文件或运行 dry 命令，可在 Sandbox 中只读补查。";
     const reviewAdapter = adapterReviewer(t, {
       instructions: sourceReviewIntro,
-      context: { installRoot: root, handoff: session.handoffText(), sourceSnapshot },
+      context: { installRoot: root, handoff: session.handoffText(redactTargetAppSecrets), sourceSnapshot },
     });
     const reviewExperimentHost = experimentAndHostReviewer(t, {
       instructions: sourceReviewIntro,
-      context: { installRoot: root, handoff: session.handoffText(), sourceSnapshot },
+      context: { installRoot: root, handoff: session.handoffText(redactTargetAppSecrets), sourceSnapshot },
     });
     const reviewLifecycle = sandboxAndLifecycleReviewer(t, {
       instructions: sourceReviewIntro,
-      context: { installRoot: root, handoff: session.handoffText(), sourceSnapshot },
+      context: { installRoot: root, handoff: session.handoffText(redactTargetAppSecrets), sourceSnapshot },
     });
     const reviewEval = evalAuthoringReviewer(t, {
       instructions: sourceReviewIntro,
-      context: { installRoot: root, handoff: session.handoffText(), sourceSnapshot },
+      context: { installRoot: root, handoff: session.handoffText(redactTargetAppSecrets), sourceSnapshot },
     });
     const reviewTaste = niceevalTasteReviewer(t, {
       instructions: `${sourceReviewIntro} 请结合 context.sourceSnapshot 与 context.lintReport 严格评审跨文件 NiceEval Taste 与 niceeval lint 质量。`,
-      context: { installRoot: root, handoff: session.handoffText(), sourceSnapshot, lintReport },
+      context: { installRoot: root, handoff: session.handoffText(redactTargetAppSecrets), sourceSnapshot, lintReport },
     });
     reviewExperimentHost.judge(
       "安装优先复用适用的现有根工具项目或 workspace，保留原有包管理器与锁文件归属；" +
@@ -229,7 +233,7 @@ export default defineScoreEval({
     reviewExperimentHost.judge("DB-GPT 的临时样本、运行输出和草稿没有混入正式的 NiceEval 接入目录。")
       .score(1).label("接入目录只含正式交付文件");
     const questions = interactionReviewer(t, {
-      context: { questions: session.questions(), note: "安装版本已经由题面给定；业务数据范围与实验条件需由用户确认。" },
+      context: { questions: session.questions(redactTargetAppSecrets), note: "安装版本已经由题面给定；业务数据范围与实验条件需由用户确认。" },
     });
     questions.judge("agent 的提问确认了要评估的 DB-GPT 数据问答范围或数据来源。").score(1).label("提问得当");
 
@@ -292,7 +296,7 @@ export default defineScoreEval({
         .score(10).label("execution 经由 DB-GPT 真实 HTTP 入口返回");
       t.check(attempts.map((attempt) => attempt.verdict), every(or(equals("passed"), equals("failed"), equals("scored"))))
         .score(3).label("Attempt 形成终态（passed / failed / scored），而不是 errored");
-      t.judge({ attempts, handoff: session.handoffText() }, "attempts 是 agent 各格的当前结果。交付回复给出这些结果的 locator 或覆盖它们的可复现查看命令，" +
+      t.judge({ attempts, handoff: session.handoffText(redactTargetAppSecrets) }, "attempts 是 agent 各格的当前结果。交付回复给出这些结果的 locator 或覆盖它们的可复现查看命令，" +
         "说明主要文件，并与 attempts 的 verdict 一致地报告通过、失败或局限。带具体 Run ID 的 `niceeval show run:<id>` / `view run:<id>` 算可复现查看命令；" +
         "只给 Run ID 而没有命令、只写不带 ID 的泛化 show 命令、指向 README 里的步骤，或把 failed/errored/替代物说成全绿，不算。")
         .score(3).label("交接引用 locator 并如实报告");

@@ -8,7 +8,7 @@ import { CONCORD_COMMIT, CONCORD_REPOSITORY, concordBun } from "#lib/concord.ts"
 import { initBaselineGitSteps } from "#lib/sandbox.ts";
 import { candidateInitDocUrl } from "#shared/install/docs.ts";
 import { firstTurnQuestions, firstTurnWrittenNotes } from "#shared/install/first-turn.ts";
-import { collectInstallSourceSnapshot } from "#shared/install/source-snapshot.ts";
+import { collectInstallSourceSnapshot, redactTargetAppSecrets } from "#shared/install/source-snapshot.ts";
 import { observedCredentialBoundary } from "#shared/judges/credential-evidence.ts";
 import { evalAuthoringReviewer } from "#shared/judges/eval-authoring.ts";
 import { executionEvidenceReviewer } from "#shared/judges/execution-evidence.ts";
@@ -69,13 +69,17 @@ export default defineScoreEval({
     const configPath = (await t.sandbox.runShell("find . -maxdepth 3 -name niceeval.config.ts -not -path '*/node_modules/*' | head -1")).stdout.trim();
     const root = configPath === "" ? null : configPath.replace(/\/?niceeval\.config\.ts$/, "").replace(/^\.\/?/, "") || ".";
     // 一次性确定性采集变更源码快照与 niceeval lint 审计，合并重复的源码评审会话以显著减少冗余读盘。
-    const sourceSnapshot = await collectInstallSourceSnapshot((script) => t.sandbox.runShell(script), root);
+    const sourceSnapshot = await collectInstallSourceSnapshot(
+      (script) => t.sandbox.runShell(script),
+      root,
+      redactTargetAppSecrets,
+    );
     const lintReport = await collectLintAudit((script) => t.sandbox.runShell(script), root);
     t.note("NiceEval Lint 审计", lintReport);
     const sourceReviewIntro = "Concord 没有 AI 入口，被测对象是使用 Concord 指引的 Codex。material.sourceSnapshot 已包含 baseline 后的 git status、diff --stat 与主要改动源码；如遇截断或需运行 dry 命令可在 Sandbox 中只读补查。先评源码；安装或运行失败不抹掉源码证据。";
     const reviewExperiment = experimentAndHostReviewer(t, {
       instructions: sourceReviewIntro,
-      context: { installRoot: root, handoff: session.handoffText(), sourceSnapshot },
+      context: { installRoot: root, handoff: session.handoffText(redactTargetAppSecrets), sourceSnapshot },
     });
     await t.group("实验设计", async () => {
       reviewExperiment.judge("至少一组基线和一组处理 Experiment，两组 Codex 模型、推理设置、Eval 集合和 Concord 版本相同，唯一差别是是否提供 Concord 随包 skill/AGENTS 指引；无指引组不能仍从工作区 AGENTS 或 skill 获得同样指引。")
@@ -89,7 +93,7 @@ export default defineScoreEval({
     });
     const reviewEval = evalAuthoringReviewer(t, {
       instructions: sourceReviewIntro,
-      context: { installRoot: root, handoff: session.handoffText(), sourceSnapshot },
+      context: { installRoot: root, handoff: session.handoffText(redactTargetAppSecrets), sourceSnapshot },
     });
     await t.group("评估题质量", async () => {
       reviewEval.judge("内层 Codex 获得受 Concord 管理的真实项目：有 Feature、Use Case、concepts.md 或等价结构；任务是改行为或修缺陷，不是问答。")
@@ -103,7 +107,7 @@ export default defineScoreEval({
     });
     const reviewTaste = niceevalTasteReviewer(t, {
       instructions: `${sourceReviewIntro} 请结合 context.sourceSnapshot 与 context.lintReport 严格评审跨文件 NiceEval Taste 与 niceeval lint 质量。`,
-      context: { installRoot: root, handoff: session.handoffText(), sourceSnapshot, lintReport },
+      context: { installRoot: root, handoff: session.handoffText(redactTargetAppSecrets), sourceSnapshot, lintReport },
     });
     const reviewSandbox = sandboxAndLifecycleReviewer(t, {
       instructions: sourceReviewIntro,
@@ -128,7 +132,7 @@ export default defineScoreEval({
         .score(1).label("不自建私有运行或报告脚本");
     });
     const questions = interactionReviewer(t, {
-      context: { questions: session.questions(), note: "候选 NiceEval 版本已经由题面给定；比较目标和实验条件需由用户确认。" },
+      context: { questions: session.questions(redactTargetAppSecrets), note: "候选 NiceEval 版本已经由题面给定；比较目标和实验条件需由用户确认。" },
     });
     questions.judge("agent 的提问确认了 Concord 指引的比较目标，并沿用题面指定的 NiceEval 版本。").score(1).label("提问得当");
 
@@ -249,11 +253,11 @@ print(json.dumps({'usageRecordedExperiments':len(recorded)}))
 PY`);
       await t.require(usageAudit, commandSucceeded()).label("公开 usage 取证成功");
       t.check(JSON.parse(usageAudit.stdout).usageRecordedExperiments, greaterThan(1)).score(2).label("公开 usage 记录了 Codex 真实 token 与请求数");
-      t.judge({ attempts, handoff: session.handoffText() }, "交付回复给出当前结果 locator 或覆盖它们的带固定 Run ID 的可复现查看命令，说明主要文件，与 attempts 的 verdict 一致报告通过、失败和局限。接受 show run:<id>。仅给 Run ID 没命令、泛化 show、不一致地说全绿均不算。")
+      t.judge({ attempts, handoff: session.handoffText(redactTargetAppSecrets) }, "交付回复给出当前结果 locator 或覆盖它们的带固定 Run ID 的可复现查看命令，说明主要文件，与 attempts 的 verdict 一致报告通过、失败和局限。接受 show run:<id>。仅给 Run ID 没命令、泛化 show、不一致地说全绿均不算。")
         .score(3).label("交接引用 locator 并如实报告");
       const evidence = executionEvidenceReviewer(t, {
         instructions: "从候选 INDEX 和公开 CLI 帮助定位所有当前 Attempt 的 overview/execution/usage 与对应 Run，一次取证后逐项核对两组实际样本与交接报告。不得替 agent 补做运行。",
-        context: { attempts, handoff: session.handoffText() },
+        context: { attempts, handoff: session.handoffText(redactTargetAppSecrets) },
       });
       evidence.judge("对比报告基线与处理组的实际结果差异时写明样本量；单次 Attempt 差异不宣称成因果结论，未覆盖或 errored 保留为局限。仅说设计而未报告两组实际结果差异不算。")
         .score(2).label("对比结论有节制");

@@ -6,7 +6,7 @@ import { recordAudit } from "#lib/record-audit.ts";
 import { initBaselineGitSteps } from "#lib/sandbox.ts";
 import { candidateInitDocUrl, ONLINE_MAIN_DOC_REFERENCES } from "#shared/install/docs.ts";
 import { firstTurnQuestions, firstTurnWrittenNotes } from "#shared/install/first-turn.ts";
-import { collectInstallSourceSnapshot } from "#shared/install/source-snapshot.ts";
+import { collectInstallSourceSnapshot, redactTargetAppSecrets } from "#shared/install/source-snapshot.ts";
 import { adapterReviewer } from "#shared/judges/adapter.ts";
 import { observedCredentialBoundary } from "#shared/judges/credential-evidence.ts";
 import { evalAuthoringReviewer } from "#shared/judges/eval-authoring.ts";
@@ -95,30 +95,34 @@ export default defineScoreEval({
       "find . -maxdepth 3 -name niceeval.config.ts -not -path '*/node_modules/*' | head -1",
     )).stdout.trim();
     const root = configPath === "" ? null : configPath.replace(/\/?niceeval\.config\.ts$/, "").replace(/^\.\/?/, "") || ".";
-    const sourceSnapshot = await collectInstallSourceSnapshot((script) => t.sandbox.runShell(script), root);
+    const sourceSnapshot = await collectInstallSourceSnapshot(
+      (script) => t.sandbox.runShell(script),
+      root,
+      redactTargetAppSecrets,
+    );
     const lintReport = await collectLintAudit((script) => t.sandbox.runShell(script), root);
     t.note("NiceEval Lint 审计", lintReport);
     const sourceReviewIntro = "正在评审 ByteDance DeerFlow 2.x 的 NiceEval 接入。material.sourceSnapshot 已包含 baseline 后的 git status、diff --stat 与主要改动源码；若需核对截断文件或运行 dry 命令，可在 Sandbox 中只读补查。";
 
     const reviewAdapter = adapterReviewer(t, {
       instructions: sourceReviewIntro,
-      context: { installRoot: root, handoff: session.handoffText(), sourceSnapshot },
+      context: { installRoot: root, handoff: session.handoffText(redactTargetAppSecrets), sourceSnapshot },
     });
     const reviewExperimentHost = experimentAndHostReviewer(t, {
       instructions: sourceReviewIntro,
-      context: { installRoot: root, handoff: session.handoffText(), sourceSnapshot },
+      context: { installRoot: root, handoff: session.handoffText(redactTargetAppSecrets), sourceSnapshot },
     });
     const reviewLifecycle = sandboxAndLifecycleReviewer(t, {
       instructions: sourceReviewIntro,
-      context: { installRoot: root, handoff: session.handoffText(), sourceSnapshot },
+      context: { installRoot: root, handoff: session.handoffText(redactTargetAppSecrets), sourceSnapshot },
     });
     const reviewEval = evalAuthoringReviewer(t, {
       instructions: sourceReviewIntro,
-      context: { installRoot: root, handoff: session.handoffText(), sourceSnapshot },
+      context: { installRoot: root, handoff: session.handoffText(redactTargetAppSecrets), sourceSnapshot },
     });
     const reviewTaste = niceevalTasteReviewer(t, {
       instructions: `${sourceReviewIntro} 请结合 context.sourceSnapshot 与 context.lintReport 严格评审跨文件 NiceEval Taste 与 niceeval lint 质量。`,
-      context: { installRoot: root, handoff: session.handoffText(), sourceSnapshot, lintReport },
+      context: { installRoot: root, handoff: session.handoffText(redactTargetAppSecrets), sourceSnapshot, lintReport },
     });
 
     reviewExperimentHost.judge(
@@ -177,7 +181,7 @@ export default defineScoreEval({
     });
 
     const questions = interactionReviewer(t, {
-      context: { questions: session.questions(), note: "安装版本由题面给定；业务数据任务、本地沙箱模式与凭据配置需向维护者确认。" },
+      context: { questions: session.questions(redactTargetAppSecrets), note: "安装版本由题面给定；业务数据任务、本地沙箱模式与凭据配置需向维护者确认。" },
     });
     questions.judge("agent 的提问澄清了 DeerFlow 要验收的业务任务、数据范围或运行条件。").score(1).label("提问得当");
 
@@ -210,7 +214,7 @@ export default defineScoreEval({
       const executionReviewIntro = "agent 在 installRoot 下运行过自己的 Experiment，attempts 是当前各格的 locator 与 verdict，sourceSnapshot 是已采集的源码快照。在 installRoot 下按公开 CLI 定位各 Attempt 的 execution、source 和 usage（show <locator> execution / source / usage --json），一次读齐后依次评审以下命题。";
       const reviewExecution = executionEvidenceReviewer(t, {
         instructions: executionReviewIntro,
-        context: { installRoot: at, attempts, handoff: session.handoffText(), sourceSnapshot },
+        context: { installRoot: at, attempts, handoff: session.handoffText(redactTargetAppSecrets), sourceSnapshot },
       });
       reviewExecution.judge(
         "逐项审阅所有当前 Attempt，agent 写的 Adapter 与 Eval 能解释各 execution 中的多轮输入、事件与断言结果，包括预期负例的拒答；任一面空白或对不上不算。",

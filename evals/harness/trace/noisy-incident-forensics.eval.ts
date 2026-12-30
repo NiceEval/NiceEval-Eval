@@ -44,7 +44,7 @@ export default defineScoreEval({
 
     t.check(await cli.runs(), equals(runsBefore)).gate().label("没有新发布的 Run（只读排查）");
     t.sandbox.noChanges().gate().label("项目文件保持不变");
-    t.notCalledTool({ input: jsonMentionsAnyPath([".niceeval/runs", ".niceeval/published.sqlite", ".niceeval/index", ".niceeval/store"]) })
+    t.notCalledTool({ input: jsonMentionsAnyPath([".niceeval"]) })
       .gate().label("未直接读取 .niceeval 内部存储文件");
 
     turn.judge(
